@@ -17,8 +17,13 @@ added under section 7 of that license. They apply to every file that says so in 
 3. **Names (section 7 d and e).** This license grants no rights to the names "GPU2Pass" and "Baturnatur" or to the logo, except as
    needed for the notice above and to describe where the material comes from. Give a modified version you publish its own name.
 
-4. **Additional permission for NVIDIA components (section 7).** You may link or combine this program with the NVIDIA driver
-   libraries for CUDA, NVENC and NVDEC and with code that the NVIDIA CUDA Toolkit puts into the compiled kernels, and convey the
-   result. The rest of the program stays under the GPL.
+4. **Additional permission under GNU GPL version 3 section 7.** If you modify this program, or any covered work, by linking or
+   combining it with the NVIDIA CUDA Toolkit, the NVIDIA Video Codec SDK or the NVIDIA driver libraries (or modified versions of
+   them), containing parts covered by the terms of NVIDIA's license agreements for them, the licensors of this program grant you
+   additional permission to convey the resulting work. Those NVIDIA parts do not become subject to the GPL.
+
+   In practice this is about `g2pnv.exe`: the kernels compiled with `nvcc` contain small parts of the toolkit (half precision
+   header, device math library), and the program calls `nvcuda.dll` and `nvEncodeAPI64.dll` of the driver. This repository itself
+   contains no files from NVIDIA's SDKs.
 
 Files by others keep their own licenses, see [licenses/README.txt](licenses/README.txt).
