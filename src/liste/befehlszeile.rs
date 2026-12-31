@@ -40,6 +40,8 @@ Options for "shrink"
   --suffix .g2p      Added to the name.
   --subfolders       For folders, include everything below.
   --keep-larger      Keep the result even if it is not smaller.
+  --no-tag           Do not name GPU2Pass Open as the encoder in the details of
+                     the file. Title and comment always stay as they are.
 
 Examples
   gpu2pass-open.exe shrink "D:\Clips\Round 1.mp4"
@@ -87,6 +89,8 @@ Optionen für "verkleinern"
   --zusatz .g2p      Was hinter dem Namen steht.
   --unterordner      Bei Ordnern auch alles darunter.
   --immer-behalten   Das Ergebnis auch behalten, wenn es nicht kleiner ist.
+  --ohne-eintrag     GPU2Pass Open nicht als Encoder in die Angaben der Datei
+                     schreiben. Titel und Kommentar bleiben immer erhalten.
 
 Beispiele
   gpu2pass-open.exe verkleinern "D:\Clips\Runde 1.mp4"
@@ -116,10 +120,12 @@ struct Wunsch {
     zusatz: String,
     unterordner: bool,
     nur_kleiner: bool,
+    /// Name GPU2Pass Open in the details of the file
+    tag: bool,
 }
 
 fn lies(args: &[String]) -> Result<Wunsch, String> {
-    let mut w = Wunsch { pfade: vec![], vmaf: 0.0, ssimu2: 0.0, cvvdp: 0.0, ruhig: false, max_mb: 0.0, format: String::new(), hoehe: 0, container: String::new(), ton: "copy".into(), ziel: None, zusatz: ".g2p".into(), unterordner: false, nur_kleiner: true };
+    let mut w = Wunsch { pfade: vec![], vmaf: 0.0, ssimu2: 0.0, cvvdp: 0.0, ruhig: false, max_mb: 0.0, format: String::new(), hoehe: 0, container: String::new(), ton: "copy".into(), ziel: None, zusatz: ".g2p".into(), unterordner: false, nur_kleiner: true, tag: true };
     let mut i = args.iter();
     while let Some(a) = i.next() {
         let mut wert = || i.next().filter(|v| !v.starts_with("--")).cloned().ok_or_else(|| t(format!("Hinter {a} fehlt eine Angabe."), format!("{a} needs a value.")));
@@ -139,6 +145,7 @@ fn lies(args: &[String]) -> Result<Wunsch, String> {
             "--zusatz" | "--suffix" => w.zusatz = wert()?,
             "--unterordner" | "--subfolders" => w.unterordner = true,
             "--immer-behalten" | "--keep-larger" => w.nur_kleiner = false,
+            "--ohne-eintrag" | "--no-tag" => w.tag = false,
             x if x.starts_with("--") => return Err(t(format!("{x} gibt es nicht. „gpu2pass-open.exe --hilfe“ zeigt alles."), format!("There is no {x}. “gpu2pass-open.exe --help” shows everything."))),
             _ => w.pfade.push(a.clone()),
         }
@@ -179,7 +186,7 @@ fn auftrag(w: &Wunsch, format: &str, datei: &Path, wurzel: &str) -> Result<Job, 
         "video": { "codec": format, "preset": "p7", "tune": "hq", "ten_bit": smart && format == "av1", "rc": if smart { "cq" } else { "size" }, "size_mb": w.max_mb, "cq": 30, "bitrate_k": 8000, "multipass": false, "scale_h": w.hoehe, "fps": 0 },
         "smart": { "adaptive": format == "av1", "turbo": true, "target": "vmaf", "vmaf": if w.vmaf > 0.0 { w.vmaf } else { 93.0 }, "metric": metric, "ssimu2": w.ssimu2, "cvvdp": if metric == "cvvdp" && w.cvvdp <= 0.0 { 9.55 } else { w.cvvdp }, "ruhig": w.ruhig, "percent": 50, "size_mb": 500, "bitrate_k": 6000, "probes": [26, 38], "workers": 6, "min_scene": 2, "max_scene": 10, "scene_threshold": 8,
             "refine": 1, "tol_low": 0.5, "tol_high": 1.5, "measure": "auto", "subsample": 0, "keep_work": false, "report": false, "short_probe": 1 },
-        "audio": { "mode": w.ton, "bitrate_k": 160, "first_only": false }, "subs": true, "metadata": true, "overwrite": false, "on_exists": "rename", "faststart": true, "only_smaller": w.nur_kleiner && smart })).map_err(|e| e.to_string())
+        "audio": { "mode": w.ton, "bitrate_k": 160, "first_only": false }, "subs": true, "metadata": true, "tag": w.tag, "overwrite": false, "on_exists": "rename", "faststart": true, "only_smaller": w.nur_kleiner && smart })).map_err(|e| e.to_string())
 }
 
 /// Auftraege aus einer gespeicherten Liste. Endgueltig geloescht wird auf diesem Weg nie.
@@ -318,15 +325,18 @@ mod tests {
         assert!(w("a.mp4 --vmaf 93 --cvvdp 9.5").is_err() && w("a.mp4 --vmaf 93 --ssimu2 60").is_err() && w("a.mp4 --calm").is_err());
         assert!(w("a.mp4 --ruhig --vmaf 94").unwrap().ruhig && w("a.mp4 --ruhig --max-mb 20").is_err() && w("a.mp4 --calm --cvvdp 9.5").is_err());
         assert!(w("a.mp4 --cvvdp 93").is_err() && w("a.mp4 --cvvdp 9.6 --ssimu2 60").is_err());
-        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--ruhig", "--max-mb", "--format", "--hoehe", "--container", "--ton", "--ziel", "--zusatz", "--unterordner", "--immer-behalten"] {
+        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--ruhig", "--max-mb", "--format", "--hoehe", "--container", "--ton", "--ziel", "--zusatz", "--unterordner", "--immer-behalten", "--ohne-eintrag"] {
             assert!(HILFE.contains(o), "{o} fehlt in der Hilfe");
         }
-        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--calm", "--max-mb", "--format", "--height", "--container", "--audio", "--output", "--suffix", "--subfolders", "--keep-larger"] {
+        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--calm", "--max-mb", "--format", "--height", "--container", "--audio", "--output", "--suffix", "--subfolders", "--keep-larger", "--no-tag"] {
             assert!(HELP.contains(o), "{o} fehlt in der englischen Hilfe");
         }
         assert!(HILFE.lines().chain(HELP.lines()).all(|l| l.chars().count() <= 80), "passt nicht in ein normales Fenster");
         let e = w("a.mp4 --height 720 --audio none --output X --suffix _s --subfolders --keep-larger").unwrap();
         assert_eq!((e.hoehe, e.ton.as_str(), e.zusatz.as_str(), e.unterordner, e.nur_kleiner), (720, "none", "_s", true, false));
+        // The entry in the details of the file is on unless someone says otherwise
+        let tag = |s: &str| auftrag(&w(s).unwrap(), "av1", Path::new("a.mp4"), "").unwrap().tag;
+        assert!(tag("a.mp4") && !tag("a.mp4 --no-tag") && !tag("a.mp4 --ohne-eintrag"));
     }
 
     #[test]

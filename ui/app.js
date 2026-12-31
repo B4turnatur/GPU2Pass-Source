@@ -40,7 +40,7 @@ const DEFAULTS = {
     lang: 'auto', theme: 'dark', akzent: 'limette', poster: true, notify: true, strip: true, wach: true, gruppe: '', liste_hoch: 'auto', klein_vorn: false,
     zeit_an: false, zeit_von: '22:00', zeit_bis: '06:00', zeit_we: false, pause_vollbild: false, pause_programme: '', pause_akku: false, pause_heiss: false, pause_grad: 83,
     fuehrung: true, sichern: false, sichern_dir: '', sichern_tage: 30, melden_je: 'ende', ton_datei: '', symbol: false, symbol_zu: false,
-    liste_ansicht: 'karten', liste_spalten: ['aufloesung', 'format', 'groesse'], kontrast: 'auto', groesse: 100, dichte: 'normal', fertig_zu: false, liste_gross: false, liste_gross_art: 'details', startseite: false, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] },
+    liste_ansicht: 'karten', liste_spalten: ['aufloesung', 'format', 'groesse'], kontrast: 'auto', groesse: 100, dichte: 'normal', fertig_zu: false, liste_gross: false, liste_gross_art: 'details', startseite: false, tag: true, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] },
   ffmpeg_dir: '',
 };
 /** Diese Teile gehören zu einem Auftrag – sie können je Datei abweichen und in Profilen stehen. */
@@ -247,6 +247,7 @@ async function addNow(paths, saved = null, watch = false, wurzel = null, fuer = 
       if (!saved && list.length === 1) toast(`${basename(path)}: ${firstLine(e)}`, true);
       continue;
     }
+    if (!saved && (root || watch) && (S.app.skip_done || watch) && info.by_gpu2pass) { raus('schon verkleinert'); continue; } // also after renaming or replacing the original
     if (!saved && (root || watch) && S.app.min_mbit > 0 && info.bitrate > 0 && info.bitrate < S.app.min_mbit * 1e6) { raus('schon sparsam genug'); continue; }
     if (!saved && (root || watch) && S.app.min_size_mb > 0 && info.size < S.app.min_size_mb * 1048576) { raus(`nur ${fmtBytes(info.size)}`); continue; }
     if (!(info.duration > 0)) info.duration = 0.04; // Länge unbekannt oder Standbild
@@ -1032,7 +1033,7 @@ function buildJob(f) {
       short_probe: Math.max(0, Number(C.smart.short_probe) || 0) },
     audio: { mode: C.audio.mode, bitrate_k: C.audio.bitrate_k, tracks, gain_db: has('gain') ? C.audio.gain_db : 0, first_only: C.audio.first_only, mix: C.audio.mix, stereo: C.audio.stereo,
       normalize: C.audio.normalize },
-    subs: C.out.subs, metadata: C.out.metadata, overwrite: onExists === 'overwrite', on_exists: onExists, faststart: C.out.faststart,
+    subs: C.out.subs, metadata: C.out.metadata, tag: S.app.tag, overwrite: onExists === 'overwrite', on_exists: onExists, faststart: C.out.faststart,
     keep_time: C.out.keep_time, only_smaller: C.out.only_smaller && (C.mode === 'smart' || simple), replace,
     min_save_pct: rules ? pct(C.out.min_save) : 0, replace_min_pct: rules && (replace || danach) ? pct(C.out.replace_min) : 0,
     replace_min_vmaf: rules && (replace || danach) && C.mode === 'smart' ? pct(C.out.replace_vmaf) : 0, delete_original: replace && deletes(C), original_nach: danach,

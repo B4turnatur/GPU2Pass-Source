@@ -8,6 +8,7 @@
 //         karte.rs (Grafikspeicher) · win.rs (Windows-Aufrufe) · ui/ (Oberflaeche, wird in die .exe eingebaut)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod credit;
 mod ff;
 mod filter;
 mod gang;
