@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="mediathek.css">
 <link rel="stylesheet" href="einstellungen.css">
 <link rel="stylesheet" href="kleinteile.css">
+<link rel="stylesheet" href="target-size.css">
+<link rel="stylesheet" href="watch.css">
 </head>
 <body>
 
@@ -177,6 +179,7 @@
       <h3>Was soll passieren?</h3>
       <div class="modes" data-k="mode" data-seg>
         <button data-v="smart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M8 18V5M12 18v-7M16 18V8M20 18v-4" fill="none"/></svg><b>Smart 2-Pass</b></button>
+        <button type="button" id="mode-groesse" title="Öffnet dieses Video im Bereich „Wunschgröße“"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4.500M15 8v3" fill="none"/></svg><b>Wunschgröße</b></button>
         <button data-v="simple"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5v5l4.5-2.5z" fill="none"/></svg><b>Einfach encoden</b></button>
         <button data-v="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 8.5L20 18M8 15.5L20 6" fill="none"/></svg><b>Nur schneiden</b></button>
       </div>
@@ -438,6 +441,7 @@
   <div class="griff" id="griff-l" role="separator" aria-orientation="vertical" aria-label="Breite der Warteschlange" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
   <div class="griff" id="griff-r" role="separator" aria-orientation="vertical" aria-label="Breite der Einstellungen" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
 </main>
+<main class="ansicht" id="ansicht-groesse" hidden></main>
 <main class="ansicht" id="ansicht-mediathek" hidden></main>
 <main class="ansicht" id="ansicht-einstellungen" hidden>
   <nav class="ein-nav" id="ein-nav" aria-label="Bereiche der Einstellungen">
@@ -729,6 +733,8 @@
 <script src="sprache.74.messen.js"></script>
 <script src="sprache.78.cvvdp.js"></script>
 <script src="sprache.79.ruhig.js"></script>
+<script src="sprache.80.target-size.js"></script>
+<script src="sprache.81.watch.js"></script>
 <script src="sprache.90.open.js"></script>
 <script src="sprache.js"></script>
 <script src="app.js"></script>
@@ -739,13 +745,21 @@
 <script src="auswahl.js"></script>
 <script src="rahmen.js"></script>
 <script src="palette.js"></script>
+<script src="norm.js"></script>
 <script src="mehr.js"></script>
 <script src="potenzial.js"></script>
 <script src="mediathek.js"></script>
+<script src="target-size.controls.js"></script>
+<script src="target-size.run.js"></script>
+<script src="target-size.list.js"></script>
+<script src="target-size.js"></script>
 <script src="profile.js"></script>
 <script src="ansicht.js"></script>
 <script src="automatik.js"></script>
 <script src="rettung.js"></script>
+<script src="watch.js"></script>
+<script src="watch.check.js"></script>
+<script src="watch.videos.js"></script>
 <script src="ersetzen.js"></script>
 <script src="originale.js"></script>
 <script src="meldungen.js"></script>

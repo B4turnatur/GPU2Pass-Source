@@ -17,7 +17,7 @@ const Umbenennen = (() => {
   const zielPfad = (p, name) => `${dirname(p).replace(/\\$/, '')}\\${name}${endung(p)}`;
   /** Warum es gerade nicht geht; '' = geht. */
   const belegt = p => state.files.some(f => f.status === 'running' && pathKey(f.path) === pathKey(p)) ? `„${basename(p)}“ wird gerade verarbeitet. Danach geht es.`
-    : state.probe ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
+    : state.probe || extra.jetzt ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
 
   function auf(p) {
     if (!p || d.open || $('dialog[open]')) return;
@@ -75,6 +75,8 @@ const Umbenennen = (() => {
     }
     for (const h of hist) if (um(h.p) !== h.p || um(h.o) !== h.o) { if (um(h.p) !== h.p) h.n = basename(um(h.p)); h.p = um(h.p); h.o = um(h.o); verlauf = true; }
     if (verlauf) store(KEY_HIST, hist);
+    GroesseListe.umbenannt(um);
+    Ordnervideos.veraltet();
     if (vorschau) loadPreview(); // die alte Adresse gibt es nicht mehr; der Zeiger bleibt stehen
     if (liste) render();
   }

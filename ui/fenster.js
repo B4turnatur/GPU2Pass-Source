@@ -57,7 +57,7 @@ const Wach = (() => {
   let ist = false;
   /** Läuft bei jedem Zeichnen der Fußleiste; gemeldet wird nur eine Änderung. */
   function sync() {
-    const soll = S.app.wach && (state.running && (!state.paused || Automatik.wartet));
+    const soll = S.app.wach && ((state.running || extra.jetzt && !extra.jetzt.still) && (!state.paused || Automatik.wartet));
     if (soll === ist) return;
     ist = soll;
     modul('liste', 'wach', { an: soll }).catch(e => log('', String(e)));
@@ -86,7 +86,7 @@ const Danach = (() => {
       clearInterval(uhr);
       if (kind === 'shutdown' || gestoppt) return;
       if (offen) { $('#dlg-ask').close('0'); ask.done(false); }
-      if (state.running) return toast('Es läuft wieder etwas, der PC bleibt an.');
+      if (state.running || extra.jetzt) return toast('Es läuft wieder etwas, der PC bleibt an.');
       invoke('finish_action', { kind }).catch(e => toast(e, true));
     }, 500);
     // So lange sichtbar, bis man sich entschieden hat (ein Hinweis unten könnte überdeckt werden)

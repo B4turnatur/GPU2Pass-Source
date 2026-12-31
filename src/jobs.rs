@@ -6,7 +6,7 @@
 
 use crate::ff::{self, Ctx, MediaInfo, Tools, CANCELLED};
 use crate::filter::{self, Crop, Cut};
-use crate::{liste, smart, win};
+use crate::{liste, smart, target_size, watch, win};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -223,7 +223,7 @@ pub struct Job {
     pub segments: Vec<Segment>,
     /// mehrere Bereiche zu einer Datei zusammenfuegen (sonst je Bereich eine Datei)
     pub join: bool,
-    /// "copy" | "simple" | "smart"
+    /// "copy" | "simple" | "smart" | "groesse"
     pub mode: String,
     pub video: VideoOpts,
     pub smart: SmartOpts,
@@ -266,6 +266,12 @@ pub struct Job {
     pub fallback_output: String,
     #[serde(skip)]
     pub src: SrcStreams,
+    /// only "groesse": what the area "Wunschgröße" would send (target_size.rs → `Wunsch::lies`)
+    #[serde(default)]
+    pub groesse: serde_json::Value,
+    /// Part of another job, which writes the note for an interrupted run itself
+    #[serde(skip)]
+    pub innen: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -1285,10 +1291,12 @@ fn stamp(p: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
 
 /// Bringt eine fertige Datei an ihren Platz. Ist der gesperrt, geht die Arbeit nicht verloren: dann daneben als "name (2)".
 pub(crate) fn place(tmp: &Path, fin: &Path) -> Result<(PathBuf, String), String> {
+    watch::own(fin);
     wait_until_free(tmp, std::time::Duration::from_secs(60)); // hält jemand das fertige Video fest, ginge sonst gleich die ganze Arbeit verloren
     let Err(why) = finish_file(tmp, fin) else { return Ok((fin.to_path_buf(), String::new())) };
     let other = (2..100).map(|n| with_stem_suffix(fin, &format!(" ({n})"))).find(|p| !p.exists());
     if let Some(o) = other {
+        watch::own(&o);
         if finish_file(tmp, &o).is_ok() {
             let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
             return Ok((o.clone(), format!("{} war gesperrt, das Ergebnis heißt deshalb {}.", name(fin), name(&o))));
@@ -1366,10 +1374,12 @@ fn rename_free(from: &Path, want: &Path) -> Result<PathBuf, String> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("{} lässt sich nicht anlegen: {e}", to.display())),
         }
+        watch::own(&to);
         if let Err(e) = finish_file(from, &to) {
             let _ = std::fs::remove_file(&to);
             return Err(e);
         }
+        watch::own_done(&to);
         return Ok(to);
     }
     Err(format!("für {} ist kein Name mehr frei", want.display()))
@@ -1379,7 +1389,7 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
     let started = Instant::now();
     let abs = |p: &str| std::path::absolute(p).map_err(|e| format!("Pfad „{p}“ ist ungültig: {e}"));
     let mode = job.mode.as_str();
-    if !matches!(mode, "copy" | "simple" | "smart") {
+    if !matches!(mode, "copy" | "simple" | "smart" | "groesse") {
         return Err(format!("Unbekannte Art: {mode}"));
     }
     let src = abs(&job.input)?;
@@ -1391,7 +1401,7 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
     if !["mkv", "mp4"].contains(&ext_of(&out).as_str()) {
         return Err("Ausgabe muss .mkv oder .mp4 sein.".into());
     }
-    if matches!(mode, "simple" | "smart") && !tools.encoders.iter().any(|x| x == encoder_name(&job.video.codec)) {
+    if matches!(mode, "simple" | "smart" | "groesse") && !tools.encoders.iter().any(|x| x == encoder_name(&job.video.codec)) {
         let name = encoder_name(&job.video.codec);
         return Err(match tools.card_problem {
             _ if !tools.card_missing.iter().any(|m| m == name) => format!("Dieses ffmpeg hat keinen Encoder {name}."),
@@ -1410,6 +1420,26 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
     let segs = plan_cuts(&job.segments, dur)?;
     let whole = segs[0].is_none();
     let joined = segs.len() > 1 && job.join;
+    let gross = if mode == "groesse" {
+        if segs.len() > 1 {
+            return Err("Auf Wunschgröße geht nur ein zusammenhängendes Stück.".into());
+        }
+        match target_size::InDatei::neu(&info, &job.groesse, segs[0])? {
+            Some(g) => Some(g),
+            None => {
+                return Ok(JobResult {
+                    outputs: vec![src.to_string_lossy().into_owned()],
+                    in_bytes: info.size,
+                    out_bytes: info.size,
+                    skipped: true,
+                    note: "Passt schon, das Video ist kleiner als die Wunschgröße.".into(),
+                    ..Default::default()
+                })
+            }
+        }
+    } else {
+        None
+    };
 
     // Text-Untertitel einbrennen kann oft nur das zweite ffmpeg
     let v = &job.video;
@@ -1493,7 +1523,7 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
     // Auftrag um das ergaenzen, was erst nach dem Lesen der Quelle feststeht
     let n_audio = info.audio.len();
     let simple = mode == "simple";
-    let speed = if simple { filter::speed_of(v) } else { 1.0 };
+    let speed = if simple { filter::speed_of(v) } else { gross.as_ref().map_or(1.0, |g| g.tempo()) };
     let mut ej = job.clone();
     ej.src = SrcStreams {
         video: info.codec.clone(),
@@ -1532,7 +1562,7 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
         let tmp = with_stem_suffix(f, ".unfertig");
         [with_stem_suffix(&tmp, ".unfertig"), tmp, w.with_extension("adaptive.work"), w.with_extension("turbo"), w]
     });
-    let _zettel = liste::lauf::beginne(&src, &finals, job.replace, zwischen.chain([parts_dir.clone()]).collect());
+    let _zettel = (!job.innen).then(|| liste::lauf::beginne(&src, &finals, job.replace, zwischen.chain([parts_dir.clone()]).collect()));
 
     let env = Env { tools, ctx, job: &ej, info: &info, src: src.clone(), ton: src.clone() };
     let (packets, zeiten) = if mode == "smart" {
@@ -1579,6 +1609,7 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
             let r = match mode {
                 "copy" => copy_segment(&env, cut.seg, &tmp, &sub),
                 "simple" => simple_segment(&env, cut, budget.map(|b| b * cut.len / total_len.max(0.001)), &tmp, &sub),
+                "groesse" => gross.as_ref().unwrap().schreibe(tools, ctx, &info, &src, &tmp, &sub),
                 _ => smart::run(smart::Input {
                     env: &env,
                     packets: &packets,
@@ -1745,7 +1776,8 @@ fn run_job_inner(tools: &Tools, ctx: &Ctx, job: &Job, sink: &dyn Sink) -> Result
                 }
             }
         }
-        let video = matches!(mode, "copy" | "simple" | "smart");
+        finals.iter().for_each(|f| watch::own_done(f));
+        let video = matches!(mode, "copy" | "simple" | "smart" | "groesse");
         let short = if !video {
             Ok(None)
         } else if finals.len() == 1 {
@@ -1865,6 +1897,7 @@ pub fn replace_original(orig: &Path, new: &Path, permanent: bool) -> Result<(Pat
     if other_drive(new, orig) {
         // Umbenennen geht nur auf demselben Laufwerk: erst vollstaendig neben das Original kopieren, dann wie sonst
         let near = with_stem_suffix(&target, &format!(".{}.unfertig", std::process::id()));
+        watch::own(&near); // liegt kurz im überwachten Ordner, ist aber nichts Neues
         let r = std::fs::copy(new, &near)
             .map_err(|e| format!("die neue Datei ließ sich nicht auf das Laufwerk des Originals kopieren ({e})"))
             .and_then(|_| replace_original(orig, &near, permanent));
@@ -1884,6 +1917,7 @@ pub fn replace_original(orig: &Path, new: &Path, permanent: bool) -> Result<(Pat
         return Ok((target, None));
     }
     let keep = with_stem_suffix(orig, &format!(".sicherung-{}", std::process::id()));
+    watch::own(&keep);
     std::fs::hard_link(orig, &keep).map_err(|_| "auf diesem Laufwerk lässt sich nicht sicherstellen, dass es im Papierkorb landet".to_string())?;
     let names = win::link_count(&keep);
     let undo = |why: String| {
@@ -1892,6 +1926,7 @@ pub fn replace_original(orig: &Path, new: &Path, permanent: bool) -> Result<(Pat
             Err(why)
         } else {
             std::fs::rename(&keep, orig).map_err(|e| format!("{why} – das Original heißt jetzt {} ({e})", keep.display()))?;
+            watch::own_done(orig); // der Ueberwachungsordner soll es nicht fuer neu halten
             Err(why)
         }
     };
@@ -1911,6 +1946,7 @@ pub fn replace_original(orig: &Path, new: &Path, permanent: bool) -> Result<(Pat
         }
     }
     let _ = std::fs::remove_file(&keep);
+    watch::own_done(&target);
     liste::originale::merke(orig, &target, bytes, "papierkorb", None);
     Ok((target, None))
 }
@@ -1931,6 +1967,7 @@ fn replace_for_good(orig: &Path, new: &Path, target: PathBuf) -> Result<(PathBuf
         .map(|n| with_stem_suffix(orig, &format!(".sicherung-{}-{n}", std::process::id())))
         .find(|p| !p.exists())
         .ok_or("für die Sicherung ist kein Name mehr frei")?;
+    watch::own(&keep);
     std::fs::rename(orig, &keep).map_err(|e| format!("das Original ist gesperrt oder schreibgeschützt ({e})"))?;
     // Inzwischen koennte dort jemand anderes eine Datei angelegt haben
     let moved = if same_file(new, &target) {
@@ -1944,13 +1981,16 @@ fn replace_for_good(orig: &Path, new: &Path, target: PathBuf) -> Result<(PathBuf
         let back = if orig.exists() { Err("der Platz ist inzwischen belegt".to_string()) } else { finish_file(&keep, orig) };
         return Err(match back {
             Ok(()) => {
+                watch::own_done(orig); // der Ueberwachungsordner soll es nicht fuer neu halten
                 why
             }
             Err(e) => {
+                watch::own_done(&keep);
                 format!("{why} – das Original heißt jetzt {} ({e})", keep.display())
             }
         });
     }
+    watch::own_done(&target);
     let mut last = None;
     for n in 0..6 {
         if n > 0 {
@@ -1961,6 +2001,7 @@ fn replace_for_good(orig: &Path, new: &Path, target: PathBuf) -> Result<(PathBuf
             Err(e) => last = Some(e),
         }
     }
+    watch::own_done(&keep);
     let left = format!("Original ersetzt, aber das alte ließ sich nicht löschen und liegt noch hier: {} ({}).", keep.display(), last.unwrap());
     Ok((target, Some(left)))
 }
@@ -2447,9 +2488,27 @@ pub mod tests {
         assert_eq!(std::fs::read_to_string(&orig).unwrap(), "original");
         std::fs::remove_file(d.join("Film ü it's.mkv")).unwrap();
         // neue Datei gesperrt: nach dem Papierkorb klappt das Umbenennen nicht -> Original muss wieder da sein.
+        // Ein Überwachungsordner darf dabei weder die Sicherung noch das zurückgeholte Original für neu halten.
         use std::os::windows::fs::OpenOptionsExt;
         let lock = std::fs::OpenOptions::new().read(true).share_mode(1).open(&new).unwrap();
-        assert!(replace_original(&orig, &new, false).is_err());
+        let mut w = watch::Watcher::new(&[watch::Ordner { pfad: d.to_string_lossy().into_owned(), ..Default::default() }], Default::default());
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let found = std::thread::scope(|s| {
+            let h = s.spawn(|| {
+                let mut found = Vec::new();
+                while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    found.extend(w.poll());
+                }
+                (0..3).for_each(|_| found.extend(w.poll()));
+                found
+            });
+            let r = replace_original(&orig, &new, false);
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(r.is_err());
+            h.join().unwrap()
+        });
+        assert!(found.is_empty(), "als neu gemeldet: {found:?}");
         assert_eq!(std::fs::read_to_string(&orig).unwrap(), "original");
         drop(lock);
         let at = replace_original(&orig, &new, false).unwrap().0;
@@ -2738,6 +2797,39 @@ pub mod tests {
         assert!(!run_job(&tools, &Ctx::default(), &j, &Hook(|_| {})).unwrap().deleted && src.exists());
         let r = run_job(&tools, &Ctx::default(), &auftrag("e.mkv"), &Hook(|_| {})).unwrap();
         assert!(r.deleted && r.replaced && !src.exists() && d.join("e.mkv").is_file(), "{}", r.note);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn wunschgroesse_lehnt_unsinn_ab() {
+        let Some((mut tools, d, src)) = clip("wunsch") else { return };
+        tools.encoders = vec!["h264_nvenc".into()]; // gerechnet wird hier nichts
+        let mut j = copy_job(&src, &d.join("Neu.mp4"));
+        (j.mode, j.video.codec, j.groesse) = ("groesse".into(), "h264".into(), serde_json::json!({ "mb": 0.1 }));
+        assert!(run_job(&tools, &Ctx::default(), &j, &Hook(|_| {})).err().unwrap().contains("0,5 MB"));
+        j.groesse = serde_json::json!({ "mb": 10 });
+        j.segments = vec![Segment { start: 0.0, end: 1.0 }, Segment { start: 2.0, end: 3.0 }];
+        assert!(run_job(&tools, &Ctx::default(), &j, &Hook(|_| {})).err().unwrap().contains("ein zusammenhängendes Stück"));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Braucht die Grafikkarte: G2P_NATIVE setzen und cargo test wunschgroesse_rechnet -- --ignored
+    #[test]
+    #[ignore]
+    fn wunschgroesse_rechnet_und_raeumt_auf() {
+        let Some((tools, d, _)) = clip("wunsch-karte") else { return };
+        let tools = Tools { encoders: vec!["h264_nvenc".into(), "av1_nvenc".into(), "aac".into()], ..tools };
+        let src = d.join("lang.mp4");
+        let mut c = ff::cmd(&tools.ffmpeg);
+        c.args(BASE_ARGS).args(["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=60:d=8", "-f", "lavfi", "-i", "sine=d=8", "-c:v", "h264_nvenc", "-b:v", "20M", "-c:a", "aac"]).arg(&src);
+        ff::run(None, c).unwrap();
+        let mut j = copy_job(&src, &d.join("Ziel").join("Neu.mp4"));
+        (j.mode, j.video.codec, j.groesse) = ("groesse".into(), "h264".into(), serde_json::json!({ "mb": 2, "format": "h264" }));
+        j.original_nach = d.join("Alt").to_string_lossy().into_owned();
+        let r = run_job(&tools, &Ctx::default(), &j, &Hook(|_| {})).unwrap();
+        assert!(r.out_bytes > 200_000 && r.out_bytes <= 2_000_000, "{}", r.out_bytes);
+        assert_eq!(std::fs::read_dir(d.join("Ziel")).unwrap().count(), 1, "keine Reste");
+        assert!(!src.exists() && Path::new(&r.moved_to).is_file(), "{}", r.note);
         std::fs::remove_dir_all(d).unwrap();
     }
 

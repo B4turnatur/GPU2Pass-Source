@@ -30,7 +30,9 @@ Options for "shrink"
                      Fast games become much larger than with VMAF 93.
   --calm             Prefer calm scenes: more quality where you notice it, less
                      in fast motion, about the same size. Only with --vmaf.
-  --max-mb 20        Set a size limit in MB instead of the quality.
+  --max-mb 20        Set a size limit in MB instead of the quality. Resolution
+                     and frame rate are chosen so that it looks best. Several
+                     audio tracks become one. What already fits stays as it is.
   --format av1       av1, hevc or h264. By default the most efficient one your
                      graphics card supports.
   --height 1080      At most this many lines. By default as in the original.
@@ -78,6 +80,9 @@ Optionen für "verkleinern"
                      weniger in schneller Bewegung, etwa gleich groß. Nur mit
                      --vmaf.
   --max-mb 20        Statt der Qualität eine Höchstgröße in MB vorgeben.
+                     Auflösung und Bildrate werden so gewählt, dass es am besten
+                     aussieht. Mehrere Tonspuren werden eine. Was schon passt,
+                     bleibt, wie es ist.
   --format av1       av1, hevc oder h264. Ohne Angabe das sparsamste, das die
                      Grafikkarte kann.
   --hoehe 1080       Höchstens so viele Bildzeilen. Ohne Angabe wie im Original.
@@ -175,8 +180,9 @@ fn auftrag(w: &Wunsch, format: &str, datei: &Path, wurzel: &str) -> Result<Job, 
     let raus = format!("{}.{}", raus.display(), w.container);
     let smart = w.max_mb <= 0.0;
     let metric = if w.vmaf > 0.0 { "vmaf" } else if w.ssimu2 > 0.0 { "ssimu2" } else { "cvvdp" };
-    serde_json::from_value(json!({ "id": "cli", "input": datei, "output": raus, "segments": [], "join": true, "mode": if smart { "smart" } else { "simple" },
-        "video": { "codec": format, "preset": "p7", "tune": "hq", "ten_bit": smart && format == "av1", "rc": if smart { "cq" } else { "size" }, "size_mb": w.max_mb, "cq": 30, "bitrate_k": 8000, "multipass": false, "scale_h": w.hoehe, "fps": 0 },
+    serde_json::from_value(json!({ "id": "cli", "input": datei, "output": raus, "segments": [], "join": true, "mode": if smart { "smart" } else { "groesse" },
+        "groesse": if smart { Value::Null } else { json!({ "mb": w.max_mb, "format": format, "max_h": w.hoehe, "huelle": w.container, "ton": if w.ton == "none" { json!({ "mode": "none" }) } else { json!({}) }, "angaben": true }) },
+        "video": { "codec": format, "preset": "p7", "tune": "hq", "ten_bit": smart && format == "av1", "rc": "cq", "size_mb": 0, "cq": 30, "bitrate_k": 8000, "multipass": false, "scale_h": w.hoehe, "fps": 0 },
         "smart": { "adaptive": format == "av1", "turbo": true, "target": "vmaf", "vmaf": if w.vmaf > 0.0 { w.vmaf } else { 93.0 }, "metric": metric, "ssimu2": w.ssimu2, "cvvdp": if metric == "cvvdp" && w.cvvdp <= 0.0 { 9.55 } else { w.cvvdp }, "ruhig": w.ruhig, "percent": 50, "size_mb": 500, "bitrate_k": 6000, "probes": [26, 38], "workers": 6, "min_scene": 2, "max_scene": 10, "scene_threshold": 8,
             "refine": 1, "tol_low": 0.5, "tol_high": 1.5, "measure": "auto", "subsample": 0, "keep_work": false, "report": false, "short_probe": 1 },
         "audio": { "mode": w.ton, "bitrate_k": 160, "first_only": false }, "subs": true, "metadata": true, "overwrite": false, "on_exists": "rename", "faststart": true, "only_smaller": w.nur_kleiner && smart })).map_err(|e| e.to_string())
@@ -214,6 +220,9 @@ fn laufe(mut l: Vec<Job>) -> Result<bool, String> {
             j.video.codec = ["av1", "hevc", "h264"].iter().find(|c| tools.encoders.iter().any(|e| e == jobs::encoder_name(c))).ok_or_else(|| t("Keine passende NVIDIA-Grafikkarte gefunden.".into(), "No suitable NVIDIA graphics card found.".into()))?.to_string();
             j.smart.adaptive = j.video.codec == "av1";
             j.video.ten_bit = j.mode == "smart" && j.video.codec == "av1"; // wie in `auftrag`, dort war das Format noch offen
+            if j.mode == "groesse" {
+                j.groesse["format"] = json!(j.video.codec);
+            }
         }
     }
     for (i, j) in l.iter().enumerate() {
@@ -335,7 +344,9 @@ mod tests {
         let j = auftrag(&a, "av1", Path::new(r"D:\Clips\Tag 1\Film.alt.mp4"), r"D:\Clips").unwrap();
         assert_eq!((j.output.as_str(), j.mode.as_str(), j.replace), (r"E:\Klein\Tag 1\Film.alt.g2p.mkv", "smart", false));
         let j = auftrag(&w("x --max-mb 20").unwrap(), "h264", Path::new(r"D:\a.mov"), "").unwrap();
-        assert_eq!((j.output.as_str(), j.mode.as_str(), j.video.rc.as_str(), j.video.size_mb), (r"D:\a.g2p.mp4", "simple", "size", 20.0));
+        assert_eq!((j.output.as_str(), j.mode.as_str(), &j.groesse["mb"], &j.groesse["format"]), (r"D:\a.g2p.mp4", "groesse", &json!(20.0), &json!("h264")));
+        let j = auftrag(&w("x --max-mb 20 --ton ohne --hoehe 720").unwrap(), "", Path::new(r"D:\a.mov"), "").unwrap();
+        assert_eq!((&j.groesse["ton"]["mode"], &j.groesse["max_h"]), (&json!("none"), &json!(720)));
     }
 
     #[test]

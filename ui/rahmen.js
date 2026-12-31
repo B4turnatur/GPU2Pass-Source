@@ -159,7 +159,7 @@ async function bilderPumpe() {
 }
 const POSTER_ZUGLEICH = clamp(Math.floor((navigator.hardwareConcurrency || 8) / 2), 4, 12);
 function posterPumpe() {
-  const arbeit = () => state.running; // der laufenden Arbeit nicht in die Quere kommen: dann eins nach dem anderen, mit Pause
+  const arbeit = () => state.running || !!extra.jetzt; // der laufenden Arbeit nicht in die Quere kommen: dann eins nach dem anderen, mit Pause
   while (bilder.offen < (arbeit() ? 1 : POSTER_ZUGLEICH)) {
     const b = bilder.einzeln.shift(), f = b ? null : S.app.poster && has('thumbs') ? state.files.find(x => bilder.zuSehen.has(x.id) && !posterVon(x) && !x.posterWeg && !x.posterHolt && x.info.duration >= 0.5) : null;
     if (!b && !f) return;

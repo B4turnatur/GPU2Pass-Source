@@ -42,6 +42,7 @@ async function restore() {
   state.loaded = true;
   paintStart();
   saveQueue();
+  watchSync();
   Originale.sync();
   Meldungen.zuSync();
   await Rettung.pruefe();

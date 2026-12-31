@@ -30,7 +30,7 @@ const Dateien = (() => {
   /** Warum es gerade nicht geht; '' = geht. */
   function belegt(l) {
     const k = new Set(l.map(pathKey)), f = state.files.find(f => f.status === 'running' && k.has(pathKey(f.path)));
-    return laeuft ? 'Es werden gerade schon Dateien verschoben oder kopiert.' : f ? `„${f.info.name}“ wird gerade verarbeitet. Danach geht es.` : state.probe ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
+    return laeuft ? 'Es werden gerade schon Dateien verschoben oder kopiert.' : f ? `„${f.info.name}“ wird gerade verarbeitet. Danach geht es.` : state.probe || extra.jetzt ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
   }
 
   // ───────── Rückgängig: derselbe Schritt für Strg+Z und den Knopf in der Meldung ─────────
@@ -78,7 +78,7 @@ const Dateien = (() => {
     const nein = belegt(kopie ? [] : l);
     if (nein) return toast(nein, true), 0;
     if (!kopie && !ohneFrage && !await einverstanden(l.length, ziel)) return 0;
-    const art = kopie ? 'kopieren' : 'verschieben';
+    const art = kopie ? 'kopieren' : 'verschieben', hierListe = ansichtJetzt === 'video';
     laeuft = true;
     let r, schlecht;
     try {
@@ -107,7 +107,7 @@ const Dateien = (() => {
     let knopf;
     if (kopie) {
       Mediathek.wendeAn('kopieren', r.ok);
-      await addPaths(r.videos.map(x => x.nach), r.videos.map(x => ({ path: x.nach, root: wurzel })));
+      if (hierListe) await addPaths(r.videos.map(x => x.nach), r.videos.map(x => ({ path: x.nach, root: wurzel }))); else woanders();
       knopf = schritt('Dateien kopiert', async () => {
         const u = await zurueckRuf(r.id), weg = new Set(u.ok.map(x => pathKey(x.von)));
         for (const k of weg) Mediathek.M.da.delete(k);
@@ -121,6 +121,7 @@ const Dateien = (() => {
       const neu = new Set(r.videos.map(x => pathKey(x.nach)));
       for (const f of state.files) if (neu.has(pathKey(f.path))) f.root = wurzel;
       const hier = new Set(state.files.map(f => pathKey(f.path))), fremd = r.videos.map(x => x.nach).filter(p => !hier.has(pathKey(p))); // kamen von außen und waren nicht in der Liste
+      if (!hierListe) { fremd.length = 0; woanders(); }
       if (fremd.length) await addPaths(fremd, fremd.map(path => ({ path, root: wurzel })));
       knopf = schritt('Dateien verschoben', async () => {
         const u = await zurueckRuf(r.id), weg = new Set(fremd.map(pathKey)), zurueck = new Set(u.ok.map(x => pathKey(x.von)));
@@ -136,6 +137,8 @@ const Dateien = (() => {
     toast(`${nVideos(n)} nach „${wohin}“ ${kopie ? 'kopiert' : 'verschoben'}${r.abgebrochen ? ', dann angehalten' : ''}.${nicht ? ` ${nicht} nicht: ${schlecht[0]?.fehler || r.fehler[0].text}` : ''}`, nicht > 0, knopf);
     return n;
   }
+  /** Die Dateien haben sich außerhalb der Warteschlange geändert: Bereiche, die Ordner zeigen, lesen neu. */
+  function woanders() { Ordnervideos.veraltet(); if (Mediathek.M.geladen) Mediathek.einlesen(); }
   /** Einträge aus der Liste nehmen, ohne eigenen Schritt. */
   function entferne(weg) {
     const i = state.files.indexOf(cur());
@@ -161,11 +164,15 @@ const Dateien = (() => {
     if (!weg.size) return toast(r.fehler[0]?.text || 'Die Datei ließ sich nicht in den Papierkorb legen.', true);
     Gruppen.merkeOrdner(r.ok.map(dirname));
     entferne(f => weg.has(pathKey(f.path)));
+    const zurueckIn = GroesseListe.entfernt(weg);
+    Ordnervideos.veraltet();
     const knopf = schritt('Dateien in den Papierkorb gelegt', async () => {
-      const u = await zurueckRuf(r.id), da = new Set(u.ok.map(x => pathKey(x.nach))), jetzt = new Set(state.files);
+      const u = await zurueckRuf(r.id);
+      if (u.ok.length) zurueckIn?.();
+      const da = new Set(u.ok.map(x => pathKey(x.nach))), jetzt = new Set(state.files);
       state.files = [...vorher.filter(f => jetzt.has(f) || da.has(pathKey(f.path))), ...state.files.filter(f => !vorher.includes(f))]; // wieder an ihre alten Plätze
       for (const f of state.files) if (f.status === 'queued' && !working()) f.status = 'ready';
-      if (Mediathek.M.geladen) Mediathek.einlesen();
+      woanders();
       if (cur()) render(); else nextSel(0);
       nachUndo('Dateien in den Papierkorb gelegt', u);
     });
@@ -236,7 +243,8 @@ const Dateien = (() => {
   document.body.append(dOrdner);
   /** Inhalt des Fensters wechseln. Eine Meldung, die gerade darin hängt, kommt vorher heraus. */
   const fuelleFenster = html => { const t = $('#toast'); if (dOrdner.contains(t)) document.body.append(t); dOrdner.innerHTML = html; };
-  const ordnerFrei = von => belegt(state.files.filter(f => drinK(f.path, von)).map(f => f.path));
+  const ordnerFrei = von => belegt(state.files.filter(f => drinK(f.path, von)).map(f => f.path))
+    || (S.app.watch_dirs.some(o => drinK(o.pfad, von)) ? `„${ordnerName(von)}“ wird überwacht, und ein anderes Programm legt dort Aufnahmen ab. Nimm ihn erst im Bereich „Überwachen“ heraus.` : '');
   const inhaltText = p => `${de(p.dateien, 0)} ${p.dateien === 1 ? 'Datei' : 'Dateien'}, ${fmtBytes(p.bytes)}`;
   /** Fenster zum Umbenennen. Der Name wird erst auf der Platte geändert, wenn Windows ihn dort sicher nimmt. */
   function benenneOrdner(n) {
@@ -329,6 +337,7 @@ const Dateien = (() => {
   /** Einstellungen und Mediathek, die genau diesen Ordner meinen. */
   async function zeigtAuf(um) {
     for (const o of [S.out, S.app, ...state.files.map(f => f.custom?.out)]) for (const k of ['dir', 'sichern_dir']) if (o?.[k] && um(o[k]) !== o[k]) o[k] = um(o[k]);
+    for (const o of S.app.watch_dirs) for (const k of ['ziel', 'weg']) if (o[k]) o[k] = um(o[k]);
     for (const f of state.files) if (f.danach && f.danach !== 'papierkorb') f.danach = um(f.danach);
     saveSettings();
     const m = await ruf('merk').catch(() => null);
@@ -425,8 +434,12 @@ const Dateien = (() => {
 
   // ───────── Öffnen, Menüs ─────────
   const oeffne = f => invoke('open_file', { path: fertige([f]).length ? f.result.outputs[0] : f.path });
-  /** Ordner, die gerade in der Liste stehen, als Ziele. */
-  const ziele = () => Gruppen.knoten().filter(n => n.pfad);
+  /** Ordner als Ziele: die aus der Liste, die man gerade sieht. Überall sonst dazu die überwachten und die der Mediathek. */
+  function ziele() {
+    const liste = ansichtJetzt === 'video' ? Gruppen.knoten().filter(n => n.pfad) : ansichtJetzt === 'groesse' ? Norm.alleKnoten(GroesseListe.liste.baum()).map(n => ({ pfad: n.pfad, titel: n.name, tiefe: n.tiefe })) : [];
+    if (liste.length) return liste;
+    return [...new Map([...S.app.watch_dirs.map(o => o.pfad), ...Mediathek.M.merk.ordner, ...state.files.map(f => f.root).filter(Boolean)].map(p => [pathKey(sauber(p)), { pfad: sauber(p), titel: ordnerName(p), tiefe: 0 }])).values()];
+  }
   function zielMenu(files, kopie, x, y, keyboard) {
     const l = pfade(files);
     menu(x, y, [
@@ -451,18 +464,19 @@ const Dateien = (() => {
   const hinweis = Object.assign(document.createElement('div'), { className: 'zieh-hinweis', hidden: true });
   hinweis.translate = false;
   document.body.append(hinweis);
-  /** Liegt der Zeiger beim Ziehen über einem Ordner (Überschrift oder Pfadleiste), in dem die Dateien nicht schon liegen? Dann dessen Pfad. */
-  function zielUnter(ev, files) {
-    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.q-kopf, #q-pfad [data-k]'), k = el && (el.dataset.k ?? el.parentElement.dataset.k), n = k ? Gruppen.finde(k) : null;
+  /** Liegt der Zeiger beim Ziehen über einem Ordner (Überschrift, Pfadleiste, Ordnerzeile aus norm.js), in dem die Dateien nicht schon liegen? Dann dessen Pfad. `immer` = der Hinweis steht auch ohne Ziel neben dem Zeiger. */
+  function zielUnter(ev, files, immer = false) {
+    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.q-kopf, #q-pfad [data-k]'), k = el && (el.dataset.k ?? el.parentElement.dataset.k), zeile = el?.querySelector('[data-pfad]'), n = k ? Gruppen.finde(k) : zeile ? { pfad: zeile.dataset.pfad, titel: ordnerName(zeile.dataset.pfad) } : null;
     document.querySelectorAll('.ziel').forEach(x => x !== el && x.classList.remove('ziel'));
     const gut = n?.pfad && (ev.ctrlKey || files.some(f => !gleicherOrdner(dirname(f.path), n.pfad)));
-    hinweis.hidden = !gut;
-    if (!gut) { el?.classList.remove('ziel'); return ''; }
-    el.classList.add('ziel');
-    hinweis.textContent = Sprache.t(`${nVideos(pfade(files).length)} nach „${n.titel}“ ${ev.ctrlKey ? 'kopieren' : 'verschieben'}`);
+    hinweis.hidden = !gut && !immer;
+    if (!gut) el?.classList.remove('ziel');
+    if (hinweis.hidden) return '';
+    if (gut) el.classList.add('ziel');
+    hinweis.textContent = Sprache.t(gut ? `${nVideos(pfade(files).length)} nach „${n.titel}“ ${ev.ctrlKey ? 'kopieren' : 'verschieben'}` : nVideos(pfade(files).length));
     hinweis.style.left = `${Math.min(ev.clientX + 14, innerWidth - hinweis.offsetWidth - 8)}px`;
     hinweis.style.top = `${Math.min(ev.clientY + 16, innerHeight - 40)}px`;
-    return n.pfad;
+    return gut ? n.pfad : '';
   }
   const ziehenAus = () => { hinweis.hidden = true; document.querySelectorAll('.ziel').forEach(x => x.classList.remove('ziel')); };
 
@@ -478,5 +492,5 @@ const Dateien = (() => {
       { gruppe: 'Warteschlange', text: 'Aus der Zwischenablage einfügen', auch: 'Explorer kopierte Dateien einreihen', taste: 'Strg V', fn: () => fuegeEin(h.pfad || '') },
     ];
   });
-  return { bewege, papierkorb, umbenenne, benenneOrdner, ordnerZiele, ordnerVerschiebe, ordnerBewege, neuerOrdner, kopiere, schneide, fuegeEin, aktualisiere, oeffne, eintraege, zielUnter, ziehenAus, schritt, nimmZurueck, get ablage() { return ablage; } };
+  return { bewege, papierkorb, umbenenne, benenneOrdner, ordnerZiele, ordnerVerschiebe, ordnerBewege, neuerOrdner, kopiere, schneide, fuegeEin, aktualisiere, oeffne, eintraege, zielMenu, zielUnter, ziehenAus, schritt, nimmZurueck, get ablage() { return ablage; } };
 })();
