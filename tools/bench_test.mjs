@@ -69,7 +69,7 @@ const lauf = { karte: { name: 'NVIDIA GeForce RTX 3060', treiber: '610.10', spei
 const t = R.cardText(lauf);
 for (const x of ['RTX 3060, 12 GB', 'Driver version: 610.10', 'GPU2Pass Open version: 1.0.0', 'CVVDP 9.55', 'Which formats worked? HEVC\n', 'Did Turbo run? Yes', 'AV1 1080p60: not supported by this card', 'HEVC 1080p60: 5.0x real time, 2.8 s, video memory in use up to 4.0 GB, GPU 40% on average\n', 'H.264 1440p60: failed (boom)']) assert.ok(t.includes(x), `${x}\n${t}`);
 // Examine a picture and structure of a file (bench.view.js)
-const neu = fs.readFileSync(new URL('../ui/bench.view.js', import.meta.url), 'utf8').replace(/\r/g, ''), a0 = neu.indexOf('  const Messen = {'), M = new Function(`${neu.slice(a0, neu.indexOf('\n  };\n', a0) + 5)}\nreturn Messen;`)();
+const neu = fs.readFileSync(new URL('../ui/bench.view.js', import.meta.url), 'utf8').replace(/\r/g, ''), a0 = neu.indexOf('  const Measure = {'), M = new Function(`${neu.slice(a0, neu.indexOf('\n  };\n', a0) + 5)}\nreturn Measure;`)();
 const flaeche = (w, h, f) => { const p = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) p.set([...f(i % w, i / w | 0), 255], i * 4); return p; };
 const grau = flaeche(64, 64, () => [100, 100, 100]), punkt = flaeche(64, 64, (x, y) => x >= 32 && y < 32 ? [110, 100, 100] : [100, 100, 100]);
 let u = M.unterschied(grau, grau, 64, 64);
@@ -85,7 +85,7 @@ assert.deepEqual([wf[0], wf[255 * 2 + 1], wf.reduce((s, x) => s + x)], [16, 16, 
 assert.deepEqual(M.farbort(128, 128, 128), [128, 127]);
 const [rx, ry] = M.farbort(191, 0, 0), [bx] = M.farbort(0, 0, 191);
 assert.ok(rx < 128 && ry < 50 && bx > 215, 'red at the top, blue on the right');
-const gr = M.gruppen([[0, 'P', 5, false], [1, 'I', 90, true], [2, 'B', 2, false], [3, 'P', 8, false], [4, 'I', 80, true]]);
+const gr = M.groups([[0, 'P', 5, false], [1, 'I', 90, true], [2, 'B', 2, false], [3, 'P', 8, false], [4, 'I', 80, true]]);
 assert.deepEqual(gr.map(x => [x.ganz, x.bilder, x.bytes]), [[false, 1, 5], [true, 3, 100], [true, 1, 80]]);
 assert.deepEqual(gr[1].arten, { I: 1, B: 1, P: 1 });
 console.log('all good');

@@ -1,12 +1,47 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// Dictionary German=English for the test bench (rules in sprache.js)
-window.DICTIONARY_EN += String.raw`
+// Dictionary German=English: “Prüfstand” (test bench). The rules are in language.js
+window.DICTIONARY_EN = (window.DICTIONARY_EN || '') + String.raw`
+Bildspur=Video track
+Geschwindigkeit=Speed
+Messen=Measure
+kräftig=strong
+Bild speichern=Save image
+Welle=Waveform
+Höchstens {} auf einmal.=At most {} at a time.
+Runden=Rounds
+Bild {} ist das Original=Picture {} is the original
+Bild 1=Picture 1
+Bild 2=Picture 2
+unter 0,1 %=under 0.1%
+not supported by this card
+failed ({r})
+{}x real time
+video memory in use up to {} GB
+GPU {}% on average
+without Turbo
+not run
+Graphics card and video memory: {r}
+Driver version: {r}
+Nothing worked
+Which formats worked? {r}
+Yes
+Partly
+Did Turbo run? {}
+Your result:
+Bild vorher=picture before
+Bitratenverlauf=Bitrate graph
+[pruefen]Prüfen=Check
+Beschriftung=Label
+Diese Grafikkarte kann kein {} encoden.=This graphics card can't encode {}.
+[bench]Datei=File
+Rahmen=Frame
+Meldungen=Notifications
+Qualität messen mit=Measure quality with
+CVVDP achtet auch auf Farbe und Flackern, SSIMULACRA 2 macht schnelle Spiele viel größer=CVVDP also looks at colour and flicker, SSIMULACRA 2 makes fast games much larger
 Rechenlast=Compute load
-Der Auftrag endete ohne Ergebnis.=The job ended without a result.
 Vorher und nachher=Before and after
-Ganzes Bild=Whole picture
 Keine Bilder gefunden in {r}=No frames found in {r}
 Die Ausgabe muss auf .{r} enden.=The output has to end in .{r}.
 Die Ausgabe wäre die Quelldatei selbst. Bitte einen anderen Namen wählen.=The output would be the source file itself. Please choose another name.
@@ -137,7 +172,6 @@ Ein Video speichert nur selten ein ganzes Bild.=A video only rarely stores a com
 Dazwischen steht nur, was sich geändert hat.=In between it only holds what has changed.
 Bild aus dem vorigen=Built from the previous one
 Bild aus vorigem und folgendem=Built from previous and following ones
-Keyframe
 Keyframe: Hier kann man hineinspringen und ohne Encoden schneiden=Keyframe: you can jump in and cut here without encoding
 je Keyframe=per keyframe
 je anderes Bild=per other frame
@@ -183,7 +217,6 @@ Bildgruppen in diesem Ausschnitt als Tabelle=Groups of pictures in this section 
 Mehr einstellen=More settings
 Mehr einstellen: Beschriftung, Format, Ton=More settings: labels, format, audio
 Nur zum Zeigen: Zum Messen taugt das Video nicht.=For showing only: this video is not suitable for measuring.
-Gespeichert.=Saved.
 Welche Qualität reicht mir?=Which quality is enough for me?
 CVVDP VMAF Probe Größe schätzen=CVVDP VMAF sample estimate size
 [bench]Stelle=Place
@@ -197,8 +230,6 @@ AV1 · SSIMU2 #
 HEVC · SSIMU2 #
 H.264 · SSIMU2 #
 {} bis {}, mit Leerzeichen trennen. Höher sieht besser aus und wird größer.={} to {}, separated by spaces. Higher looks better and gets bigger.
-SSIMULACRA 2 geht hier nur bei SDR.=SSIMULACRA 2 only works with SDR here.
-CVVDP geht hier nur bis 240 Bilder je Sekunde.=CVVDP only works up to 240 frames per second here.
 Mit UHQ, eigenen Encoder-Angaben oder fester Regelung geht nur VMAF.=With UHQ, your own encoder options or fixed control, only VMAF works.
 Gemessen, Mittel über die Probe=Measured, average over the sample
 Sind andere Szenen ruhiger oder unruhiger, weicht das Ergebnis ab. Die Qualität ist an der Probe gemessen.=If other scenes are calmer or busier, the result will differ. The quality is measured on the sample.
@@ -208,9 +239,35 @@ VMAF vergleicht das Ergebnis mit dem Original, von 0 bis 100. Ab etwa 94 fällt 
 CVVDP vergleicht das Ergebnis mit dem Original, Noten bis 10. Es achtet auch auf Farbe und Flackern, Unterschiede zeigen sich erst in den Nachkommastellen.=CVVDP compares the result with the original, scores go up to 10. It also looks at colour and flicker, differences only show in the decimals.
 SSIMULACRA 2 vergleicht das Ergebnis mit dem Original, Noten bis 100. 70 gilt als hohe, 50 als mittlere Qualität.=SSIMULACRA 2 compares the result with the original, scores go up to 100. 70 counts as high, 50 as medium quality.
 Aufwärmen=Warming up
-Bereich #/#=Section #/#
 Aufwärmen · {}=Warming up · {}
 Die Beschriftung ist unvollständig.=The caption is incomplete.
-Unbekannte Auftragsart: {}=Unknown kind of job: {}
-Fertige Videos=Finished videos
+Übernommen: {}.=Applied: {}.
+Ablauf=Sequence
+Beginn=Start time
+Weg=Remove
+weiß=white
+Nachkommastellen=Decimal places
+Einzelheiten=Details
+Ausprobieren=Try it out
+Qualitätsstufen=Quality levels
+Drei=Three
+Bei geändertem Tempo geht nur der Test mit Standbildern.=With a changed speed only the test with still pictures works.
+Der Rahmen zeigt die Stelle mit der größten Abweichung.=The frame marks the place with the biggest difference.
+Hier siehst du jedes Bild mit seiner Art und Größe.=Here you can see every frame with its type and size.
+mittlerer Abstand der Keyframes=average keyframe distance
+Unsichtbare Hilfsbilder zählen zu dem Bild, mit dem sie gespeichert sind.=Invisible helper frames count towards the frame they are stored with.
+Macht aus Original und Ergebnis ein Video zum Zeigen: mit wanderndem Schieber oder beide nebeneinander.=Turns the original and the result into a video to show: with a moving slider or both side by side.
+Verkleinert ein kurzes Stück deines Videos in mehreren Qualitätsstufen. Danach siehst du, wie groß das ganze Video damit etwa wird, und kannst die Stufen vergleichen.=Shrinks a short piece of your video at several quality levels. You then see roughly how big the whole video would be and can compare the levels.
+Gemessen werden AV1, HEVC und H.264 in 1080p60 und 1440p60 mit dem Turbo.=Measures AV1, HEVC and H.264 at 1080p60 and 1440p60 with Turbo.
+Blindtest mit einer Stufe …=Blind test with one level …
+mit mehr Runden wird das Urteil sicherer=more rounds make the verdict more certain
+So viel schneller als Abspielen, mit Start und Abschluss=How much faster than playback, including start and finish
+Höchster Wert während des Laufs, mit allem, was sonst noch läuft=Highest value during the run, including everything else that is running
+Die Mitte ist grau, nach außen werden die Farben kräftiger.=The centre is grey, colours get stronger towards the outside.
+zeigt die Mitte des Bildes, Unterschiede werden deutlicher=shows the centre of the picture, differences become clearer
+Geprüft werden Standbilder, keine Bewegung.=This tests still pictures, not motion.
+Bilder werden geholt …=Loading pictures …
+Blindtest: Original oder Ergebnis?=Blind test: original or result?
+Grenze zwischen Original und Ergebnis=Border between original and result
+Dafür braucht es ein fertiges Ergebnis, dessen Original noch da ist.=This needs a finished result whose original is still there.
 `;
