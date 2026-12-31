@@ -140,13 +140,11 @@ const Meldungen = (() => {
     } catch (e) { toast(e, true); }
   }
 
-  if (window.__mock) { Object.assign(__mock.module.liste ||= {}, { symbol: a => { __mock.symbol = a; return a.an; }, eigenes_programm: a => { (__mock.eigenes ||= []).push(a); return 1; }, programmpfad: () => 'C:\\Programme\\GPU2Pass\\GPU2Pass.exe' }); __mock.commands.verstecken = a => { __mock.verstecken = a.an; }; }
   Palette.quelle(() => [
     { gruppe: 'Warteschlange', text: 'Als Batch-Datei speichern …', auch: 'Kommandozeile automatisieren Skript', fn: alsBatch },
     cur() && { gruppe: 'Warteschlange', text: 'Als Befehl kopieren', auch: 'Kommandozeile Konsole', fn: kopiereBefehl },
   ].filter(Boolean));
   maleTon();
   male();
-  return { ton, windows, datei, symbol, zuSync, nachDatei, nachListe, teile, fuelle, batch, befehl, auftraege,
-    liste: () => [{ label: 'Als Batch-Datei speichern …', off: !offene().length || S.mode === 'join', fn: alsBatch }], einzeln: () => [{ label: 'Als Befehl kopieren', fn: kopiereBefehl }] };
+  return { ton, windows, datei, symbol, zuSync, nachDatei, nachListe, liste: () => [{ label: 'Als Batch-Datei speichern …', off: !offene().length || S.mode === 'join', fn: alsBatch }], einzeln: () => [{ label: 'Als Befehl kopieren', fn: kopiereBefehl }] };
 })();

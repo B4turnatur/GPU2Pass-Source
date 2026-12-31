@@ -4,17 +4,6 @@
 // GPU2Pass – Bereich „Einstellungen“: alles, was fürs ganze Programm gilt, und die Updates. Was zu einem Auftrag gehört, steht bei „Verkleinern“ rechts.
 // Die Felder (data-k) liegen in index.html und werden wie die rechte Leiste von app.js bedient. Gegenstück der Updates in Rust: src/update.rs
 'use strict';
-if (window.__mock) { // Browser-Vorschau: index.html?update=neu|fehler|haendisch
-  const art = new URLSearchParams(location.search).get('update'), wart = ms => new Promise(r => setTimeout(r, ms));
-  let weg = false;
-  Object.assign(__mock.commands, {
-    open_page: a => { __mock.seite = a.what; },
-    update_suchen: async () => { await wart(500); if (art === 'fehler') throw 'GitHub ist gerade nicht erreichbar.'; return { version: art ? '9.9.9' : '5.0.0', datum: '2026-12-24', groesse: 49548288, neu: !!art, selbst: art !== 'haendisch',
-      notizen: '**Download `GPU2Pass-Setup.exe` and run it.**\n\n**New in preview and comparison**\n- Volume slider, the setting is kept\n- Full screen with F, F11 or a double-click\n\n**Fixed**\n- Turbo stopped with "The process cannot access the file". See [5.0.0](https://example.org)\n\n**SHA-256**\n```\nabc\n```' }; },
-    update_laden: async () => { weg = false; for (let i = 0; i <= 20; i++) { if (weg) throw 'Abgebrochen'; __mock.emit('update-fortschritt', i / 20); await wart(80); } return { version: '9.9.9' }; },
-    update_abbrechen: () => { weg = true; }, update_am_ende: a => { __mock.amEnde = a.an; }, update_einspielen: () => { __mock.eingespielt = true; }, update_ergebnis: () => __mock.ergebnis || null,
-  });
-}
 
 /** Ein Bereich mit Seiten links und einer Suche darüber, die alle Seiten durchsucht: „Einstellungen“ und „KI“.
  *  `wechsel(neu, alt)` läuft nach dem Umschalten, `vorSuche()` füllt Felder, die sonst erst beim Öffnen gefüllt würden. */
@@ -99,5 +88,5 @@ const Einstellungen = (() => {
     taste(ev) { if (B.taste(ev)) return true; if (ev.key !== 'Escape') return false; zeigeAnsicht(vorher); return true; } });
   $('#btn-tasten').onclick = () => showKeys();
   Palette.quelle(() => B.knoepfe().map(k => ({ gruppe: 'Einstellungen', text: `Einstellungen: ${B.name(k.dataset.seite)}`, auch: 'Optionen Programm', fn: () => auf(k.dataset.seite) })));
-  return { auf, seite, suche, treffer: B.treffer, finde, name: B.name, get jetzt() { return B.jetzt; }, set vorher(id) { vorher = id; } };
+  return { auf, treffer: B.treffer, finde, name: B.name, set vorher(id) { vorher = id; } };
 })();

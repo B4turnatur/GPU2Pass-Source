@@ -51,7 +51,6 @@ const Originale = (() => {
   }
   $('#btn-originale').onclick = auf;
   $('#btn-sichern-dir').onclick = async () => { const p = await T.dialog.open({ directory: true }); if (p) { S.app.sichern_dir = p; settingsChanged('app.sichern_dir'); sync(); } };
-  if (window.__mock) Object.assign(__mock.module.liste ||= {}, { sichern_in: a => { __mock.sichern = a; }, originale: () => __mock.originale || [], original_zurueck: () => 'D:\\Clips\\Runde (Original).mp4', originale_wegraeumen: a => ({ n: a.t.length, bytes: 1, fehler: '' }), originale_vergessen: () => null });
   Palette.quelle(() => [{ gruppe: 'Warteschlange', text: 'Ersetzte Originale …', auch: 'Papierkorb Sicherung zurückholen wiederherstellen', fn: auf }]);
-  return { sync, auf, erinnere, alt };
+  return { sync, auf, erinnere };
 })();

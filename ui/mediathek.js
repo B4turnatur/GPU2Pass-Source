@@ -5,24 +5,6 @@
 // Aufbau: Daten · Suche und Filter · virtuelle Liste · Bilder · Auswahl · Randspalten · Abspieler · Seiten · Dateiaktionen · Bereich
 // Eine Datei heißt hier `e` (siehe Eintrag in bestand.rs), dazu kommen beim Aufnehmen name, ordner, t (Aufnahmezeit), d (Länge), b/h (Bildmaße), spiel.
 'use strict';
-// Nachbildung für die Browser-Vorschau; index.html?videos=5000 macht so viele Einträge
-if (window.__mock) {
-  const n = +new URLSearchParams(location.search).get('videos') || 60, spiele = ['Fortnite', 'Rocket League', 'Forza Horizon', 'Urlaub'], hoehen = [720, 1080, 1440, 2160], codecs = ['h264', 'hevc', 'av1'];
-  const farbe = (h, k) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${h},38%,30%)"/><circle cx="${40 + k * 26}" cy="100" r="34" fill="hsl(${h + 40},60%,60%)"/></svg>`);
-  const alle = Array.from({ length: n }, (_, i) => {
-    const s = spiele[i % 4], t = new Date(2026, 11, 20, 18, 12, 34) - i * 1.7e7 * (60 / Math.min(60, n) + 1), h = hoehen[i * 7 % 4], d = 30 + i * 137 % 2400, tag = new Date(t).toLocaleString('sv-SE').replace(/:/g, '-'), g2p = i % 9 === 8;
-    return { p: `D:\\Clips\\${s}\\${s} ${tag}${g2p ? '.g2p.mkv' : '.mp4'}`, s: i === 5 ? 0 : Math.round(d * (2 + i % 7) * 1e6), m: t, e: t, z: t, k: (i % 23 === 22 ? i - 1 : i).toString(16).padStart(16, '0'), a: '', ...(i === 5 ? { f: 'leer' } : i === 11 ? { f: 'moov atom not found' } : { i: { duration: d, width: Math.round(h * 16 / 9), height: h, fps: [30, 60, 120][i % 3], codec: codecs[i % 3], bitrate: (2 + i % 7) * 8e6, hdr: i % 10 === 3 ? 'hdr10' : '', rotation: 0, signatur: i % 18 === 8 || i === 0 ? { version: '5.5.0', datum: '2026-12-20', art: 'shrink', format: 'av1', ziel: 93, vmaf: 94.12, vorher: Math.round(d * (2 + i % 7) * 2.7e6), stand: i % 36 === 8 ? 'geaendert' : 'echt', echt: i % 36 !== 8 } : null, audio: [{ codec: 'aac', channels: 2, bitrate: 160000 }] } }) };
-  });
-  let merk = { ordner: ['D:\\Clips'], e: { [alle[2].k]: { s: 4, f: true, w: ['Highlight'], n: 'Letzte Runde' }, [alle[3].k]: { o: 40, g: Date.now() - 1e7 } }, sammlungen: [{ id: 's1', name: 'Best of', l: [alle[2].k] }] };
-  if (new URLSearchParams(location.search).has('ohneordner')) merk = {};
-  const geh = (befehl, a) => a.paare.map(p => ({ ...p, fehler: '', gleich: p.von === p.nach, dazu: [] }));
-  __mock.module.mediathek = {
-    merk: () => structuredClone(merk), merke: a => { for (const [k, v] of Object.entries(a.teile)) if (k === 'e') Object.assign(merk.e ||= {}, v); else merk[k] = v; __mock.merk = merk; }, laden: () => ({ eintraege: structuredClone(alle), laeuft: false }),
-    einlesen: () => { setTimeout(() => __mock.emit('mediathek-lauf', { phase: 'lesen', fertig: n / 2, gesamt: n, gefunden: n }), 200); setTimeout(() => __mock.emit('mediathek-lauf', { phase: 'fertig', gefunden: n, neu: 0, fehlend: [] }), 900); }, stopp: () => {}, bild: a => farbe(parseInt(a.k, 16) * 47 % 360, 3), streifen: a => Array.from({ length: 10 }, (_, i) => farbe(parseInt(a.k, 16) * 47 % 360, i)),
-    platz: a => a.pfade.map(p => ({ pfad: p, da: true, frei: 1.1e11, gesamt: 1.9e12 })), pruefe: a => ({ paare: geh('pruefe', a), voll: null }), ausfuehren: a => ({ id: '1', ok: a.paare, fehler: [], abgebrochen: false }), papierkorb: a => ({ id: '2', ok: a.pfade, fehler: [] }),
-    schritte: () => [{ id: '1', t: Date.now(), art: 'verschieben', titel: 'Umbenennen', anzahl: 3, erste: alle[0].p }], rueckgaengig: () => ({ art: 'verschieben', ok: [], fehler: [] }), abbrechen: () => {}, bilder_stand: () => ({ anzahl: 812, bytes: 2.1e7, grenze: 300 * 1048576 }), bilder_leeren: () => ({}), bilder_grenze: () => {}, nur_ordner: a => a.pfade.filter(p => !/\.\w+$/.test(p)),
-  };
-}
 const Mediathek = (groesse0 => {
   const ruf = (befehl, a = {}) => modul('mediathek', befehl, a), haupt = $('#ansicht-mediathek'), t = x => Sprache.t(x);
   const TB = 1099511627776, fmtBytes = n => n >= TB ? `${de(n / TB, 2)} TB` : groesse0(n); // ganze Sammlungen gehen in die Terabyte
@@ -39,7 +21,7 @@ const Mediathek = (groesse0 => {
 
   // ───────── Daten ─────────
   const M = { stand: 0, da: new Map(), merk: { e: {}, ordner: [], sammlungen: [], suchen: [], wahl: {} }, geladen: false, laufend: null, zuletztGelesen: 0, fehlend: [],
-    seite: 'alle', q: '', F: {}, sort: 'aufnahme', ab: true, art: 'raster', gross: 210, filterAuf: false, rechts: true, zu: [], mehr: false, monat: '', horcher: new Set(), /* wollen wissen, wenn sich etwas ändert (mediathek.wahl.js) */ liste: [], zeilen: [], gewaehlt: new Set(), anker: null, fokus: null, bilder: new Map() };
+    seite: 'alle', q: '', F: {}, sort: 'aufnahme', ab: true, art: 'raster', gross: 210, filterAuf: false, rechts: true, zu: [], mehr: false, monat: '', liste: [], zeilen: [], gewaehlt: new Set(), anker: null, fokus: null, bilder: new Map() };
   const LEER = Object.freeze({}), echt = k => /^[0-9a-f]{16}$/.test(k || '');
   const id = e => echt(e.k) ? e.k : `p:${e.key}`;
   /** Was der Nutzer zu dieser Datei notiert hat. Wurde sie verkleinert und ersetzt, gilt weiter, was vorher notiert war. */
@@ -240,7 +222,6 @@ const Mediathek = (groesse0 => {
     return { name: x?.name || '', eigenName: true, passt: e => drin.has(id(e)) || e.v?.some(k => drin.has(k)), leer: 'Diese Sammlung ist noch leer. Wähle Videos aus und klick rechts auf „In eine Sammlung …“.' };
   }
   function neuRechnen() {
-    M.horcher.forEach(f => f());
     if (!M.geladen || ansichtJetzt !== 'mediathek') { M.veraltet = true; return; }
     M.veraltet = false;
     const s = seite();
@@ -328,15 +309,6 @@ const Mediathek = (groesse0 => {
   const klasse = e => `${M.gewaehlt.has(e.key) ? ' an' : ''}${M.fokus === e.key ? ' fokus' : ''}`;
   const karteHtml = (e, i) => `<div class="mt-karte${klasse(e)}" ${attr(e, i)}>${bildHtml(e)}<b translate="no" title="${esc(e.p)}">${esc(e.name)}</b><small>${[tagKurz(e.t), fmtBytes(e.s), bildWort(e)].filter(Boolean).join(' · ')}${sterneText(merkVon(e).s)}</small>${herz(e, i)}</div>`;
   const reiheHtml = (e, i) => `<div class="mt-reihe${klasse(e)}" ${attr(e, i)}>${bildHtml(e)}<b translate="no" title="${esc(e.p)}">${esc(e.name)}<small>${esc(e.ordner)}</small></b><span>${tagKurz(e.t)}</span><span>${e.d ? fmtTime(e.d, 0) : '–'}</span><span>${fmtBytes(e.s)}</span><span translate="no">${esc(wort(e.i?.codec)) || '–'}</span><span>${bildWort(e) || '–'}</span><span>${sterneText(merkVon(e).s)}</span>${herz(e, i)}</div>`;
-  /** Eine Datei neu zeichnen, ohne die Liste anzufassen. */
-  function maleEine(i) {
-    const n = $(`#mt-e${i}`), e = M.liste[i];
-    if (!n || !e) return;
-    const h = document.createElement('div');
-    h.innerHTML = (M.art === 'liste' ? reiheHtml : karteHtml)(e, i);
-    n.replaceWith(h.firstChild);
-  }
-
   // ───────── Bilder ─────────
   const pumpe = { offen: [], laufen: 0 }, GLEICHZEITIG = clamp(Math.floor((navigator.hardwareConcurrency || 8) / 2), 4, 12);
   function bilderHolen() {
@@ -363,10 +335,7 @@ const Mediathek = (groesse0 => {
       ruf('bild', { pfad: e.p, k: e.k, dauer: e.d }).then(b => { M.bilder.set(e.k, b); zeigeBild(e, b); }).catch(x => { if (/Abgebrochen/.test(x)) M.bilder.delete(e.k); else if (e.art === 'bild') { M.bilder.set(e.k, e.p); zeigeBild(e, e.p); } /* WebP und AVIF kann das Fenster selbst */ }).finally(() => { pumpe.laufen--; pumpen(); }); // verlassen() leert die Schlange
     }
   }
-  /** Bilder für Karten außerhalb des Bereichs; sie tragen data-bildk="Kennung". */
-  function holeBilder(l) { pumpe.offen = l.filter(braucht); pumpen(); }
   function zeigeBild(e, b) {
-    for (const n of document.querySelectorAll(`[data-bildk="${e.k}"] .mt-bild`)) if (!n.querySelector('img')) n.insertAdjacentHTML('afterbegin', `<img src="${esc(fileUrl(b))}" alt="" draggable="false">`);
     for (const n of haupt.querySelectorAll('.mt-karte, .mt-reihe')) if (M.liste[+n.dataset.i]?.k === e.k && !n.querySelector('.mt-bild img')) n.querySelector('.mt-bild').insertAdjacentHTML('afterbegin', `<img src="${esc(fileUrl(b))}" alt="" draggable="false">`);
     for (const n of haupt.querySelectorAll('[data-bild]')) if (M.da.get(n.dataset.bild)?.k === e.k && !n.querySelector('img')) n.insertAdjacentHTML('afterbegin', `<img src="${esc(fileUrl(b))}" alt="" draggable="false">`);
     const g = haupt.querySelector('.mt-gross img');
@@ -439,8 +408,6 @@ const Mediathek = (groesse0 => {
     zeigeNr(j);
     return true;
   }
-  /** Von außen zu einem Video springen, etwa aus dem Bereich „KI“: markieren und ins Bild holen */
-  function springe(key) { const i = M.liste.findIndex(e => e.key === key); if (i < 0) return; waehle([key], key); M.anker = key; requestAnimationFrame(() => zeigeNr(i)); }
   function zeigeNr(i) {
     const z = M.zeilen.find(x => x.titel === undefined && i >= x.von && i < x.bis);
     if (!z) return;
@@ -744,7 +711,6 @@ const Mediathek = (groesse0 => {
     const kiste = () => $('#mt-spieler'), TEMPO = [0.5, 1, 1.25, 1.5, 2];
     let v = null, l = [], i = -1, e = null, gemerkt = 0, kopie = null, anteil = 0, start = 0, leiser = 0;
     let pegel = 1; // eingestellte Lautstärke; beim Überblenden ist v.volume kurz etwas anderes
-    let ab = null; // nur für den nächsten Clip: ab dieser Sekunde statt der gemerkten Stelle
     let lauf = null, quelle = null; // lauf = { folge, misch } beim Durchlaufen; quelle() liefert den nächsten Clip bei „Überrasch mich“
     let wart = null, blende = null; // wart = { e, n, da }: der nächste Clip liegt schon im zweiten Bild bereit
     const BLENDE = .8, ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -838,7 +804,7 @@ const Mediathek = (groesse0 => {
     function regt() { kiste().classList.remove('ruht'); clearTimeout(regt.uhr); regt.uhr = setTimeout(() => { if (document.fullscreenElement && !v.paused) kiste().classList.add('ruht'); }, 2000); }
     function text(x) { const n = kiste().querySelector('.mt-sp-text'); n.hidden = !x; n.innerHTML = x; }
     /** `alle`: nacheinander durchlaufen, auf Wunsch gemischt. `von`: Quelle für „Überrasch mich“, dann ist die Liste nur der Anfang. */
-    function auf(liste, nr, { alle = false, misch = false, von = null, stelle = null } = {}) {
+    function auf(liste, nr, { alle = false, misch = false, von = null } = {}) {
       if (!v) baue();
       l = liste.filter(x => lesbar(x) && !fehlt(x));
       const k = alle ? l.length ? 0 : -1 : l.indexOf(liste[nr]);
@@ -849,7 +815,7 @@ const Mediathek = (groesse0 => {
       if (alle) { lauf = { folge: l, misch }; if (misch) l = durcheinander(l); }
       kiste().hidden = false;
       haupt.querySelector('.mt').classList.add('spielt');
-      i = -1; e = null; ab = stelle;
+      i = -1; e = null;
       zu(k);
       kiste().querySelector('[data-sp=los]').focus({ preventScroll: true });
     }
@@ -862,13 +828,11 @@ const Mediathek = (groesse0 => {
       wartWeg();
       i = k; e = l[k]; kopie = null;
       const m = merkVon(e);
-      const genau = ab !== null;
-      start = genau ? Math.min(ab, Math.max(0, e.d - .5)) : !lauf && angefangen(m) && m.o < e.d - 5 ? m.o : 0;
-      ab = null;
+      start = !lauf && angefangen(m) && m.o < e.d - 5 ? m.o : 0;
       setzeMerk([e], { g: Date.now() }, true);
       text('<div class="spinner"></div>');
       v.src = mediaUrl(e.p, `${e.s}-${e.m}`);
-      if (start && !genau) toast(`Weiter bei ${fmtTime(start, 0)}`, false, { label: 'Von vorn', fn: () => { v.currentTime = 0; } });
+      if (start) toast(`Weiter bei ${fmtTime(start, 0)}`, false, { label: 'Von vorn', fn: () => { v.currentTime = 0; } });
       male();
       return true;
     }
@@ -955,7 +919,7 @@ const Mediathek = (groesse0 => {
       regt();
       return true;
     }
-    return { auf, wuerfel, schliesse, offen, taste, ruhe: () => { if (offen()) v.pause(); }, get video() { return v; }, get datei() { return e; }, get stand() { return { i, l, lauf, quelle, blende: !!blende, wart, pegel }; } };
+    return { auf, wuerfel, schliesse, offen, taste, ruhe: () => { if (offen()) v.pause(); } };
   })();
 
   // ───────── Seite „Speicherplatz“ ─────────
@@ -1206,7 +1170,6 @@ const Mediathek = (groesse0 => {
       plan = r;
       male();
     }
-    const von = p => l.find(e => e.p === p.von);
     const gut = () => plan.paare.filter(p => !p.fehler && !p.gleich);
     function male() {
       const g = gut(), schlecht = plan.paare.filter(p => p.fehler), gleich = plan.paare.filter(p => p.gleich).length, unter = g.reduce((a, p) => a + p.dazu.length, 0), v = plan.voll;
@@ -1321,7 +1284,6 @@ const Mediathek = (groesse0 => {
   // ───────── Bereich: Klicks, Tasten, Anmeldung ─────────
   const unter = b => { const r = b.getBoundingClientRect(); return [r.left, r.bottom + 4, !byMouse]; };
   function dateiMenue(l, x, y, taste) {
-    const eine = l.length === 1;
     menu(x, y, [{ label: 'Umbenennen … (F2)', fn: () => Plan.auf('umbenennen', l) }, { label: 'In Ordner sortieren …', fn: () => Plan.auf('sortieren', l) }, { label: 'Verschieben …', fn: () => Plan.auf('verschieben', l) }, { label: 'Kopieren nach …', fn: () => Plan.auf('kopieren', l) }, '-',
       { label: 'In den Papierkorb … (Entf)', danger: true, fn: () => papierkorb(l) }], taste);
   }
@@ -1345,8 +1307,6 @@ const Mediathek = (groesse0 => {
   }
   const favorit = l => { const an = !l.every(e => merkVon(e).f); setzeMerk(l, { f: an }); };
   const spiele = e => Spieler.auf(M.liste, M.liste.indexOf(e));
-  /** Ab einer Stelle, die die Suche oder die KI gefunden hat */
-  const spieleAb = (e, von) => e && Spieler.auf(M.liste.includes(e) ? M.liste : [e], Math.max(0, M.liste.indexOf(e)), { stelle: von >= 0 ? von : null });
   const spieleAlle = l => l.length > 1 ? laufen(l, false, true) : l[0] && spiele(l[0]);
   const akte = {
     ordnerDazu: () => ordnerDazu(), mehr: b => menu(...unter(b).slice(0, 2), [{ label: 'Neu einlesen (F5)', off: !M.merk.ordner.length || !!M.laufend, fn: () => einlesen() }, { label: 'Alles neu lesen, auch Unverändertes', off: !M.merk.ordner.length || !!M.laufend, fn: () => einlesen(true) },
@@ -1371,8 +1331,6 @@ const Mediathek = (groesse0 => {
     const d = b.dataset;
     if (d.herz) return favorit([M.liste[+d.herz]]);
     if (d.i) { feld.focus({ preventScroll: true }); return klickAuf(+d.i, ev); }
-    if (d.fund) return spieleAb(M.liste[+d.fund], +d.von);
-    if (d.ab) return spieleAb(gewaehlte()[0], +d.ab);
     if (d.akt) return akte[d.akt]?.(b);
     if (d.stern) { const l = gewaehlte(), k = +d.stern, weg = l.every(e => merkVon(e).s === k); return setzeMerk(l, { s: weg ? 0 : k }); }
     if (d.klapp) return klapp(d.klapp);
@@ -1485,8 +1443,5 @@ const Mediathek = (groesse0 => {
     ...(ansichtJetzt === 'mediathek' && M.gewaehlt.size ? [['Umbenennen …', 'umbenennen'], ['In Ordner sortieren …', 'sortieren'], ['Verschieben …', 'verschieben'], ['Kopieren nach …', 'kopieren']].map(([n, a]) => ({ gruppe: 'Mediathek', text: `Auswahl: ${n}`, fn: () => Plan.auf(a, gewaehlte()) })) : []),
     ...M.merk.sammlungen.map(c => ({ gruppe: 'Sammlungen', eigen: true, text: c.name, fn: hin(() => zeigeSeite(`sammlung:${c.id}`)) })), ...M.merk.suchen.map(s => ({ gruppe: 'Gespeicherte Suchen', eigen: true, text: s.name, fn: hin(() => nimmSuche(s)) })),
   ]);
-  const zeigeHerkunft = v => hin(() => { M.F = { herkunft: v }; M.q = ''; $('#mt-q').value = ''; zeigeSeite('alle'); })();
-  return { springe, nVideos, zeigeHerkunft, M, trifft, trifftText, worteAus, sortiere, spielVon, flaechen, neuePfade, csv, nimmAuf, merkVon, FILTER, Fassung, Spieler, zeigeSeite, einlesen, wendeAn, zurueck, lade, setzeMerk, ordnerDazu, plan: Plan.auf,
-    alle, id, lesbar, brauchbar, merkeWahl, neuRechnen, maleRechts, spieleAb, bilderHolen, laufen, tagKey, tagLang, tagKurz, nVideos, svg,
-    frageText, ergaenze, fehlt, voraus, bildHtml, bildWort, istKaputt, holeBilder, blaettere, blattZu, SORT, groessteZuerst, fmtBytes, monatKey, inOrdner };
+  return { M, spielVon, zeigeSeite, einlesen, wendeAn, zurueck, lade, ordnerDazu, plan: Plan.auf };
 })(fmtBytes);

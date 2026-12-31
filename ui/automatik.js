@@ -67,7 +67,6 @@ const Automatik = (() => {
     selbst = false;
   }
   setInterval(tick, TAKT);
-  if (window.__mock) Object.assign(__mock.module.liste ||= {}, { lage: () => ({ vollbild: '', akku: false, programme: [], ...__mock.lage }) });
   Palette.quelle(() => [{ gruppe: 'Warteschlange', text: 'Arbeitszeiten und Pausen …', auch: 'nachts Spiel Vollbild Akku Temperatur automatisch pausieren', fn: () => { if (ansichtJetzt !== 'video') zeigeAnsicht('video'); zeigeZeile($('#zeit-zeile')); } }]);
-  return { tick, vonHand, pruefe, darf, namen, get text() { return selbst && gruende[0]?.text || ''; }, get wartet() { return selbst; } };
+  return { tick, vonHand, pruefe, namen, get text() { return selbst && gruende[0]?.text || ''; }, get wartet() { return selbst; } };
 })();

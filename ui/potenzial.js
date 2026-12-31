@@ -126,6 +126,6 @@ const Potenzial = (() => {
     setOff(n, true);
     toast(`${nFiles(n.length)} ausgelassen, weil es sich dort wohl kaum lohnt.`, false, { label: 'Rückgängig', fn: undo });
   }
-  return { bedarf, stufe, schaetzung, marke, gewinn,
+  return { schaetzung, marke, gewinn,
     zumAuslassen: () => { const n = kaum().length; return { label: n ? `Auslassen, was kaum lohnt (${n})` : 'Auslassen, was kaum lohnt', off: !n, fn: auslassen }; } };
 })();

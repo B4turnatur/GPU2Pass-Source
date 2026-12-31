@@ -7,9 +7,6 @@
 /** Seite von GPU2Pass im Browser öffnen: 'issue' = Fehler melden (mehr.rs kennt nur feste Adressen). */
 const seite = was => invoke('open_page', { what: was }).catch(e => toast(e, true));
 const webseite = () => seite('web');
-if (window.__mock) Object.assign(__mock.commands, {
-  save_image: a => { __mock.bild = a; },
-});
 
 // ───────── Vergleichsbild: das, was der Vergleich gerade zeigt, in voller Auflösung ─────────
 /** Bild einer Seite, beim Original schon zugeschnitten, gedreht und gespiegelt. Über fetch, sonst sperrt das Fenster das Auslesen. */

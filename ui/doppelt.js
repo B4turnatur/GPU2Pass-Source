@@ -158,8 +158,5 @@ const Doppelt = (() => {
     return `<span class="q-tag" title="${esc(`Zeigt dasselbe wie „${x.mit.info.name}“`)}">doppelt</span>`;
   }
   Palette.quelle(() => state.files.length > 1 ? [{ gruppe: 'Warteschlange', text: 'Doppelte Videos finden …', auch: 'Duplikate gleicher Inhalt', fn: suche }] : []);
-  if (window.__mock) __mock.module.liste = { ...__mock.module.liste, stopp: () => null,
-    // Im Browser: „Ranked Match“ gibt es zweimal, wenn beide dieselbe Länge haben
-    abdruck: async a => { await new Promise(r => setTimeout(r, 40)); const s = /kopie|Ranked/i.test(a.pfad) ? 7 : a.pfad.length; return a.zeiten.map(t => Array.from({ length: 256 }, (_, i) => Math.floor(128 + 120 * Math.sin(i * s + t * 9)).toString(16).padStart(2, '0')).join('')); } };
-  return { suche, vergleiche, marke, stellen, nachLaenge, gleichheit, gleich, gruppen };
+  return { suche, vergleiche, marke };
 })();

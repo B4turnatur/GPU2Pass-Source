@@ -74,5 +74,5 @@ const Warteliste = (() => {
     state.files.length && { gruppe: 'Warteschlange', text: 'Warteschlange speichern …', auch: 'Liste exportieren Datei', fn: sichern },
     { gruppe: 'Warteschlange', text: 'Warteschlange laden …', auch: 'Liste importieren öffnen', fn: laden },
   ].filter(Boolean));
-  return { lies, sichern, laden, reihe, finde, liste: () => [{ label: 'Warteschlange speichern …', off: !state.files.length, fn: sichern }, { label: 'Warteschlange laden …', fn: laden }] };
+  return { liste: () => [{ label: 'Warteschlange speichern …', off: !state.files.length, fn: sichern }, { label: 'Warteschlange laden …', fn: laden }] };
 })();

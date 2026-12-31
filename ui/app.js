@@ -39,8 +39,8 @@ const DEFAULTS = {
   app: { recursive: true, skip_done: true, min_mbit: 0, min_size_mb: 0, auto_clear: false, stop_on_error: false, confirm_delete: true, restore: true, low_prio: false, vorarbeiten: true, sound: true, when_done: 'none', probe_s: 10,
     lang: 'auto', theme: 'dark', akzent: 'limette', poster: true, notify: true, strip: true, wach: true, gruppe: '', liste_hoch: 'auto', klein_vorn: false, watch_on: false, watch_dirs: [],
     zeit_an: false, zeit_von: '22:00', zeit_bis: '06:00', zeit_we: false, pause_vollbild: false, pause_programme: '', pause_akku: false, pause_heiss: false, pause_grad: 83,
-    fuehrung: true, sichern: false, sichern_dir: '', sichern_tage: 30, melden_je: 'ende', ton_datei: '', symbol: false, symbol_zu: false,
-    liste_ansicht: 'karten', liste_spalten: ['aufloesung', 'format', 'groesse'], kontrast: 'auto', groesse: 100, dichte: 'normal', fertig_zu: false, liste_gross: false, liste_gross_art: 'details', startseite: false, tag: true, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] },
+    sichern: false, sichern_dir: '', sichern_tage: 30, melden_je: 'ende', ton_datei: '', symbol: false, symbol_zu: false,
+    liste_ansicht: 'karten', liste_spalten: ['aufloesung', 'format', 'groesse'], kontrast: 'auto', groesse: 100, dichte: 'normal', fertig_zu: false, liste_gross: false, liste_gross_art: 'details', tag: true, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] },
   ffmpeg_dir: '',
 };
 /** Diese Teile gehören zu einem Auftrag – sie können je Datei abweichen und in Profilen stehen. */
@@ -306,15 +306,6 @@ function removeFile(id) {
   mark('Datei herausgenommen');
   state.files.splice(i, 1);
   if (state.sel === id) nextSel(i); else render();
-}
-function moveFile(f, where) {
-  if (Gruppen.art() && where !== 'top') return reorder(Gruppen.schiebe(new Set([f]), where), 1); // in Gruppen: ein Platz innerhalb der eigenen
-  const i = state.files.indexOf(f), j = where === 'top' ? 0 : clamp(i + where, 0, state.files.length - 1);
-  if (i < 0 || i === j) return;
-  mark('Datei verschoben');
-  state.files.splice(i, 1);
-  state.files.splice(j, 0, f);
-  render();
 }
 const isWhole = f => f.segs.length === 1 && f.segs[0].start <= 0.02 && f.segs[0].end >= f.info.duration - 0.02;
 const keptLen = f => f.segs.reduce((a, s) => a + s.end - s.start, 0);
@@ -928,7 +919,7 @@ function wirkt(k) {
   if (k === 'app.low_prio') invoke('set_low_priority', { on: S.app.low_prio });
   if (k === 'app.strip') stripSoon();
   if (AUSSEHEN.includes(k)) applyTheme();
-  if (k === 'app.startseite' || k.startsWith('app.leiste')) maleAnsichten();
+  if (k.startsWith('app.leiste')) maleAnsichten();
   if (k.startsWith('app.watch')) watchSync();
   if (k === 'app.poster') posterAn();
   if (k.startsWith('app.sichern')) Originale.sync();
@@ -1626,10 +1617,9 @@ async function cmpPasst() {
   cmp.map = t => map(t) + v / fpsA;
   if (!cmp.playing) cmpLoad();
 }
-/** `gefragt` = der Nutzer hat gerade zugestimmt (ki.js). */
-async function replaceNow(f, gefragt = false) {
+async function replaceNow(f) {
   const permanent = cfg(f).out.delete_original && has('replace_rules');
-  if (permanent && !gefragt && S.app.confirm_delete && !await ask({ title: 'Original endgültig löschen?', text: `„${basename(f.path)}“ wird gelöscht und das Ergebnis bekommt seinen Namen. Das lässt sich nicht rückgängig machen.`, ok: 'Ersetzen und löschen', bad: true })) return;
+  if (permanent && S.app.confirm_delete && !await ask({ title: 'Original endgültig löschen?', text: `„${basename(f.path)}“ wird gelöscht und das Ergebnis bekommt seinen Namen. Das lässt sich nicht rückgängig machen.`, ok: 'Ersetzen und löschen', bad: true })) return;
   try {
     const neu = f.result.outputs[0], p = await invoke('replace_original', { orig: f.path, new: neu, permanent });
     Object.assign(f.result, { outputs: [p], replaced: true, deleted: permanent, note: permanent ? 'Original ersetzt – das alte wurde endgültig gelöscht.' : S.app.sichern ? 'Original ersetzt – das alte liegt im Sicherungsordner.' : 'Original ersetzt – das alte liegt im Papierkorb.' });

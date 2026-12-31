@@ -323,7 +323,7 @@ $$('#settings details[id]').forEach(d => {
   d.addEventListener('toggle', () => { if ('auto' in d.dataset || $('#settings').classList.contains('searching')) return; openGroups[d.id] = d.open; store(KEY_OPEN, openGroups); });
 });
 // Jede Zeile beschriftet ihr Feld (Vorlesen), und ein Klick auf den Text schaltet den Schalter
-$$('#settings .row, #ansicht-einstellungen .row, #ansicht-ki .row').forEach(r => {
+$$('#settings .row, #ansicht-einstellungen .row').forEach(r => {
   const span = r.querySelector(':scope > span, :scope > .lbl > span'), name = Sprache.roh(span?.firstChild).trim();
   if (!name) return;
   r.querySelectorAll('input, select').forEach(n => { if (!n.getAttribute('aria-label')) n.setAttribute('aria-label', name); });
@@ -369,7 +369,6 @@ function applyTheme() {
 lightSystem.addEventListener('change', () => { if (S.app.theme === 'system') applyTheme(); });
 mehrKontrast.addEventListener('change', () => { if (S.app.kontrast === 'auto') applyTheme(); });
 $('#akzent-eigen').addEventListener('input', ev => { S.app.akzent = ev.target.value; applyTheme(); clearTimeout(applyTheme.spaeter); applyTheme.spaeter = setTimeout(() => settingsChanged('app.akzent'), 200); });
-if (window.__mock) { __mock.commands.groesse = a => { document.documentElement.style.zoom = a.prozent / 100; }; (__mock.module.liste ||= {}).akzent = () => '#0078d4'; }
 
 // ───────── Bilder und Tonwelle in der Zeitleiste ─────────
 const THUMBS = 24;

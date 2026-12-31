@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
 /* Bereiche „Einstellungen“ und „KI“: links die Seiten (das Feld hinter der gewählten gleitet: module.css), rechts Blätter mit je einer Zeile pro Einstellung */
-:is(#ansicht-einstellungen, #ansicht-ki):not([hidden]) { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+#ansicht-einstellungen:not([hidden]) { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
 .ein-nav { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow-y: auto; padding: 24px 12px 12px; }
 .ein-nav h1 { margin: 0 0 14px 6px; font: 600 24px/1.2 var(--zahl); letter-spacing: -.01em; }
 .ein-nav input { flex: none; height: 36px; margin: 0 0 14px; }
@@ -12,14 +12,13 @@
 .ein-nav button[aria-current] svg { color: var(--accent); }
 .ein-nav button:focus-visible { outline-offset: -2px; }
 .ein-nav svg { flex: none; width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: color .2s; }
-.ein-nav .neues::after, .update-da .ansichten [data-ansicht=einstellungen]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.ein-nav .neues::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .ein-nav .neues::after { margin-left: auto; }
-.update-da .ansichten [data-ansicht=einstellungen]::after { position: absolute; top: 6px; right: 14px; }
 .ansichten [data-ansicht=einstellungen] { margin-top: auto; }
 .ansichten :is([data-ansicht=einstellungen], [data-ansicht=groesse], [data-ansicht=ueberwachen]) span { max-width: none; font-stretch: 85%; } /* der ganze Name passt nur schmal in die Leiste */
 .ein-lauf { min-height: 0; overflow-y: auto; padding: 24px 28px 40px; }
 .ein-teil { display: flex; flex-direction: column; gap: 10px; width: min(100%, 720px); }
-:is(#ansicht-einstellungen, #ansicht-ki):not(.sucht) .ein-teil:not(.on) { display: none; }
+#ansicht-einstellungen:not(.sucht) .ein-teil:not(.on) { display: none; }
 .sucht .ein-teil + .ein-teil { margin-top: 30px; }
 .sucht .ein-teil > header p { display: none; }
 .ein-teil > header { margin-bottom: 6px; }
@@ -38,33 +37,14 @@
 .ein-karte .row.col :is(input, .pathpick) { width: 100%; }
 .ein-karte .hint { padding-bottom: 8px; }
 .ein-karte .farben { gap: 9px; }
-.ein-karte .ki-an { color: var(--accent); }
-.ki-eintrag { margin: 0 0 4px; padding: 10px 12px; border-radius: var(--r-m); background: var(--raise); font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ein-karte .ton-name { text-align: right; }
 /* KI für Highlights */
-#ein-kimodell { display: grid; gap: 10px; }
-#ein-kimodell .up-kopf .btn { height: 36px; }
-#ein-kiteile .hl-teile-liste { margin: 4px 0 8px; }
-#ein-kiteile .hl-teile-liste > div { background: var(--raise); box-shadow: none; }
-#ein-kimodell .hl-balken { width: 100%; }
-#ein-kimodell .hl-ki-stand { display: grid; gap: 6px; }
 /* Updates */
 .up-kopf { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
 .up-kopf svg { flex: none; width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: var(--raise-2); color: var(--accent); }
-.up-text { flex: 1; min-width: 0; }
-.up-text b { display: block; font: 600 17px/1.3 var(--zahl); }
-.up-text span { color: var(--muted); font-variant-numeric: tabular-nums; }
-[data-stand=fehler] .up-text b { color: var(--bad); }
-#up-balken { height: 8px; margin: 0 0 14px; border-radius: 99px; background: var(--raise-2); overflow: hidden; }
-#up-balken i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s linear; }
 .up-neu { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 10px; border-top: 1px solid var(--line-2); }
-.up-notizen { max-height: 260px; overflow-y: auto; max-width: 68ch; color: var(--muted); line-height: 1.55; user-select: text; }
-.up-notizen h4 { margin: 10px 0 2px; font: 600 13px var(--zahl); color: var(--text); }
-.up-notizen h4:first-child { margin-top: 0; }
-.up-notizen ul { margin: 0; padding-left: 18px; }
-.up-notizen p { margin: 4px 0; }
 .up-neu .hint { padding: 0; max-width: 60ch; }
-@media (max-width: 1050px) { :is(#ansicht-einstellungen, #ansicht-ki):not([hidden]) { grid-template-columns: 204px minmax(0, 1fr); } .ein-nav { padding: 16px 10px 10px; } .ein-lauf { padding: 18px 18px 30px; } }
+@media (max-width: 1050px) { #ansicht-einstellungen:not([hidden]) { grid-template-columns: 204px minmax(0, 1fr); } .ein-nav { padding: 16px 10px 10px; } .ein-lauf { padding: 18px 18px 30px; } }
 @media (max-height: 720px) { .ein-nav { padding-top: 14px; } .ein-nav button { min-height: 34px; } .ein-nav h1 { margin-bottom: 10px; font-size: 21px; } .ein-lauf { padding-top: 16px; } }
 :root[data-dichte=kompakt] .ein-karte .row { min-height: 36px; padding: 2px 0; }
 :root[data-dichte=kompakt] .ein-karte.group { padding-block: 5px; }
@@ -74,8 +54,3 @@
 :root[data-dichte=luftig] .ein-teil { gap: 14px; }
 .ein-karte .row:not(.col) > span:first-child { flex: 1; } /* Knöpfe und Schalter stehen zusammen am rechten Rand */
 /* Tasse vor „Kaffee spendieren“ (Einstellungen, Startseite, Meilenstein) */
-.mit-tasse { display: inline-flex; align-items: center; gap: 7px; }
-.mit-tasse svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.btn.primary.mit-tasse { height: 36px; min-width: 0; padding: 0 18px; font-size: 13.5px; }
-.btn.primary.small.mit-tasse { height: 30px; padding: 0 14px; font-size: 12.5px; }
-.ein-kaffee { max-width: 62ch; line-height: 1.5; }

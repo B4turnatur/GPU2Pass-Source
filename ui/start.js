@@ -30,8 +30,7 @@ async function restore() {
   if (state.loaded || restore.busy) return;
   restore.busy = true;
   const saved = S.app.restore ? load(KEY_QUEUE) : null;
-  if (window.__MOCK__) await window.__MOCK__(addPaths);
-  if (Array.isArray(saved) && saved.length && !window.__MOCK__?.fresh) {
+  if (Array.isArray(saved) && saved.length) {
     const list = saved.filter(x => typeof x?.path === 'string');
     await addPaths(list.map(x => x.path), list);
     const here = new Set(state.files.map(f => pathKey(f.path)));

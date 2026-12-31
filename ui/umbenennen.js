@@ -83,5 +83,5 @@ const Umbenennen = (() => {
 
   const datei = f => ({ label: 'Umbenennen …', off: f.status === 'running', fn: () => auf(f.path) });
   Palette.quelle(() => ansichtJetzt === 'video' && cur() ? [{ gruppe: 'Warteschlange', text: 'Datei umbenennen …', auch: 'Name ändern', taste: Kuerzel.zeige('umbenennen'), fn: () => auf(cur().path) }] : []);
-  return { auf, datei, folge, zielPfad, VERBOTEN };
+  return { auf, datei, folge, VERBOTEN };
 })();

@@ -6,20 +6,6 @@
 // Ganze Ordner bewegt src/liste/ordner.rs, was im Windows-Explorer kopiert wurde, liest src/win.rs → ablage_lesen().
 // Nicht verwechseln: „Aus der Liste nehmen“ (Entf) lässt die Videos liegen und steht in auswahl.js und gruppen.js.
 'use strict';
-if (window.__mock) {
-  __mock.module.liste = { aufnahme: () => ({ aufnahme: null, datei: 1.7e12 }), neuer_ordner: a => a.pfad, ordner_weg: () => null, ablage: () => ({ pfade: [], ausgeschnitten: false, eigen: false, nr: 0, ...__mock.zwischen }),
-    ordner_pruefe: a => ({ fehler: /schon da/.test(a.nach) ? 'Dort gibt es schon etwas mit diesem Namen.' : '', dateien: 37, bytes: 12.4 * 1073741824, anderes: !a.nach.startsWith(a.pfad.slice(0, 2)) }),
-    ordner_bewege: async a => { const weit = !a.nach.startsWith(a.pfad.slice(0, 2)); for (let i = 1; weit && i < 20; i++) { await new Promise(r => setTimeout(r, 80)); __mock.emit('liste-ordner', { nr: i, gesamt: 37, anteil: i / 20, name: `Clip ${i}.mp4` }); } return { ok: state.files.filter(f => pathKey(f.path).startsWith(`${pathKey(a.pfad)}\\`)).map(f => ({ von: f.path, nach: a.nach + f.path.slice(a.pfad.length) })), rest: null }; },
-    ...__mock.module.liste };
-  setTimeout(() => { // die Nachbildung der Mediathek prüft und bewegt nichts, hier zählt nur die Anzeige
-    const alt = __mock.module.mediathek || {}, schritte = {};
-    let nr = 100;
-    __mock.module.mediathek = { ...alt,
-      ausfuehren: a => { const id = String(++nr); schritte[id] = a; return { id, ok: a.paare, fehler: [], abgebrochen: false }; },
-      papierkorb: a => { const id = String(++nr); schritte[id] = { art: 'papierkorb', paare: a.pfade.map(von => ({ von, nach: '' })) }; return { id, ok: a.pfade, fehler: [] }; },
-      rueckgaengig: a => { const s = schritte[a.id]; if (!s) return alt.rueckgaengig(a); return { art: s.art, fehler: [], ok: s.paare.map(p => s.art === 'verschieben' ? { von: p.nach, nach: p.von } : s.art === 'kopieren' ? { von: p.nach, nach: '' } : { von: '', nach: p.von }) }; } };
-  }, 0);
-}
 const Dateien = (() => {
   const ruf = (befehl, a) => modul('mediathek', befehl, a), nVideos = n => `${n} ${n === 1 ? 'Video' : 'Videos'}`;
   const sauber = p => p.replace(/[\\/]+$/, ''), in_ = (dir, name) => `${sauber(dir)}\\${name}`, gleicherOrdner = (a, b) => pathKey(sauber(a)) === pathKey(sauber(b));
@@ -492,5 +478,5 @@ const Dateien = (() => {
       { gruppe: 'Warteschlange', text: 'Aus der Zwischenablage einfügen', auch: 'Explorer kopierte Dateien einreihen', taste: 'Strg V', fn: () => fuegeEin(h.pfad || '') },
     ];
   });
-  return { bewege, papierkorb, umbenenne, benenneOrdner, ordnerZiele, ordnerVerschiebe, ordnerBewege, neuerOrdner, kopiere, schneide, fuegeEin, aktualisiere, oeffne, eintraege, zielMenu, zielUnter, ziehenAus, schritt, nimmZurueck, get ablage() { return ablage; } };
+  return { bewege, papierkorb, umbenenne, benenneOrdner, ordnerZiele, neuerOrdner, kopiere, schneide, fuegeEin, aktualisiere, oeffne, eintraege, zielMenu, zielUnter, ziehenAus, schritt, nimmZurueck };
 })();

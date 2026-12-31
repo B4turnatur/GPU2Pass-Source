@@ -80,5 +80,5 @@ const Vorarbeit = (() => {
     verfall = setTimeout(() => { abgelaufen = angemeldet; nichts(); }, VERFALL);
     await invoke('plane_voraus', { laufend: null, naechste: kurz }).catch(e => log('', String(e)));
   }
-  return { auftrag, danach, ende, spaeter, ruhig, folge };
+  return { auftrag, danach, ende, spaeter };
 })();

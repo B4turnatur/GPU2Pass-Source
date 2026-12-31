@@ -153,7 +153,7 @@ const Ansicht = (() => {
     wahl().length && { gruppe: 'Warteschlange', text: 'Notiz, Farbe, Vorrang …', auch: 'Priorität markieren', fn: () => merken(wahl()) },
   ].filter(Boolean));
   wende();
-  return { ARTEN, SPALTEN, FARBEN, jetzt, zeile, kopf, meta, marke, naechste, wende, setze, spalten, merken, schaetze, vergleichsbild,
+  return { FARBEN, jetzt, zeile, kopf, meta, marke, naechste, wende, schaetze, vergleichsbild,
     datei: f => [{ label: 'Notiz, Farbe, Vorrang …', fn: () => merken([f]) }], auswahl: () => [{ label: 'Notiz, Farbe, Vorrang …', fn: () => merken(picked()) }],
     liste: () => [...Object.entries(ARTEN).map(([k, t]) => ({ label: `${jetzt() === k ? '✓ ' : ''}Ansicht: ${t}`, fn: () => setze(k) })), Gruppen.hoeheUm(), { label: 'Angaben in der Liste …', fn: spalten }] };
 })();

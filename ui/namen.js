@@ -119,6 +119,5 @@ const Namen = (() => {
     if (n.dataset.t !== text) { n.dataset.t = text; n.textContent = text; }
     if (f && benutzt(C.out.suffix, 'aufnahme') && f.aufnahme === undefined && !f.aufnahmeBusy) hole(f).then(syncForm);
   }
-  if (window.__mock) __mock.module.liste = { ...__mock.module.liste, aufnahme: () => ({ aufnahme: '2026-11-08T17:12:00Z', datei: 0 }) };
-  return { name, kennung, benutzt, ganz, sauber, fuelle, bereite, warnung, male, FELDER };
+  return { name, kennung, benutzt, ganz, sauber, bereite, male };
 })();

@@ -131,7 +131,5 @@ const Palette = (() => {
     ev.stopImmediatePropagation();
     if (dlg.open) dlg.close(); else auf();
   }, true);
-  /** Für ki.js: alle Einträge, und die passenden mit den besten zuerst. */
-  const suche = q => { const w = q.split(/\s+/).filter(Boolean).map(x => [klein(x), kurz(x)]); return sammle().map(e => ({ e, p: punkte(e, w) })).filter(x => x.p).sort((a, b) => b.p - a.p).map(x => x.e); };
-  return { auf, alle: sammle, suche, quelle: fn => { quellen.push(fn); } };
+  return { quelle: fn => { quellen.push(fn); } };
 })();

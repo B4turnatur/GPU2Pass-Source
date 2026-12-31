@@ -4,10 +4,6 @@
 // GPU2Pass – kleines Fenster, wach halten, was nach der Liste passiert, Ergebnisse mit der Maus herausziehen.
 // Gegenstück in Rust: main.rs → klein(), finish_action(), drag_files(); win.rs; liste.rs
 'use strict';
-if (window.__mock) {
-  Object.assign(__mock.commands, { klein: a => { __mock.klein = a; }, finish_action: a => { (__mock.nachher ||= []).push(a.kind); }, drag_files: async a => { __mock.gezogen = a.paths; await new Promise(r => setTimeout(r, 300)); return true; } });
-  __mock.module.liste = { ...__mock.module.liste, wach: a => { __mock.wach = a.an; }, energie: () => ({ schlaf: true, ruhe: !/ruhelos/.test(location.search) }) };
-}
 
 // ───────── Kleines Fenster: nur Fortschritt, Restzeit, Pause und Abbrechen ─────────
 const Klein = (() => {
@@ -49,7 +45,7 @@ const Klein = (() => {
     if (ev.key !== 'F4' || !ev.altKey) ev.preventDefault();
   }, true);
   Palette.quelle(() => [{ gruppe: 'Fenster', text: 'Kleines Fenster', auch: 'kompakt mini Fortschritt Vordergrund', taste: Kuerzel.zeige('klein'), fn: auf }]);
-  return { auf, zu, get an() { return an; } };
+  return { auf, zu };
 })();
 
 // ───────── PC wach halten, solange gearbeitet oder auf einen geplanten Start gewartet wird ─────────
@@ -62,7 +58,7 @@ const Wach = (() => {
     ist = soll;
     modul('liste', 'wach', { an: soll }).catch(e => log('', String(e)));
   }
-  return { sync, get ist() { return ist; } };
+  return { sync };
 })();
 
 // ───────── Wenn alles fertig ist ─────────

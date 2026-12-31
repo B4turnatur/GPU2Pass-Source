@@ -56,6 +56,5 @@ const Rettung = (() => {
       if ('weiter' in b.dataset) { await loesche(reste.filter(r => !zumWeitermachen(r))); zeigeAnsicht('video'); start(offen.filter(f => state.files.includes(f)), false); }
     };
   }
-  if (window.__mock) Object.assign(__mock.module.liste ||= {}, { unterbrochen: () => __mock.unterbrochen || [], unterbrochen_erledigt: a => { __mock.geloescht = a.loeschen; return { bytes: 1e6 }; }, sicherung_zurueck: () => 'x' });
-  return { beginne, ende, pruefe, uebertrage };
+  return { beginne, ende, pruefe };
 })();

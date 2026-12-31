@@ -199,7 +199,7 @@ const Profile = (() => {
   $('#pf-assi').onclick = () => { d.close(); Assistent.auf(); };
   $('#profile-mehr').onclick = () => auf();
   Palette.quelle(() => [{ gruppe: 'Profile', text: 'Profile verwalten …', auch: 'Ordner umbenennen löschen vergleichen weitergeben exportieren', fn: () => auf() }, { gruppe: 'Profile', text: 'Profil einlesen …', auch: 'importieren Datei', fn: () => { auf(); einlesen(); } }]);
-  return { auf, gruppen, zuInfo, setzeInfo, lies, alsDatei, unterschiede, freierName, nenneUm, SYMBOLE, TEXTE, get info() { return info; }, set info(x) { info = isObj(x) ? x : {}; store(KEY, info); } };
+  return { gruppen, setzeInfo, freierName, SYMBOLE, get info() { return info; }, set info(x) { info = isObj(x) ? x : {}; store(KEY, info); } };
 })();
 
 // ───────── Assistent: drei Fragen, daraus Einstellungen mit Begründung ─────────
@@ -308,7 +308,7 @@ const Assistent = (() => {
   }
   function auf(ziel) { if ($('dialog[open]')) return; if (ziel) { wahl.wofuer = ziel; wahl.mb = MB_VON[ziel] || 0; } male(); d.showModal(); }
   Palette.quelle(() => [{ gruppe: 'Profile', text: 'Passende Einstellungen finden …', auch: 'Assistent Hilfe Anfänger wofür Discord WhatsApp Fernseher', fn: () => auf() }]);
-  return { auf, empfehle, hoeheFuer };
+  return { auf };
 })();
 
 // ───────── Mehrere Fassungen einer Datei, z. B. Archiv und Discord ─────────
@@ -389,7 +389,6 @@ const Fassungen = (() => {
   const marke = f => f.fassung && f.custom ? `<span class="q-tag q-regel" title="${esc(`Eigene Fassung mit dem Profil „${f.fassung}“`)}"><b>Fassung</b> <span${Object.hasOwn(profiles, f.fassung) ? ' translate="no"' : ''}>${esc(f.fassung.replace(/ [–-] .*/, ''))}</span></span>` : '';
   const wahl = () => many() ? picked() : cur() ? [cur()] : [];
   Palette.quelle(() => wahl().length ? [{ gruppe: 'Warteschlange', text: 'Mehrere Fassungen …', auch: 'Archiv und Discord zwei Ergebnisse Profile', fn: () => auf(wahl()) }] : []);
-  return { auf, lege, marke, geschwister, kennung, kennungen, gleichSchneiden,
-    datei: f => [{ label: 'Mehrere Fassungen …', off: S.mode === 'join' || ['running', 'queued', 'done'].includes(f.status) || !!geschwister(f).length, fn: () => auf([f]) }, geschwister(f).length > 0 && { label: 'Schnitt auf alle Fassungen übertragen', fn: () => gleichSchneiden(f) }],
+  return { marke, geschwister, datei: f => [{ label: 'Mehrere Fassungen …', off: S.mode === 'join' || ['running', 'queued', 'done'].includes(f.status) || !!geschwister(f).length, fn: () => auf([f]) }, geschwister(f).length > 0 && { label: 'Schnitt auf alle Fassungen übertragen', fn: () => gleichSchneiden(f) }],
     auswahl: () => [{ label: 'Mehrere Fassungen …', off: S.mode === 'join', fn: () => auf(picked()) }] };
 })();

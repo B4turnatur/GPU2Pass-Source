@@ -316,7 +316,6 @@
 .schlecht { color: var(--bad); }
 .mt-plan-liste { height: min(300px, 40vh); margin-bottom: 14px; overflow-y: auto; border-radius: var(--r-m); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; }
 .mt-plan-liste > div { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.2fr); gap: 2px 6px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
-.mt-plan-liste.mit-idee > div { grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.4fr) 24px; align-items: center; min-height: 32px; }
 .mt-plan-liste .icon { grid-area: 1 / 4; }
 .mt-plan-liste .icon svg { fill: none; }
 .mt-plan-liste span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -329,50 +328,8 @@
 @media (prefers-reduced-motion: reduce) { .mt-spieler:fullscreen .mt-sp-leiste { transition: none; } }
 
 /* Signatur (signatur.js): Abzeichen „GPU2Pass“ und das Fenster zum nachträglichen Signieren */
-.q-tag.q-sig { display: inline-flex; align-items: center; gap: 3px; vertical-align: bottom; }
-.q-sig svg { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.mt-marken .q-sig { margin: 0; background: rgba(0, 0, 0, .74); color: #f2f2f2; border-radius: var(--r-xs); font-size: 11px; line-height: 17px; }
-.mt-marken .q-sig svg { stroke: rgb(var(--ak-d)); }
-.mt-herkunft { display: grid; gap: 4px; justify-items: start; }
-.mt-herkunft .btn { margin-top: 4px; }
-.mt-reihe .mt-sig::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
-#dlg-signatur { width: 520px; }
-#dlg-signatur > p { margin: 8px 0 12px; }
-#dlg-signatur > .hint { margin: 8px 0 0; }
-#dlg-signatur .bar-prog { border-radius: 99px; }
-#dlg-signatur .dlg-foot { margin-top: 20px; }
-#dlg-signatur .sig-summe b { color: var(--text); }
-.sig-liste { max-height: min(240px, 34vh); margin: 0; padding: 4px 0; overflow: auto; list-style: none; border-radius: var(--r-s); background: var(--sunk); }
-.sig-liste li { display: flex; gap: 12px; justify-content: space-between; padding: 4px 10px; font-size: 12.5px; }
-.sig-liste span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sig-liste small { flex: none; max-width: 60%; color: var(--muted); }
-.mt-herkunft .q-sig { align-self: flex-start; justify-self: start; }
 /* Was die KI weiß (mediathek.ki.js): Titel und Treffer unter dem Bild, „Was passiert?“ in den Angaben */
-.mt-ki { display: flex; align-items: center; gap: 6px; height: 19px; padding: 0 4px; overflow: hidden; color: var(--muted); font-style: normal; font-size: 12.5px; line-height: 19px; white-space: nowrap; text-overflow: ellipsis; }
-.mt-ki i, .mt-inhaltlich h3 i { flex: none; min-width: 22px; padding: 0 5px; border-radius: var(--r-xs); background: var(--raise-2); color: var(--text); font: 11px/16px var(--zahl); font-variant-numeric: tabular-nums; text-align: center; }
-.mt-fund { display: flex; align-items: flex-start; gap: 6px; width: calc(100% - 8px); height: 36px; margin: 2px 4px 0; padding: 2px 6px; border: 0; border-radius: var(--r-xs); background: var(--sunk); color: var(--muted); font-size: 12.5px; line-height: 16px; text-align: left; cursor: pointer; overflow: hidden; }
-.mt-fund span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.mt-fund:hover, .mt-stellen button:hover { background: var(--raise); color: var(--text); }
-.mt-fund time, .mt-stellen time { flex: none; color: var(--accent); font: 12px/16px var(--zahl); font-variant-numeric: tabular-nums; }
+.mt-inhaltlich h3 i { flex: none; min-width: 22px; padding: 0 5px; border-radius: var(--r-xs); background: var(--raise-2); color: var(--text); font: 11px/16px var(--zahl); font-variant-numeric: tabular-nums; text-align: center; }
 .mt mark { border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text); }
-.mt-reihe .mt-ki { height: 15px; padding: 0; font-weight: 400; font-size: 11.5px; line-height: 15px; }
-.mt-reihe .mt-ki i { line-height: 14px; }
-.mt-reihe .mt-fund { width: 100%; height: 16px; margin: 0; padding: 0; background: transparent; font-weight: 400; font-size: 11.5px; line-height: 16px; }
-.mt-reihe .mt-fund span { display: block; text-overflow: ellipsis; white-space: nowrap; }
 .mt-inhaltlich h3 { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; line-height: 1.3; }
 .mt-inhaltlich h4 { margin: 0 0 2px; color: var(--faint); font: 600 12px var(--zahl); }
-.mt-was { color: var(--muted); font-size: 12.5px; line-height: 1.45; user-select: text; }
-.mt-was .link, .kr-blatt .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
-.mt-was .link:hover, .kr-blatt .link:hover { text-decoration: underline; }
-.mt-arten, .mt-knoepfe2 { display: flex; flex-wrap: wrap; gap: 6px; }
-.mt-arten button { height: 24px; padding: 0 9px; border: 0; border-radius: 99px; background: var(--raise-2); box-shadow: inset 0 1px var(--glanz); color: var(--text); font-size: 12.5px; cursor: pointer; }
-.mt-arten button:hover { background: color-mix(in srgb, var(--accent) 24%, var(--raise-2)); }
-.mt-stellen { max-height: 232px; margin: 0 -6px; overflow-y: auto; }
-.mt-stellen h4 { padding: 0 6px; }
-.mt-stellen button { display: flex; gap: 8px; width: 100%; padding: 4px 6px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--muted); font-size: 12.5px; line-height: 16px; text-align: left; cursor: pointer; }
-.mt-stellen button > span { min-width: 0; overflow-wrap: anywhere; }
-.mt-stellen i { color: var(--faint); font-style: normal; }
-.mt-stellen button:focus-visible, .mt-fund:focus-visible { outline-offset: -2px; }
-.mt-ki-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#mt-ki-fuss { flex: none; max-width: 50%; height: 24px; margin-left: 10px; padding: 0 8px; overflow: hidden; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--faint); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-#mt-ki-fuss:hover { background: var(--raise); color: var(--text); }

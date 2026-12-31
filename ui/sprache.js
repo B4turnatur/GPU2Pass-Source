@@ -150,7 +150,5 @@ const Sprache = (() => {
   const rohAttr = (el, a) => { const m = ATTRIBUT.get(el)?.[a], w = el.getAttribute(a) || ''; return m && w === m.en ? m.de : w; };
   /** Auswahlfenster von Windows: Titel und Dateiarten in der richtigen Sprache. */
   const dialoge = d => { const um = o => o && { ...o, ...(o.title && { title: t(o.title) }), ...(o.filters && { filters: o.filters.map(f => ({ ...f, name: t(f.name) })) }) }; return { open: o => d.open(um(o)), save: o => d.save(um(o)) }; };
-  return { t, englisch: text => uebersetze(String(text)), setze, roh, rohAttr, dialoge, fehlt, vonWindows, get en() { return en; }, get wahl() { return wahl; }, get ort() { return en ? 'en-GB' : 'de-DE'; },
-    /** Alles Ausstehende sofort übersetzen (vor dem Messen von Breiten). */
-    jetzt: () => { if (en) verarbeite(waechter.takeRecords()); } };
+  return { t, setze, roh, rohAttr, dialoge, fehlt, get en() { return en; }, get ort() { return en ? 'en-GB' : 'de-DE'; } };
 })();

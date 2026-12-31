@@ -81,5 +81,5 @@ const Filter = (() => {
   const hin = () => { if (ansichtJetzt !== 'video') zeigeAnsicht('video'); $('#q-filter').hidden = false; $('#q-suche').focus(); $('#q-suche').select(); };
   Palette.quelle(() => state.files.length > 1 ? [{ gruppe: 'Warteschlange', text: 'Liste filtern', auch: 'suchen Name Ordner', taste: Kuerzel.zeige('filter'), fn: hin },
     ...eintraege().filter(x => x !== '-' && !x.off && !x.label.startsWith('✓')).map(x => ({ gruppe: 'Liste filtern', text: x.label, fn: x.fn }))] : []);
-  return { F, STAND, an, passt, stand, codec, male, nichts, setze, weg, gruppiere, hin, zaehleStand };
+  return { STAND, an, passt, stand, codec, male, nichts, weg, hin };
 })();

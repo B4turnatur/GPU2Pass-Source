@@ -3,7 +3,7 @@
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – Leiste der Arbeitsbereiche anpassen: Reihenfolge, Ausblenden, Namen oder nur Symbole. Rechnen und Zeichnen: module.js.
 'use strict';
-const Leiste = (() => {
+(() => {
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-leiste' });
   d.setAttribute('aria-labelledby', 'leiste-titel');
   document.body.append(d);
@@ -18,8 +18,7 @@ const Leiste = (() => {
     neu();
   }
   function zeige(id, an) {
-    if (id === 'start') S.app.startseite = an;
-    else if (FESTE_ANSICHT.includes(id)) return;
+    if (FESTE_ANSICHT.includes(id)) return;
     else S.app.leiste_weg = an ? S.app.leiste_weg.filter(x => x !== id) : [...new Set([...S.app.leiste_weg, id])];
     if (!an && ansichtJetzt === id) zeigeAnsicht('video');
     neu();
@@ -28,9 +27,9 @@ const Leiste = (() => {
   function male() {
     const l = leiste(true).filter(a => a.id !== 'einstellungen');
     d.innerHTML = `<div class="dlg-head"><h2 id="leiste-titel">Leiste anpassen</h2><button class="btn small" data-close>Schließen</button></div>
-      <div class="leiste-liste">${l.map((a, i) => { const nr = da(a) && ansichtNr(a.id), start = a.id === 'start'; return `<div data-id="${esc(a.id)}" class="${da(a) ? '' : 'weg'}">${ansichtBild(a)}<b>${esc(a.name)}</b>${nr ? `<kbd>Strg ${nr}</kbd>` : ''}
-        <button class="icon mini" data-um="-1" title="Weiter nach oben" aria-label="Weiter nach oben"${start || i <= (l[0].id === 'start' ? 1 : 0) ? ' disabled' : ''}>${pfeil('M6 15l6-6 6 6')}</button>
-        <button class="icon mini" data-um="1" title="Weiter nach unten" aria-label="Weiter nach unten"${start || i === l.length - 1 ? ' disabled' : ''}>${pfeil('M6 9l6 6 6-6')}</button>
+      <div class="leiste-liste">${l.map((a, i) => { const nr = da(a) && ansichtNr(a.id); return `<div data-id="${esc(a.id)}" class="${da(a) ? '' : 'weg'}">${ansichtBild(a)}<b>${esc(a.name)}</b>${nr ? `<kbd>Strg ${nr}</kbd>` : ''}
+        <button class="icon mini" data-um="-1" title="Weiter nach oben" aria-label="Weiter nach oben"${i ? '' : ' disabled'}>${pfeil('M6 15l6-6 6 6')}</button>
+        <button class="icon mini" data-um="1" title="Weiter nach unten" aria-label="Weiter nach unten"${i === l.length - 1 ? ' disabled' : ''}>${pfeil('M6 9l6 6 6-6')}</button>
         <label class="switch" title="${FESTE_ANSICHT.includes(a.id) ? 'Hier liegt die Warteschlange, der Bereich bleibt immer da.' : 'In der Leiste zeigen'}"><input type="checkbox" aria-label="In der Leiste zeigen"${da(a) ? ' checked' : ''}${FESTE_ANSICHT.includes(a.id) ? ' disabled' : ''}><i></i></label></div>`; }).join('')}</div>
       <p class="hint">Ausgeblendetes findest du weiter über „Suchen und ausführen“ (Strg+K).</p>
       <div class="row"><span>Anzeige</span><div class="seg tight" id="leiste-art" role="group" aria-label="Anzeige">${[['namen', 'Symbol und Name'], ['symbole', 'Nur Symbol']].map(([v, t]) => `<button data-v="${v}" class="${S.app.leiste_art === v ? 'on' : ''}" aria-pressed="${S.app.leiste_art === v}">${t}</button>`).join('')}</div></div>
@@ -41,7 +40,7 @@ const Leiste = (() => {
     const id = ev.target.closest('[data-id]')?.dataset.id, um = ev.target.closest('[data-um]')?.dataset.um, art = ev.target.closest('[data-v]')?.dataset.v;
     if (um) { schiebe(id, +um); male(); const k = d.querySelector(`[data-id="${id}"] [data-um="${um}"]`); (k.disabled ? d.querySelector(`[data-id="${id}"] [data-um="${-um}"]`) : k).focus(); }
     else if (art) { S.app.leiste_art = art; neu(); male(); d.querySelector(`[data-v=${art}]`).focus(); }
-    else if (ev.target.id === 'leiste-vorgabe') { Object.assign(S.app, { startseite: true, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] }); neu(); male(); $('#leiste-vorgabe').focus(); }
+    else if (ev.target.id === 'leiste-vorgabe') { Object.assign(S.app, { leiste_art: 'namen', leiste_folge: [], leiste_weg: [] }); neu(); male(); $('#leiste-vorgabe').focus(); }
   });
   d.addEventListener('change', ev => { const id = ev.target.closest('[data-id]')?.dataset.id; if (id) { zeige(id, ev.target.checked); male(); d.querySelector(`[data-id="${id}"] input`).focus(); } });
   function auf() { if ($('dialog[open]')) return; male(); d.showModal(); }
@@ -69,5 +68,4 @@ const Leiste = (() => {
   });
   Palette.quelle(() => [{ gruppe: 'Aussehen', text: 'Leiste anpassen …', auch: 'Arbeitsbereiche Reihenfolge ausblenden sortieren Navigation', fn: auf }]);
   document.documentElement.dataset.leiste = S.app.leiste_art;
-  return { auf, schiebe, zeige };
 })();

@@ -142,5 +142,5 @@ const Ersetzen = (() => {
   const paarVon = f => ({ orig: f.path, neu: f.result.outputs[0], vorher: f.result.in_bytes, warnung: /^Qualitätsgrenze /.test(f.result.note || '') ? 'Qualität in einer Szene nicht erreicht' : '' });
   const bereit = (l = state.files) => l.filter(canReplace);
   const ausListe = l => auf(bereit(l).map(paarVon));
-  return { auf, pruefe, doppelte, bereit, ausListe };
+  return { auf, bereit, ausListe };
 })();

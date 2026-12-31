@@ -149,5 +149,5 @@ const Kuerzel = (() => {
   eigen = saubere(load(KEY));
   maleTitel();
   Palette.quelle(() => [{ gruppe: 'Fenster', text: 'Tastenkürzel anpassen …', auch: 'eigene Tasten belegen', fn: () => { bearbeiten = true; showKeys(); } }]);
-  return { aus, pruefe, setze, aktion, saubere, taste, zeige, male, laden, AKTIONEN, FEST, get eigene() { return eigen; } };
+  return { taste, zeige, male, laden, AKTIONEN, get eigene() { return eigen; } };
 })();
