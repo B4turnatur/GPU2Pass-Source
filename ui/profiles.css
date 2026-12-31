@@ -1,7 +1,7 @@
 /* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Profile verwalten, Assistent, mehrere Fassungen */
+/* Manage profiles, assistant, several versions */
 #dlg-profile { width: 920px; height: 660px; }
 .pf { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 10px; margin-top: 14px; }
 .pf-links, .pf-rechts { min-height: 0; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
@@ -42,7 +42,7 @@ textarea:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
 .pf-tab thead th { border: 0; color: var(--text); font-weight: 600; }
 .pf-tab tbody th { width: 38%; color: var(--muted); }
 
-/* Assistent: drei Fragen als Wahl wie „Was soll passieren?“, darunter der Vorschlag auf einem Blatt */
+/* Assistant: three questions as a choice like "What should happen?", below them the suggestion on a sheet */
 #dlg-assistent { width: 760px; }
 .assi { flex: 1; min-height: 0; overflow-y: auto; margin: 4px -14px 14px 0; padding-right: 4px; scrollbar-gutter: stable; }
 .assi h3 { margin: 16px 0 8px; font-size: 15px; }

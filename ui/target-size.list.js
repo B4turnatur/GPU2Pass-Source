@@ -1,43 +1,43 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – the list in "Wunschgröße" (target size): several videos and whole folders, each with its own range and its own size if wanted. They run one after the other.
-// Hier: Einträge, Zeichnen der Liste, Durchlauf. Bild, Maßband und Fassungen zum gewählten Eintrag: target-size.js, das sich über `verbinde()` einhängt.
+// GPU2Pass Open – the list in "Target size": several videos and whole folders, each with its own range and its own size if wanted. They run one after the other.
+// Here: entries, drawing the list, the run. Picture, ruler and versions of the chosen entry: target-size.js, which hooks in through `connect()`.
 'use strict';
 const SizeList = (() => {
   const KEY = 'gpu2pass.groesse.liste.v1', SHARED_KEYS = ['mb', 'codec', 'seite', 'fps', 'enc', 'ton'], W = SizeControls.W, MAX = 2000;
   const call = (b, a) => callModule('groesse', b, a), excerpt = o => clone(Object.fromEntries(SHARED_KEYS.map(k => [k, o[k]])));
   let all = [], active = null, batch = null, nr = 0, shared = excerpt(W), hooks = {}, timer = 0, reading = 0;
 
-  // ───────── Einträge ─────────
-  // { id, pfad, root, info, von, bis, stueck, bild, eigen: eigene Größe usw. oder null, stand: offen|wartet|laeuft|fertig|fehler, ergebnis, fehler, wahl: gewählte Fassung, rat: Vorhersage }
+  // ───────── Entries ─────────
+  // { id, pfad (path), root, info, von (from), bis (to), stueck (piece), bild (picture), eigen: own size etc. or null, stand (status): offen|wartet|laeuft|fertig|fehler, ergebnis (result), fehler (error), wahl: chosen version, rat: prediction }
   const next = (path, info, root = '', more = {}) => ({ id: `g${++nr}`, pfad: path, root, info, von: 0, bis: info.dauer, stueck: 0, t: 0, bild: { ...SizeControls.PICTURE }, eigen: null, stand: 'offen', ergebnis: null, fehler: '', wahl: null, rat: null, ...more });
   const find = path => all.find(e => pathKey(e.pfad) === pathKey(path)) || null;
-  /** Was für diesen Eintrag eingestellt ist: beim offenen das, was gerade zu sehen ist, sonst seins oder das für alle. */
+  /** What is set for this entry: for the open one what is visible right now, otherwise its own values or those for all. */
   const settingsFor = e => ({ ...W, ...(e === active ? excerpt(W) : e.eigen || shared) });
-  /** Der Auftrag für Rust. `messen` = nur, was das Bild ändert: Name, Blenden oder Lautstärke brauchen keine neue Messung */
+  /** The job for Rust. `measure` = only what changes the picture: name, fades or volume need no new measurement */
   function request(e, measure = true) {
     const s = settingsFor(e), i = e.info, R = SizeControls.forFolder({ ...s, bild: e.bild });
     R.info = i;
-    // Gilt „1440p“ oder „120 fps“ für alle, bleibt ein kleineres Video, wie es ist
+    // If "1440p" or "120 fps" applies to all, a smaller video stays the way it is
     return { pfad: e.pfad, von: e.von > .05 ? e.von : 0, bis: e.bis < i.dauer - .05 ? e.bis : 0, mb: s.mb, format: s.codec, seite: s.seite > Math.min(i.breite, i.hoehe) ? 0 : s.seite, fps: s.fps > i.fps + .5 ? 0 : s.fps,
       video: R.video(measure), ton: R.audio(measure), ...!measure && { huelle: W.datei.huelle, name: e.bild.name.trim(), angaben: W.datei.angaben, tag: S.app.tag } };
   }
   const jobKey = e => JSON.stringify(request(e));
-  /** Alles, was „Alle auf … bringen“ mitnimmt. Was dafür zu lang ist, bleibt liegen. */
+  /** Everything that "Bring all to …" takes along. What is too long for it stays behind. */
   const pending = () => all.filter(e => ['offen', 'fehler'].includes(e.stand) && e.rat?.art !== 'zu_lang');
 
-  /** Gemerkt wird, was für alle gilt; hat der offene Eintrag eine eigene Größe, kommt es dorthin. */
+  /** What applies to all is saved; if the open entry has a size of its own, it goes there. */
   SizeControls.beforeSave = () => { if (active?.eigen) active.eigen = excerpt(W); else shared = excerpt(W); return { ...W, ...clone(shared) }; };
   function take(e) { if (active === e) return; active = e; Object.assign(W, clone(e?.eigen || shared)); }
   function setOwnValues(on) { if (!active || on === !!active.eigen) return; active.eigen = on ? excerpt(W) : null; if (!on) Object.assign(W, clone(shared)); }
 
-  // ───────── Merken ─────────
+  // ───────── Saving ─────────
   function save() {
     clearTimeout(timer);
     timer = setTimeout(() => store(KEY, S.app.restore ? all.slice(0, MAX).map(({ pfad: path, root, info, von: from, bis: to, stueck: piece, bild: picture, eigen: own, stand: status, ergebnis: result, ersetzt: replaced }) => ({ pfad: path, root, info, von: from, bis: to, stueck: piece, bild: picture, eigen: own, ersetzt: replaced || undefined, ...(status === 'fertig' && result && { ergebnis: { pfad: result.pfad, bytes: result.bytes } }) })) : []), 400);
   }
-  /** Gespeichertes prüfen: Unbekanntes fällt weg, damit eine kaputte Zeile nichts anhält. */
+  /** Check saved entries: unknown ones are dropped, so that a broken line does not stop anything. */
   function sanitize(l) {
     const number = x => Number.isFinite(x) && x >= 0;
     return (Array.isArray(l) ? l : []).slice(0, MAX).filter(x => isObj(x) && typeof x.pfad === 'string' && isObj(x.info) && x.info.dauer > .2 && x.info.breite > 0 && x.info.hoehe > 0).map(x => {
@@ -47,8 +47,8 @@ const SizeList = (() => {
     });
   }
 
-  // ───────── Dazulegen und herausnehmen ─────────
-  /** Videos und Ordner einreihen; liefert die neuen Einträge. Schon Vorhandenes bleibt, wo es ist. */
+  // ───────── Adding and taking out ─────────
+  /** Add videos and folders; returns the new entries. What is there already stays where it is. */
   async function add(paths, still = false) {
     reading++;
     paint();
@@ -72,7 +72,7 @@ const SizeList = (() => {
     paint();
     return out;
   }
-  /** Aus der Liste nehmen, die Dateien bleiben. Was gerade läuft, bleibt auch in der Liste. */
+  /** Take off the list, the files stay. What is running stays in the list too. */
   function remove(l) {
     const set = new Set(l.filter(e => e.stand !== 'laeuft')), i = all.indexOf(active);
     if (!set.size) return;
@@ -85,13 +85,13 @@ const SizeList = (() => {
   }
   const reopen = l => { for (const e of l) if (['fertig', 'fehler'].includes(e.stand) && !e.ersetzt) Object.assign(e, { stand: 'offen', ergebnis: null, fehler: '' }); if (l.includes(active)) hooks.show(active); save(); predict(); paint(); };
 
-  // ───────── Vorhersage je Video ─────────
-  /** Geschätzt, ohne etwas zu rechnen: Passt es in die Größe, und wie sieht es dann ungefähr aus? */
+  // ───────── Prediction per video ─────────
+  /** Estimated without calculating anything: does it fit into the size, and roughly how will it look? */
   function predict() {
     clearTimeout(predict.timer);
     const n = predict.nr = (predict.nr || 0) + 1;
     predict.timer = setTimeout(async () => {
-      for (let i = 0; !state.tools && !state.toolsBad && i < 600; i++) await new Promise(r => setTimeout(r, 100)); // gleich nach dem Start wird ffmpeg noch gesucht
+      for (let i = 0; !state.tools && !state.toolsBad && i < 600; i++) await new Promise(r => setTimeout(r, 100)); // right after the start ffmpeg is still being looked for
       for (const e of [...all]) {
         if (n !== predict.nr) return;
         if (e.stand === 'fertig' || e.stand === 'laeuft') continue;
@@ -103,9 +103,9 @@ const SizeList = (() => {
     }, 350);
   }
 
-  // ───────── Durchlauf ─────────
+  // ───────── The run ─────────
   const target = e => W.datei.ort !== 'ordner' ? '' : W.datei.ordner.replace(/[\\/]+$/, '') + (e.root && pathKey(e.pfad).startsWith(pathKey(e.root)) ? dirname(e.pfad).slice(e.root.replace(/[\\/]+$/, '').length) : '');
-  /** Nacheinander auf die Wunschgröße bringen. Danach liegen alle zusammen in der Zwischenablage. */
+  /** Bring them to the target size one after the other. After that all of them are in the clipboard together. */
   async function runList(l) {
     if (batch || !l.length) return;
     const several = l.length > 1, s = batch = { n: l.length, nr: 0, jetzt: null, stop: false, gut: [], schlecht: 0, vorher: 0, nachher: 0 };
@@ -113,7 +113,7 @@ const SizeList = (() => {
     for (const e of l) {
       if (s.stop || !all.includes(e)) continue;
       const plan = { ...request(e, false), wahl: e.wahl?.kenn === jobKey(e) ? { seite: e.wahl.seite, fps: e.wahl.fps, stufe: e.wahl.stufe } : null }, output = target(e);
-      if (!plan.name) plan.name = `${stem(e.pfad)} ${hooks.mbText(plan.mb)} MB`; // neben dem Original hieße sonst alles gleich
+      if (!plan.name) plan.name = `${stem(e.pfad)} ${hooks.mbText(plan.mb)} MB`; // next to the original everything would have the same name otherwise
       e.stand = 'laeuft';
       s.nr++;
       s.jetzt = { e, marke: {}, anteil: state.running || extra.current ? null : 0 };
@@ -150,7 +150,7 @@ const SizeList = (() => {
     if (S.app.sound) Notifications.playSound();
     Notifications.windows('GPU2Pass ist fertig', message);
   }
-  /** Das laufende Video abbrechen, der Rest bleibt offen. */
+  /** Cancel the running video, the rest stays open. */
   function halt() {
     if (!batch) return;
     batch.stop = true;
@@ -169,13 +169,13 @@ const SizeList = (() => {
     hooks.progressed(x);
   });
 
-  // ───────── Zeichnen ─────────
+  // ───────── Drawing ─────────
   const box = Object.assign(document.createElement('aside'), { className: 'pane gr-liste' });
   box.setAttribute('aria-label', 'Videos');
   box.innerHTML = `<div class="pane-head"><h2>Videos</h2>${ListKit.buttons({ moreTitle: 'Sortieren, aufräumen' })}</div><div data-norm-suche></div><div data-norm-liste aria-label="Videos"></div><div class="queue-foot gl-fuss"></div>`;
   const listEl = box.querySelector('[data-norm-liste]'), foot = box.querySelector('.gl-fuss');
   const ADVICE = { gut: ['Sieht gut aus', 'ok'], weicher: ['Etwas weicher', ''], matsch: ['Wird matschig', 'warnt'] };
-  /** Ein Satz zum Stand eines Eintrags und seine Farbe. */
+  /** One sentence about the state of an entry, and its colour. */
   function statusText(e) {
     if (e.stand === 'laeuft') return [batch?.jetzt?.anteil == null ? 'wartet auf die laufende Arbeit' : `${Math.round(batch.jetzt.anteil * 100)} %`, 'run'];
     if (e.stand === 'wartet') return ['Wartet', ''];
@@ -199,7 +199,7 @@ const SizeList = (() => {
     paintRunBar();
   }
   function paintSoon() { if (!paintSoon.timer) paintSoon.timer = setTimeout(() => { paintSoon.timer = 0; paint(); hooks.painted?.(); }, 80); }
-  /** Nur Prozent und Balken des laufenden Videos. */
+  /** Only percentage and bar of the running video. */
   function paintRunBar() {
     const x = batch?.jetzt, z = x && L.el(x.e.id), bar = z?.querySelector('.q-bar');
     if (!bar) return;
@@ -207,7 +207,7 @@ const SizeList = (() => {
     bar.classList.toggle('open', x.anteil === null);
     bar.firstElementChild.style.width = `${(x.anteil || 0) * 100}%`;
   }
-  // Vorschaubilder erst, wenn die Zeile zu sehen ist
+  // preview pictures only once the row is visible
   const observer = new IntersectionObserver(l => {
     for (const x of l) {
       const e = x.isIntersecting && all.find(y => y.id === x.target.dataset.id);
@@ -217,16 +217,16 @@ const SizeList = (() => {
     }
   }, { root: listEl, rootMargin: '60%' });
 
-  // ───────── Bedienen ─────────
+  // ───────── Controls ─────────
   async function addFiles() { const p = await T.dialog.open({ multiple: true, title: 'Videos auswählen', filters: [{ name: 'Video', extensions: ['mkv', 'mp4', 'mov', 'webm', 'm4v', 'avi', 'flv', 'mts', 'm2ts', 'wmv', 'mpg', 'mpeg', 'ts'] }] }); if (p) await place([].concat(p)); }
   async function addFolder() { const p = await T.dialog.open({ directory: true, multiple: true }); if (p) await place([].concat(p)); }
-  /** Dazulegen und, wenn noch nichts offen ist, gleich das erste zeigen. */
+  /** Add, and if nothing is open yet, show the first one right away. */
   async function place(paths) { const l = await add(paths); if (l.length && (!active || active.stand === 'fertig')) hooks.show(l[0]); return l; }
-  /** Fertige, deren Original noch da ist. „Passt schon“ hat kein eigenes Ergebnis. */
+  /** Finished ones whose original is still there. "Fits already" has no result of its own. */
   const replaceable = (l = all) => batch ? [] : l.filter(e => e.stand === 'fertig' && !e.ersetzt && pathKey(e.ergebnis.pfad) !== pathKey(e.pfad));
   const replaceOriginals = l => Replace.open(replaceable(l).map(e => ({ orig: e.pfad, neu: e.ergebnis.pfad, vorher: e.info.groesse })), { hinweis: 'Auf Wunschgröße gebrachte Videos sind fürs Verschicken gedacht und sehen oft schwächer aus als das Original.', fertig: () => { if (active?.ersetzt) hooks.show(active); paint(); } });
   const copyFiles = l => invoke('copy_files', { paths: l.map(e => e.ergebnis.pfad) }).then(() => toast(l.length === 1 ? 'Liegt in der Zwischenablage. Mit Strg+V einfügen.' : 'Alle liegen in der Zwischenablage. Mit Strg+V einfügen.')).catch(e => toast(e, true));
-  /** Ordner frisch einlesen: Neues dazu, Verschwundenes hinaus. '' = alle hineingezogenen. */
+  /** Read a folder again: add what is new, drop what has disappeared. '' = all dropped ones. */
   async function refresh(path = '') {
     const isUnder = (p, o) => pathKey(p).startsWith(`${pathKey(o)}\\`), roots = path ? [path] : [...new Set(all.map(e => e.root).filter(Boolean))], before = new Set(all), outside = [];
     for (const e of all) if (e.stand !== 'laeuft' && (!path || isUnder(e.pfad, path)) && !await invoke('file_exists', { path: e.pfad })) outside.push(e);
@@ -236,7 +236,7 @@ const SizeList = (() => {
     save(); paint();
     toast(added || outside.length ? [added && `${added} neu`, outside.length && `${outside.length} nicht mehr da`].filter(Boolean).join(' · ') : 'Alles auf dem neuesten Stand.');
   }
-  // Was nur hier gilt. Alles andere (Dateien, Ordner, Auswahl, Tasten, Suche) kommt aus norm.js
+  // What only applies here. Everything else (files, folders, selection, keys, search) comes from list-kit.js
   const A = {
     key: 'groesse', all: () => all, id: e => e.id, path: e => e.pfad, root: e => e.root, size: e => e.info.groesse, duration: e => e.info.dauer, row, addFiles, addFolder, remove, refresh,
     status: e => e.stand === 'laeuft' ? 'laeuft' : e.stand === 'fertig' ? 'fertig' : e.stand === 'fehler' ? 'fehler' : 'offen',
@@ -252,15 +252,15 @@ const SizeList = (() => {
     moreActions: () => { const f = all.filter(e => e.stand === 'fertig'); return [{ label: 'Fertige noch einmal', off: !f.some(e => !e.ersetzt) || !!batch, fn: () => reopen(f) }, { label: 'Fertige kopieren (Strg+V zum Einfügen)', off: !f.length, fn: () => copyFiles(f) }, { label: 'Originale durch die Ergebnisse ersetzen …', off: !replaceable().length, fn: () => replaceOriginals(all) }]; },
   };
   const L = ListKit.listView(box, A);
-  box.addEventListener('click', ev => { ev.stopPropagation(); if (ev.target.closest('[data-gl=ersetzen]')) replaceOriginals(all); }); // target-size.js hört auf den ganzen Bereich
+  box.addEventListener('click', ev => { ev.stopPropagation(); if (ev.target.closest('[data-gl=ersetzen]')) replaceOriginals(all); }); // target-size.js listens to the whole area
 
-  /** Nach Umbenennen oder Verschieben im Programm. */
+  /** After renaming or moving inside the app. */
   function renamed(by) { let n = 0; const roots = all.map(e => e.root).filter(Boolean); for (const e of all) { const p = by(e.pfad); if (p !== e.pfad) { e.root = ListKit.rootAfter(e.pfad, p, e.root, roots); e.pfad = p; e.info = { ...e.info, name: basename(p) }; n++; } if (e.ergebnis) e.ergebnis.pfad = by(e.ergebnis.pfad); } if (n) { save(); paint(); } }
 
-  /** Dateien liegen im Papierkorb: hier auch hinaus. Liefert, was sie beim Rückgängig zurückholt. */
+  /** Files are in the recycle bin: out of here too. Returns what brings them back on undo. */
   function removed(k) { const l = all.filter(e => k.has(pathKey(e.pfad)) && e.stand !== 'laeuft'), before = all; if (!l.length) return null; all = all.filter(e => !l.includes(e)); if (l.includes(active)) hooks.show(all[0] || null); save(); paint(); return () => { const have = new Set(all); all = [...before.filter(e => have.has(e) || l.includes(e)), ...all.filter(e => !before.includes(e))]; save(); paint(); }; }
 
-  /** target-size.js hängt sich ein: zeige(e|null), gestartet(e), weiter(jetzt), fertig(e), ende(), ergebnis(e, pfad, plan), nur(e), mbText(mb), gezeichnet() */
+  /** target-size.js hooks in: show(e|null), started(e), progressed(current), done(e), finished(), result(e, path, plan), only(e), mbText(mb), painted() */
   function connect(h) { hooks = h; if (S.app.restore) all = sanitize(load(KEY)); paint(); if (all.length) predict(); }
   return { box, connect, add, place, take, setOwnValues, request, jobKey, pending, runList, halt, paint, save, predict, find, addFiles, addFolder, renamed, listView: L, removed, settingsFor, replaceable, replaceOriginals,
     get all() { return all; }, get batch() { return batch; } };

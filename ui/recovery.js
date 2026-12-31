@@ -1,13 +1,13 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – nach Absturz oder Stromausfall: was war fertig, was liegt halb herum, wie geht es weiter.
-// Gegenstück in Rust: src/liste/lauf.rs (Merkzettel je Auftrag). Gelöscht wird nur nach einer Frage und nur, was auf dem Zettel steht.
+// GPU2Pass Open – after a crash or power cut: what was finished, what lies around half done, how does it go on.
+// Counterpart in Rust: src/liste/lauf.rs (a slip per job). It only deletes after a question, and only what is on the slip.
 'use strict';
 const Recovery = (() => {
   const KEY = 'gpu2pass.lauf.v1';
-  const begin = () => store(KEY, { t: Date.now() }), forget = () => { try { localStorage.removeItem(KEY); } catch { /* egal */ } };
-  /** Was der Zettel über eine Datei weiß, auf die Liste übertragen. Fertiges läuft nicht noch einmal. */
+  const begin = () => store(KEY, { t: Date.now() }), forget = () => { try { localStorage.removeItem(KEY); } catch { /* does not matter */ } };
+  /** Transfer what the slip knows about a file to the list. Finished ones do not run again. */
   function transfer(l, files = state.files) {
     let done = 0;
     for (const b of l) {
@@ -25,7 +25,7 @@ const Recovery = (() => {
   d.setAttribute('aria-labelledby', 'rettung-titel');
   document.body.append(d);
   let findings = [];
-  /** Arbeitsordner von Smart: damit geht es dort weiter, wo es aufgehört hat. */
+  /** Working folder of Smart: with it, it goes on where it stopped. */
   const resumable = r => r.ordner && /\.(work|turbo)$/i.test(r.pfad);
   const wipe = async l => { try { const r = await callModule('liste', 'unterbrochen_erledigt', { loeschen: l.map(x => x.pfad) }); return r.bytes; } catch (e) { toast(e, true); log('', String(e)); return 0; } };
   async function check() {

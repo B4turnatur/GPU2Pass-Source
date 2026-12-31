@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Leiste der Arbeitsbereiche anpassen: Reihenfolge, Ausblenden, Namen oder nur Symbole. Rechnen und Zeichnen: module.js.
+// GPU2Pass Open – customise the bar of the areas: order, hiding, names or only icons. Calculating and drawing: module.js.
 'use strict';
 (() => {
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-leiste' });
@@ -9,7 +9,7 @@
   document.body.append(d);
   const arrow = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}" fill="none"/></svg>`;
   function apply() { saveSettings(); document.documentElement.dataset.leiste = S.app.leiste_art; paintAreas(); }
-  /** Bereich um eine Stelle verschieben; ab jetzt gilt die eigene Reihenfolge. Die Startseite bleibt oben. */
+  /** Move an area by one place; from then on the order of one's own applies. */
   function shift(id, by) {
     const l = areaOrder(true).filter(movable).map(a => a.id), i = l.indexOf(id), j = i + by;
     if (i < 0 || j < 0 || j >= l.length) return;
@@ -58,7 +58,7 @@
       { label: 'Leiste anpassen …', fn: open },
     ], viaKey);
   });
-  // Mit den Pfeiltasten durch die Leiste
+  // Through the bar with the arrow keys
   $('#ansichten').addEventListener('keydown', ev => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[ev.key], l = [...$('#ansichten').querySelectorAll('button')], i = l.indexOf(document.activeElement);
     if (!by || i < 0) return;

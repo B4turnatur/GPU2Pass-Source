@@ -1,21 +1,21 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Sprache der Oberfläche. Der Quelltext (auch in Rust) bleibt deutsch; hier wird erst beim Anzeigen übersetzt.
-// Wörterbuch: sprache.en.js. Neue Texte dort eintragen.
-// Ein Beobachter übersetzt Texte, title, aria-label und placeholder, bevor das Fenster gezeichnet wird. Nicht angefasst wird
-// alles unter translate="no" (Dateinamen, eigene Namen). Für Leinwand, Windows-Dialoge und Meldungen: Sprache.t('…').
+// GPU2Pass Open – language of the window. The texts in the source (also in Rust) are German, they are only translated when shown.
+// Dictionaries: lang/en.*.js. Add new texts there, tools/check_translations.mjs finds missing ones.
+// An observer translates texts, title, aria-label and placeholder before the window is drawn. It leaves alone
+// everything below translate="no" (file names, names people gave). For canvas, Windows dialogs and messages: Language.t('…').
 'use strict';
 const Language = (() => {
   const ATTR = ['title', 'aria-label', 'placeholder', 'label', 'aria-valuetext'], NUMBER = /\d+(?:[.,:]\d+)*/g;
   const word = new Map(), patterns = [], cache = new Map(), missing = new Set();
-  const TEXT_MEMO = new WeakMap(), ATTR_MEMO = new WeakMap(); // Knoten → { de, en }: das deutsche Original zum Zurückschalten
+  const TEXT_MEMO = new WeakMap(), ATTR_MEMO = new WeakMap(); // node → { de, en }: the German original for switching back
   const squeeze = s => s.trim().replace(/\s+/g, ' ');
-  let en = false, setting = 'auto', pending = [], depth = 0; // offen = Teile ohne Übersetzung beim laufenden Versuch
+  let en = false, setting = 'auto', pending = [], depth = 0; // pending = parts without a translation in the current attempt
 
-  // ───────── Wörterbuch lesen ─────────
-  // deutsch=englisch   # = Zahl   {} = beliebiger Teil, wird mitübersetzt   {r} = beliebiger Teil, bleibt wie er ist (Namen, Pfade)
-  // [bereich]deutsch=…  gilt nur in diesem Bereich (data-kontext oder Arbeitsbereich)   ohne „=“: heißt in beiden Sprachen gleich   „ = “ mit Leerzeichen gehört zum Text
+  // ───────── Read the dictionary ─────────
+  // german=english   # = number   {} = any part, gets translated too   {r} = any part, stays the way it is (names, paths)
+  // [area]german=…  only applies in this area (data-kontext or area of the window)   without "=": the same in both languages   " = " with spaces belongs to the text
   for (const line of (window.DICTIONARY_EN || '').split('\n')) {
     if (!line.trim() || line.startsWith('//')) continue;
     const i = line.search(/(?<! )=|=(?! )/), de = squeeze(i < 0 ? line : line.slice(0, i)).replace(/\\n/g, ' '), target = i < 0 ? de : line.slice(i + 1).trim().replace(/\\n/g, '\n');
@@ -24,12 +24,12 @@ const Language = (() => {
     patterns.push({ re: new RegExp(`^${parts.map(x => x === '#' ? '(\\d+(?:[.,:]\\d+)*)' : /^\{r?\}$/.test(x) ? '([\\s\\S]*?)' : x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')}$`),
       art: parts.filter(x => /^(\{r?\}|#)$/.test(x)), ziel: target, lang: literal.join('').length, probe: literal.sort((a, b) => b.length - a.length)[0] });
   }
-  patterns.sort((a, b) => b.lang - a.lang); // das Genaueste zuerst
+  patterns.sort((a, b) => b.lang - a.lang); // the most exact one first
 
-  /** 1.234,5 → 1,234.5; Uhrzeiten und Versionen bleiben. */
+  /** 1.234,5 → 1,234.5; times of day and versions stay. */
   const number = z => /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(z) ? z.replace(/[.,]/g, c => c === '.' ? ',' : '.') : /^[\d:]+,\d+$/.test(z) ? z.replace(',', '.') : z;
   const UNIT = /\b(?:[KMGT]B|[kM]bit|k?Hz|MHz|fps|dB|LUFS|kbps|CQ|VMAF|min|ms|[WhspkKHQx])\b|°C?/g;
-  /** Übersetzung oder null, wenn der Text unbekannt ist. */
+  /** Translation, or null if the text is unknown. */
   function search(s, area) {
     const wordFor = x => (area ? word.get(`[${area}]${x}`) : undefined) ?? word.get(x);
     let z = wordFor(s);
@@ -39,13 +39,13 @@ const Language = (() => {
       const k = s.replace(NUMBER, '#');
       z = wordFor(k);
       if (z !== undefined) { let i = 0; return z.replace(/#/g, () => number(numbers[i++] ?? '')); }
-      if (!/\p{L}/u.test(s.replace(NUMBER, ' ').replace(UNIT, ''))) return s.replace(NUMBER, number).replace(/(\d) %/g, '$1%'); // nur Zahlen und Einheiten
+      if (!/\p{L}/u.test(s.replace(NUMBER, ' ').replace(UNIT, ''))) return s.replace(NUMBER, number).replace(/(\d) %/g, '$1%'); // only numbers and units
     }
-    // Mehrere Zeilen oder Sätze: jeden für sich, wenn alle bekannt sind (sonst schnappt sich ein Muster zu viel)
+    // Several lines or sentences: each one on its own if all are known (otherwise a pattern grabs too much)
     const sentences = s.split(/(?<=[.!?…]“?) (?=[\p{Lu}„(])/u);
     const before = pending.length;
     if (sentences.length > 1) { const l = sentences.map(x => search(x, area)); if (!l.includes(null) && pending.length === before) return l.join(' '); pending.length = before; }
-    let lastResort = null; // passt, aber ein Teil darin blieb deutsch: vielleicht trifft ein anderes Muster besser
+    let lastResort = null; // fits, but a part of it stayed German: maybe another pattern does better
     for (const m of patterns) {
       if (!s.includes(m.probe)) continue;
       const t = m.re.exec(s);
@@ -71,7 +71,7 @@ const Language = (() => {
     const lines = /\S\s*\n\s*\S/.test(text) && !word.has(s);
     if (lines) out = text.trim().split(/(\s*\n\s*)/).map((x, i) => i % 2 ? x : translate(x, area)).join('');
     else out = search(s, area);
-    if (!lines && (out === null || pending.length > before)) { // Aufzählungen stückweise, wenn das mehr trifft
+    if (!lines && (out === null || pending.length > before)) { // lists piece by piece if that translates more
       const separator = [/( · )/, /( \| )/, /(, )/].find(t => t.test(s)), rest = pending.splice(before);
       const list = separator && s.split(separator).map((x, i) => i % 2 ? x : translate(x, area)).join('');
       if (out === null) { out = list || null; if (!separator && /\p{L}{2}/u.test(s)) pending.push(area ? `[${area}]${s}` : s); }
@@ -84,10 +84,10 @@ const Language = (() => {
     if (!--depth) { if (missing.size > 2000) missing.clear(); for (const x of pending) missing.add(x); pending = []; }
     return out;
   }
-  /** Text für die Anzeige. Auf Deutsch kommt er unverändert zurück. */
+  /** Text for the display. In German it comes back unchanged. */
   const t = (text, area) => en && text ? translate(String(text), area) : text;
 
-  // ───────── Anzeige ─────────
+  // ───────── Display ─────────
   const areaOf = el => { const b = el.closest('[data-kontext], .ansicht'); return b ? b.dataset.kontext || b.id.replace('ansicht-', '') : ''; };
   const offLimits = el => !el || !!el.closest('[translate=no], script, style, textarea');
   function text(n) {
@@ -95,14 +95,14 @@ const Language = (() => {
     if (old && current === old.en) return;
     if (!squeeze(current) || offLimits(n.parentElement)) return;
     const p = n.parentElement;
-    if (p.localName === 'option' && !p.hasAttribute('value')) p.value = squeeze(current); // der Wert darf nie an der Sprache hängen
+    if (p.localName === 'option' && !p.hasAttribute('value')) p.value = squeeze(current); // the value must never depend on the language
     const next = translate(current, areaOf(p));
     TEXT_MEMO.set(n, { de: current, en: next });
     if (next !== current) n.data = next;
   }
   function translateAttr(el, a) {
     const current = el.getAttribute(a), memo = ATTR_MEMO.get(el) || {};
-    if (!current || memo[a]?.en === current || el.closest('[translate=no], script, style')) return; // anders als sein Inhalt ist der Platzhalter eines Textfelds von uns
+    if (!current || memo[a]?.en === current || el.closest('[translate=no], script, style')) return; // unlike its content, the placeholder of a textarea is ours
     const next = translate(current, areaOf(el));
     memo[a] = { de: current, en: next };
     ATTR_MEMO.set(el, memo);
@@ -125,9 +125,9 @@ const Language = (() => {
   }
   const observer = new MutationObserver(process);
   const revert = () => tree(document.documentElement, n => { const m = TEXT_MEMO.get(n); if (m && n.data === m.en) n.data = m.de; }, (el, a) => { const m = ATTR_MEMO.get(el)?.[a]; if (m && el.getAttribute(a) === m.en) el.setAttribute(a, m.de); });
-  /** Sprache von Windows: vom Programm (sprache.rs), im Browser dessen Sprache. */
+  /** Language of Windows: from the app (src/sprache.rs), in a browser the language of that one. */
   const fromWindows = () => /^de/i.test(window.__WINDOWS_SPRACHE__ || navigator.language) ? 'de' : 'en';
-  /** 'auto' (wie Windows), 'de' oder 'en'. Wirkt sofort; danach kommt das Ereignis „sprache“ am Fenster. */
+  /** 'auto' (like Windows), 'de' or 'en'. Takes effect at once; the event "language" on the window follows. */
   function setLanguage(next) {
     setting = ['de', 'en'].includes(next) ? next : 'auto';
     const wanted = (setting === 'auto' ? fromWindows() : setting) === 'en';
@@ -141,14 +141,14 @@ const Language = (() => {
     }
     window.dispatchEvent(new Event('language'));
   }
-  /** Der deutsche Text eines Elements, egal was gerade angezeigt wird – für Vergleiche, Schlüssel und die Suche. */
+  /** The German text of an element, no matter what is shown right now, for comparisons, keys and the search. */
   function raw(el) {
     if (!el) return '';
     if (el.nodeType === 3) { const m = TEXT_MEMO.get(el); return m && el.data === m.en ? m.de : el.data; }
     return [...el.childNodes].map(raw).join('');
   }
   const rawAttr = (el, a) => { const m = ATTR_MEMO.get(el)?.[a], w = el.getAttribute(a) || ''; return m && w === m.en ? m.de : w; };
-  /** Auswahlfenster von Windows: Titel und Dateiarten in der richtigen Sprache. */
+  /** File dialogs of Windows: title and file types in the right language. */
   const dialogs = d => { const by = o => o && { ...o, ...(o.title && { title: t(o.title) }), ...(o.filters && { filters: o.filters.map(f => ({ ...f, name: t(f.name) })) }) }; return { open: o => d.open(by(o)), save: o => d.save(by(o)) }; };
   return { t, set: setLanguage, raw, rawAttr, dialogs, missing, get en() { return en; }, get locale() { return en ? 'en-GB' : 'de-DE'; } };
 })();

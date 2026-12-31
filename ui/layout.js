@@ -1,10 +1,10 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – der Rahmen um alles: Startbild, Reiter der Einstellungen, Spaltenbreiten, Bilder in der Liste, Fortschritt in der Fußleiste.
+// GPU2Pass Open – the frame around everything: start page, tabs of the settings, column widths, pictures in the list, progress in the bar at the bottom.
 'use strict';
 
-// ───────── Startbild (leere Liste) ─────────
+// ───────── Start page (empty list) ─────────
 const START_CHOICES = [
   ['Verkleinern', 'kleiner, ohne sichtbaren Verlust', () => useProfile('Turbo – CVVDP 9,55, nur kleiner'), () => S.mode === 'smart'],
   ['Für Discord', 'bis 20 MB, läuft überall', () => useProfile('Discord – bis 20 MB (kostenlos)'), () => state.profile === 'Discord – bis 20 MB (kostenlos)', 'size_simple'],
@@ -37,7 +37,7 @@ $('#start-wahl').addEventListener('click', ev => {
   START_CHOICES[i][2]();
   if (!byMouse) $(`#start-wahl [data-i="${i}"]`)?.focus();
 });
-$('#empty').addEventListener('click', ev => ev.stopPropagation()); // nicht als „Abspielen“ werten
+$('#empty').addEventListener('click', ev => ev.stopPropagation()); // do not take it for "play"
 $('#start-dateien').onclick = () => $('#btn-add').click();
 $('#start-ordner').onclick = () => $('#btn-add-dir').click();
 $('#start-ffdir').onclick = () => pickDir('ffmpeg_dir');
@@ -49,10 +49,10 @@ $('#start-pruefen').onclick = async ev => {
   if (state.tools) toast(cardPresent() ? 'Die Grafikkarte ist jetzt bereit.' : 'Noch immer keine passende Grafikkarte gefunden.', !cardPresent());
 };
 
-// In einer offenen Auswahl liegt der Fokus auf der <option>. Leertaste, Pfeile und Buchstaben gehören dann ihr, nicht den Tastenkürzeln.
+// In an open select the focus lies on the <option>. Space, arrows and letters belong to it then, not to the shortcuts.
 window.addEventListener('keydown', ev => { if (ev.target.localName === 'option') ev.stopImmediatePropagation(); }, true);
 
-// ───────── Einstellungen: Reiter ─────────
+// ───────── Settings: tabs ─────────
 const KEY_SECTION = 'gpu2pass.teil.v1', SECTIONS = $$('.set-teil');
 let section = SECTIONS.some(t => t.dataset.teil === load(KEY_SECTION)) ? load(KEY_SECTION) : 'auftrag';
 function showSection(name) {
@@ -61,7 +61,7 @@ function showSection(name) {
   store(KEY_SECTION, name);
   paintSections();
 }
-/** Läuft nach jedem Abgleich des Formulars: welcher Reiter offen ist und ob dort gerade überhaupt etwas steht. */
+/** Runs after every sync of the form: which tab is open, and whether there is anything in it right now. */
 function paintSections() {
   paintOverview();
   for (const t of SECTIONS) {
@@ -73,7 +73,7 @@ function paintSections() {
   }
 }
 $('#set-reiter').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) showSection(b.dataset.teil); });
-/** „Außerdem gilt“: was in den anderen Reitern eingestellt ist, je eine Zeile zum Hinspringen. */
+/** "Also applies": what is set in the other tabs, one line each to jump to. */
 function paintOverview() {
   const C = cfg(), f = editedJob ? null : cur(), g = f && geoFor(f, C), n = [...$$('.set-teil[data-teil=bild] summary[data-n]')].filter(s => !s.closest('[hidden]') && !s.closest('details').parentElement.closest('details')).reduce((a, s) => a + (parseInt(s.dataset.n, 10) || 0), 0);
   const picture = [g?.crop && 'zugeschnitten', !g?.crop && cropOk(C) && C.video.aspect, g && (g.rotate || g.flip) && 'gedreht', ['simple', 'join'].includes(C.mode) && C.video.fps && `${C.video.fps} Bilder je Sekunde`, n && `${n} ${n === 1 ? 'Anpassung' : 'Anpassungen'}`].filter(Boolean).join(', ');
@@ -84,7 +84,7 @@ function paintOverview() {
   if (paintOverview.html !== html) $('#ub-zeilen').innerHTML = paintOverview.html = html;
 }
 $('#ub-zeilen').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) showSection(b.dataset.teil); });
-/** Zu einer Zeile der Einstellungen springen (aus „Suchen und ausführen“). */
+/** Jump to a row of the settings (from "Search and run"). */
 function showRow(row) {
   const app = row.closest('.ein-teil');
   if (app) SettingsArea.open(app.dataset.seite); else openSettingsSearch(false);
@@ -93,16 +93,16 @@ function showRow(row) {
   for (let d = row.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
   row.scrollIntoView({ block: 'center' });
   row.classList.remove('blinkt');
-  void row.offsetWidth; // Aufleuchten neu starten
+  void row.offsetWidth; // restart the glow
   row.classList.add('blinkt');
   row.querySelector('input, select, button')?.focus();
 }
 onForm('animationend', ev => ev.target.classList.remove('blinkt'));
 
-// ───────── Spaltenbreiten ─────────
+// ───────── Column widths ─────────
 const KEY_COLUMNS = 'gpu2pass.spalten.v1', COLUMNS = { l: { min: 240, max: 900, griff: $('#griff-l'), pane: '.queue' }, r: { min: 300, max: 560, griff: $('#griff-r'), pane: '.settings' } };
 let columns = isObj(load(KEY_COLUMNS)) ? load(KEY_COLUMNS) : {};
-/** Gemerkte Breiten setzen. In einem kleinen Fenster werden sie nur vorübergehend schmaler, damit für die Vorschau genug bleibt. */
+/** Set the remembered widths. In a small window they only get narrower for the time being, so that enough is left for the preview. */
 function applyColumns() {
   const width = {};
   let space = innerWidth - 440 - $('#ansichten').offsetWidth;
@@ -133,7 +133,7 @@ for (const [k, s] of Object.entries(COLUMNS)) {
     const by = { ArrowLeft: -16, ArrowRight: 16 }[ev.key];
     if (by) { setWidth($(s.pane).offsetWidth + by * dir); store(KEY_COLUMNS, columns); } else if (ev.key === 'Home') reset(); else return;
     ev.preventDefault();
-    ev.stopPropagation(); // die Pfeile gehören sonst der Vorschau
+    ev.stopPropagation(); // otherwise the arrows belong to the preview
   });
 }
 function resetColumns() { columns = {}; store(KEY_COLUMNS, columns); applyColumns(); }
@@ -141,10 +141,10 @@ $('#btn-spalten').onclick = resetColumns;
 window.addEventListener('resize', applyColumns);
 applyColumns();
 
-// ───────── Bilder aus den Videos ─────────
-// Bilderreihen (Zeitleiste, Fortschritt) laufen nacheinander: Das Programm bricht eine laufende ab, sobald die nächste kommt.
-// Einzelne Bilder dürfen nebeneinander entstehen: bestellte (Startseite) zuerst, dann die Zeilen, die in der Liste zu sehen sind.
-// Das Programm legt die Bilder auf der Platte ab, beim nächsten Start sind sie sofort da.
+// ───────── Pictures from the videos ─────────
+// Series of pictures (timeline, progress) run one after the other: the Rust side stops a running one as soon as the next arrives.
+// Single pictures may be made side by side: requested ones first, then the rows visible in the list.
+// They are kept on the disk, so they are there at once after the next start.
 const pictureUrl = p => `url("${fileUrl(p).replace(/["\\\n]/g, encodeURIComponent)}")`;
 const pictureQueue = { laeuft: false, bestellt: [], zuSehen: new Set(), einzeln: [], offen: 0 };
 const getPictures = (f, n) => new Promise((ok, bad) => { pictureQueue[n === 1 ? 'einzeln' : 'bestellt'].push({ f, n, ok, bad }); n === 1 ? pumpPosters() : pumpStrips(); });
@@ -159,7 +159,7 @@ async function pumpStrips() {
 }
 const POSTERS_AT_ONCE = clamp(Math.floor((navigator.hardwareConcurrency || 8) / 2), 4, 12);
 function pumpPosters() {
-  const atWork = () => state.running || !!extra.current; // der laufenden Arbeit nicht in die Quere kommen: dann eins nach dem anderen, mit Pause
+  const atWork = () => state.running || !!extra.current; // do not get in the way of running work: then one after the other, with a break
   while (pictureQueue.offen < (atWork() ? 1 : POSTERS_AT_ONCE)) {
     const b = pictureQueue.einzeln.shift(), f = b ? null : S.app.poster && has('thumbs') ? state.files.find(x => pictureQueue.zuSehen.has(x.id) && !posterOf(x) && !x.posterMissing && !x.posterLoading && x.info.duration >= 0.5) : null;
     if (!b && !f) return;
@@ -181,12 +181,12 @@ function paintPoster(f) {
 const posterObserver = new IntersectionObserver(list => {
   for (const e of list) pictureQueue.zuSehen[e.isIntersecting ? 'add' : 'delete'](e.target.dataset.id);
   clearTimeout(posterObserver.timer);
-  posterObserver.timer = setTimeout(pumpPosters, 120); // wer schnell scrollt, stößt nichts an
-}, { root: $('#queue-list'), rootMargin: '100%' }); // eine Seite voraus, dann ist beim Scrollen schon alles da
+  posterObserver.timer = setTimeout(pumpPosters, 120); // scrolling quickly does not start anything
+}, { root: $('#queue-list'), rootMargin: '100%' }); // one page ahead, then everything is there while scrolling
 function refreshPosters() { state.files.forEach(paintPoster); pumpPosters(); }
 
-// ───────── Fortschritt in der Fußleiste ─────────
-/** `l` = null: nichts läuft. Sonst { f, frac (<0 = unbekannt), el, left, list, n, total, fill, saved }; Aufträge der Module liefern nur `frac`. */
+// ───────── Progress in the bar at the bottom ─────────
+/** `l` = null: nothing is running. Otherwise { f, frac (<0 = unknown), el, left, list, n, total, fill, saved }; jobs of the modules only give `frac`. */
 function paintRun(l) {
   const film = $('#film'), number = $('#lauf-zahl'), time = $('#lauf-zeit'), savings = $('#lauf-gespart');
   film.hidden = number.hidden = !l;
@@ -198,7 +198,7 @@ function paintRun(l) {
   number.innerHTML = known ? `${Math.floor(p)}<small>%</small>` : '…';
   if (paintRun.f !== f) {
     paintRun.f = f;
-    // Bilderreihe erst holen, wenn die Datei länger braucht – bei Sekundensachen lohnt es nicht
+    // Only fetch the pictures if the file takes longer, for a few seconds it is not worth it
     if (f && !f.thumbs && !f.thumbsBusy && S.app.strip && has('thumbs')) setTimeout(() => {
       if (paintRun.f !== f || f.thumbs || f.thumbsBusy) return;
       const rev = f.rev;

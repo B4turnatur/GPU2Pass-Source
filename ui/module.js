@@ -1,15 +1,15 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Andockstelle für die Arbeitsbereiche und Module ab 4.0 (Gegenstück: src/module.rs).
+// GPU2Pass Open – where the areas and modules dock (counterpart: src/module.rs).
 'use strict';
-/** Kurze Anfrage an ein Rust-Modul: await modul('monitor', 'werte', { … }). */
+/** Short request to a Rust module: await callModule('bench', 'bitrate', { … }). */
 const callModule = (name, command, args = {}) => invoke('modul', { modul: name, befehl: command, angaben: args });
 
-// ───────── Arbeitsbereiche ─────────
-// neueAnsicht({ id, name, zeigen(), verlassen(), taste(ev) → true = erledigt, ablegen(pfade, position) }); Inhalt gehört in <main id="ansicht-ID">.
-// Freiwillig: tasten = [['K', 'nur das Markierte behalten'], …] für die Übersicht (F1), auch als Funktion; symbol = Pfad für <svg viewBox="0 0 24 24"> (sonst aus SYMBOL). Reihenfolge, Gruppen und Ausblenden: leiste.js.
-// Solange ein anderer Bereich als „video“ offen ist, kommen dessen Tastenkürzel nicht an.
+// ───────── Areas ─────────
+// addArea({ id, name, show(), leave(), onKey(ev) → true = done, drop(paths, position) }); the content belongs into <main id="ansicht-ID">.
+// Optional: keys = [['K', 'keep only the marked part'], …] for the overview (F1), also as a function; icon = path for <svg viewBox="0 0 24 24"> (otherwise from AREA_ICONS). Order, groups and hiding: area-bar.js.
+// While an area other than "video" is open, the shortcuts of that one do not arrive.
 const areas = [];
 let currentArea = 'video';
 const area = () => areas.find(a => a.id === currentArea) || areas[0];
@@ -21,28 +21,28 @@ const AREA_ICONS = {
   ueberwachen: 'M3 6h6l2 3h10v10H3zM12 12v4M10 14h4',
   einstellungen: 'M12 9a3 3 0 100 6 3 3 0 000-6zM10.3 4h3.4l.5 2.4 1.7 1 2.3-.8 1.7 3-1.8 1.6v1.6l1.8 1.6-1.7 3-2.3-.8-1.7 1-.5 2.4h-3.4l-.5-2.4-1.7-1-2.3.8-1.7-3 1.8-1.6v-1.6L4.1 9.6l1.7-3 2.3.8 1.7-1z',
 };
-/** Standard-Reihenfolge in Gruppen; was hier fehlt, kommt ans Ende. */
+/** Default order in groups; what is missing here goes to the end. */
 const AREA_GROUPS = [['video', 'groesse'], ['mediathek'], ['ueberwachen'], ['einstellungen']];
-const FIXED_AREAS = ['video', 'einstellungen']; // lassen sich nicht ausblenden: dort liegt die Warteschlange bzw. dort stellt man alles ein
-/** Startseite (oben) und Einstellungen (unten) haben ihren festen Platz und keine Nummer. */
+const FIXED_AREAS = ['video', 'einstellungen']; // cannot be hidden: the queue is there, and everything is set there
+/** Settings (at the bottom) have a fixed place and no number. */
 const movable = a => a.id !== 'einstellungen';
 const groupOf = id => { const i = AREA_GROUPS.findIndex(g => g.includes(id)); return i < 0 ? AREA_GROUPS.length : i; };
-/** Alle Bereiche in der Reihenfolge der Leiste; `alle` = auch die ausgeblendeten. */
+/** All areas in the order of the bar; `all` = also the hidden ones. */
 function areaOrder(all = false) {
   const own = S.app.leiste_folge, standard = AREA_GROUPS.flat(), space = (l, id) => { const i = l.indexOf(id); return i < 0 ? 99 : i; };
-  // Kommt mit einer neuen Fassung ein Bereich dazu, steht er in einer eigenen Reihenfolge hinten
+  // An area that is new goes to the end of an order of one's own
   const l = [...areas].sort((a, b) => (a.id === 'einstellungen') - (b.id === 'einstellungen') || space(own, a.id) - space(own, b.id) || space(standard, a.id) - space(standard, b.id));
   return all ? l : l.filter(a => FIXED_AREAS.includes(a.id) || !S.app.leiste_weg.includes(a.id));
 }
 const numberedAreas = () => areaOrder().filter(a => movable(a));
-/** Was hinter „Strg+“ steht oder ''. Die Startseite hat Strg+0. */
+/** What follows "Ctrl+", or ''. */
 const areaNumber = id => { const i = numberedAreas().findIndex(a => a.id === id); return i >= 0 && i < 9 ? String(i + 1) : ''; };
 const areaIcon = a => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${a.icon || AREA_ICONS[a.id] || 'M5 5h14v14H5z'}" fill="none"/></svg>`;
 function paintAreas() {
   const l = areaOrder();
-  if (!l.includes(area()) && area()) l.push(area()); // ausgeblendet, aber gerade offen
+  if (!l.includes(area()) && area()) l.push(area()); // hidden, but open right now
   let g = -1;
-  const focused = document.activeElement?.closest?.('#ansichten [data-ansicht]')?.dataset.ansicht; // Neuzeichnen darf der Tastatur nicht den Platz nehmen
+  const focused = document.activeElement?.closest?.('#ansichten [data-ansicht]')?.dataset.ansicht; // redrawing must not take away the place of the keyboard
   $('#ansichten').innerHTML = l.map(a => {
     const nr = areaNumber(a.id), next = groupOf(a.id), divider = a.id !== 'einstellungen' && (g >= 0 && next !== g && !S.app.leiste_folge.length || g === 0 && next !== g);
     g = next;
@@ -50,7 +50,7 @@ function paintAreas() {
   }).join('');
   if (focused) $(`#ansichten [data-ansicht="${focused}"]`)?.focus();
 }
-/** Ein Fehler in einem Bereich darf die Navigation nicht anhalten: melden und weitermachen. */
+/** An error in one area must not stop the navigation: report it and go on. */
 function inArea(a, what, ...args) {
   const onError = e => { console.error(`${a.id}.${what}`, e); log(a.name, `Fehler im Bereich (${what}): ${e?.message || e}`); };
   try { const r = a[what]?.(...args); r?.catch?.(onError); return r; } catch (e) { onError(e); }
@@ -66,12 +66,12 @@ function showArea(id) {
   if (old !== next) inArea(next, 'show');
 }
 $('#ansichten').addEventListener('click', ev => { const b = ev.target.closest('[data-ansicht]'); if (b) showArea(b.dataset.ansicht); });
-/** true = die Taste ist erledigt oder geht den Bereich „video“ nichts an. */
+/** true = the key is done or none of the business of the area "video". */
 function areaKey(ev) {
   if (ev.ctrlKey && !ev.altKey && !ev.shiftKey && /^[1-9]$/.test(ev.key)) {
     const target = numberedAreas()[ev.key - 1];
     ev.preventDefault();
-    if (document.activeElement?.closest?.('#ansichten')) document.activeElement.blur(); // die Tasten gehören jetzt dem Bereich, nicht der Leiste
+    if (document.activeElement?.closest?.('#ansichten')) document.activeElement.blur(); // the keys belong to the area now, not to the bar
     if (target) showArea(target.id);
     return true;
   }
@@ -83,27 +83,27 @@ function areaKey(ev) {
 }
 addArea({ id: 'video', name: 'Verkleinern', leave: () => video.pause(), show: () => { render(); drawTicks(); }, drop: p => addPaths(p) });
 
-// ───────── Aufträge der Module ─────────
-// const r = await starteExtra({ art: 'groesse', titel: 'Clip.mp4', ausgabe: 'D:\\', plan: { … } })
-// → JobResult; bei Abbruch null; bei Fehlern wird geworfen. Fortschritt, Pause und Abbrechen zeigt die Fußleiste.
+// ───────── Jobs of the modules ─────────
+// const r = await startExtra({ art: 'groesse', titel: 'Clip.mp4', ausgabe: 'D:\\', plan: { … } })
+// → JobResult; null when cancelled; throws on errors. The bar at the bottom shows progress, pause and cancel.
 const extra = { current: null, nr: 0 };
 const isExtra = id => !!extra.current && id === extra.current.id;
 const extraBusy = () => { if (extra.current) toast(`Erst wird „${extra.current.titel}“ fertig.`); };
-/** `still`: Hintergrundarbeit, am Ende kein Ton und keine Windows-Meldung */
+/** `still`: background work, no sound and no Windows notification at the end */
 async function startExtra({ art: kind, titel: title, ausgabe: output, plan, still = false }) {
   if (state.running || extra.current) throw 'Es läuft schon eine Verarbeitung.';
   setPaused(false);
   const x = extra.current = { id: `extra-${++extra.nr}`, art: kind, titel: title, still, t0: clock(), prog: null, done: null };
   const finished = new Promise((ok, bad) => { x.ok = ok; x.bad = bad; });
   render();
-  $('#btn-start').disabled = false; // bei leerer Warteschlange ist er gesperrt, hier heißt er aber „Abbrechen“
+  $('#btn-start').disabled = false; // with an empty queue it is locked, but here it says "Cancel"
   try { await invoke('start_extra', { id: x.id, art: kind, ausgabe: output, plan }); } catch (e) { x.done = { ok: false, error: String(e) }; extraDone(); }
   return finished;
 }
 function extraDone() {
   const x = extra.current, d = x.done || { ok: false, error: 'Der Auftrag endete ohne Ergebnis.' };
   extra.current = null;
-  extra.last = d; // { ok, cancelled, error }: Abbruch von Fehler unterscheiden
+  extra.last = d; // { ok, cancelled, error }: tells cancelling from an error
   endRun();
   render();
   if (!d.ok && !d.cancelled) log(x.titel, d.error);

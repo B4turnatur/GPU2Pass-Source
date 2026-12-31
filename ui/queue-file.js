@@ -1,11 +1,11 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Warteschlange als Datei speichern und laden (mit Schnitten, eigenen Einstellungen und Ergebnissen).
+// GPU2Pass Open – save and load the queue as a file (with cuts, own settings and results).
 'use strict';
 const QueueFile = (() => {
   const KIND = 'GPU2Pass-Warteschlange';
-  /** Inhalt der Datei prüfen → Liste wie in saveQueue(), sonst wird mit einem verständlichen Satz geworfen. */
+  /** Check the content of the file → list as in saveQueue(), otherwise it throws an understandable sentence. */
   function parseQueue(text) {
     let d;
     try { d = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { throw 'Diese Datei ist beschädigt oder keine Warteschlange.'; }
@@ -32,7 +32,7 @@ const QueueFile = (() => {
     if (!l.length) return toast('In dieser Warteschlange stehen keine Dateien.');
     await enqueue(l);
   }
-  /** Einreihen und danach sagen, was fehlt. */
+  /** Queue them and then say what is missing. */
   async function enqueue(l) {
     const old = new Set(state.files), have = new Set(state.files.map(f => pathKey(f.path))), step = mark('Warteschlange geladen');
     await addPaths(l.map(x => x.path), l);
@@ -44,7 +44,7 @@ const QueueFile = (() => {
     if (gone.length) showMissing(gone);
   }
 
-  // ───────── Fehlende Dateien ─────────
+  // ───────── Missing files ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-fehlende' });
   d.setAttribute('aria-labelledby', 'fehlende-titel');
   document.body.append(d);
@@ -65,7 +65,7 @@ const QueueFile = (() => {
     };
     if (!d.open && !$('dialog[open]')) d.showModal();
   }
-  /** Fehlende im Ordner wiederfinden: gleicher Dateiname, bei mehreren der ähnlichste Pfad (von hinten verglichen). */
+  /** Find missing ones in a folder: same file name, with several the most similar path (compared from the end). */
   function find(gone, paths) {
     const parts = p => pathKey(p).split('\\').reverse(), closeness = (a, b) => { const x = parts(a), y = parts(b); let n = 0; while (n < x.length && x[n] === y[n]) n++; return n; };
     return gone.map(old => { const p = paths.filter(x => closeness(x, old.path) > 0).sort((a, b) => closeness(b, old.path) - closeness(a, old.path))[0]; return p && { alt: old, path: p }; }).filter(Boolean);

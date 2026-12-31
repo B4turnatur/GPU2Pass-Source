@@ -1,11 +1,11 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – lists of files and folders in "Wunschgröße" (target size) and "Überwachen" (watching).
-// In beiden gleich: Kopf (Dateien, Ordner, ⋯), Suche mit Umschalter, Ordnerzeile, Auswahl, Tasten und die beiden Rechtsklickmenüs.
+// GPU2Pass Open – lists of files and folders in "Target size" and "Watch".
+// Alike in both: head (files, folder, ⋯), search with switcher, folder row, selection, keys and the two context menus.
 //
-// Wer eine Liste zeigt, sagt nur, was seine eigenen Befehle sind (`vorn`, `mitte`, `weg`). Alles, was Dateien und Ordner selbst betrifft, kommt von hier.
-// Die Arbeit an den Dateien macht dateien.js, mit Rückgängig. Eine Datei ist hier immer { path, info: { name, size, duration, … } }, so wie in `state.files`.
+// Whoever shows a list only states its own commands (`first`, `middle`, `remove`). Everything about the files and folders themselves comes from here.
+// The work on the files is done by files.js, with undo. A file is always { path, info: { name, size, duration, … } } here, just as in `state.files`.
 'use strict';
 const ListKit = (() => {
   const ICONS = { pfeil: 'M9 6l6 6-6 6', ordner: 'M3 6.5h6l2 2.5h10v9.5H3z', dateien: 'M13 4H5v16h7M13 4l5 5v3M13 4v5h5M18 15v6M15 18h6', ordnerDazu: 'M12 19H3V5h6l2 3h9v4M18 15v6M15 18h6', haken: 'M5 12.5l4.500 4.500L19 7.500',
@@ -14,28 +14,28 @@ const ListKit = (() => {
   const dots = svg('M5 12h.01M12 12h.01M19 12h.01', 3), noSlash = p => String(p || '').replace(/[\\/]+$/, '');
   const inside = (k, parentKey) => k === parentKey || k.startsWith(`${parentKey}\\`), number = n => fmtNum(n, 0);
 
-  // ───────── Kopf: überall dieselben Knöpfe in derselben Reihenfolge ─────────
-  /** `n` = was es hier gibt. Ein Klick meldet sich als `data-norm` = dateien | ordner | mehr. */
+  // ───────── Head: the same buttons in the same order everywhere ─────────
+  /** `n` = what there is here. A click reports as `data-norm` = dateien (files) | ordner (folder) | mehr (more). */
   const buttons = ({ dateien: files = true, ordner: folder = true, mehr: more = true, moreTitle = 'Sortieren, aufräumen' } = {}) => `<div class="head-btns">
       ${files ? `<button type="button" class="btn small" data-norm="dateien" title="Videodateien auswählen (Strg+O)" aria-label="Dateien dazulegen">${svg(ICONS.dateien)}<span>Dateien</span></button>` : ''}
       ${folder ? `<button type="button" class="btn small" data-norm="ordner" title="Einen ganzen Ordner dazulegen (Strg+Umschalt+O)" aria-label="Ordner dazulegen">${svg(ICONS.ordnerDazu)}<span>Ordner</span></button>` : ''}
       ${more ? `<button type="button" class="btn ghost small" data-norm="mehr" title="${moreTitle}" aria-label="${moreTitle}" aria-haspopup="menu">${dots}</button>` : ''}</div>`;
 
-  // ───────── Ordnerzeile ─────────
-  /** Grüner Haken mit den fertigen, daneben die offenen. Gibt es nichts Fertiges, genügt die Anzahl. */
+  // ───────── Folder row ─────────
+  /** Green tick with the finished ones, next to it the open ones. If nothing is finished, the number is enough. */
   const numbers = z => `${z.fehler ? `<i class="err">${number(z.fehler)}<s>&nbsp;${Language.t(z.errorWord || 'Fehler')}</s></i>` : ''}${z.fertig ? `<i class="ok">${svg(ICONS.haken)}${number(z.fertig)}</i>` : ''}${z.fertig && z.offen ? `<i>${number(z.offen)}<s>&nbsp;${Language.t('offen')}</s></i>` : z.fertig ? '' : `<i>${z.n ? number(z.n) : ''}</i>`}`;
   const summary = z => [`${number(z.n)} ${z.n === 1 ? 'Datei' : 'Dateien'}`, z.fertig && `${number(z.fertig)} fertig`, z.offen && z.fertig && `${number(z.offen)} offen`, z.fehler && `${number(z.fehler)} ${z.errorWord || 'Fehler'}`, z.bytes && fmtBytes(z.bytes)].filter(Boolean).join(' · ');
-  /** Inhalt der Zeile. `haupt` = der hineingezogene Ordner selbst: zwei Zeilen, mit Größe. `klapp` = es gibt etwas aufzuklappen. */
+  /** Content of the row. `haupt` = the dropped folder itself: two lines, with size. `klapp` = there is something to unfold. */
   function folderRow({ name, eigen: own = true, pfad: path = '', haupt: main = false, klapp: foldable = true, z = { n: 0 }, klein: small = '', attr = '', auf: open = false, an: on = false, tab = -1 }) {
     const t = own ? ' translate="no"' : '';
     return `<button type="button" class="q-falt${foldable ? '' : ' fest'}${on ? ' an' : ''}" data-pfad="${esc(path)}" ${attr} aria-expanded="${!!open}"${on ? ' aria-current="true"' : ''} tabindex="${tab}" title="${esc([path, summary(z)].filter(Boolean).join('\n'))}">${svg(ICONS.pfeil)}${svg(ICONS.ordner)}<b${t}>${esc(name)}</b>${main && z.bytes ? `<em>${fmtBytes(z.bytes)}</em>` : ''}<span>${small || (main && z.n && !z.fertig && !z.fehler ? `<i>${Language.t(nFiles(z.n))}</i>` : numbers(z))}</span></button>`;
   }
   const moreButton = attr => `<button type="button" class="icon mini q-mehr" ${attr} tabindex="-1" aria-haspopup="menu" title="Aktionen für diesen Ordner" aria-label="Aktionen für diesen Ordner">${dots}</button>`;
 
-  // ───────── Rechtsklick: Datei ─────────
+  // ───────── Context menu: file ─────────
   const pathsOf = l => l.map(f => f.path);
   const openFile = f => invoke('open_file', { path: f.path }).catch(e => toast(e, true));
-  /** „Öffnen in …“: dieselbe Auswahl aus jedem Bereich, nur ohne den, in dem man gerade ist. */
+  /** "Open in …": the same choice from every area, only without the one you are in. */
   function openIn(paths, x, y, viaKey) {
     const single = paths.length === 1, goTo = id => () => { showArea(id); area().drop?.(paths); }, reachable = id => id !== currentArea && areas.some(a => a.id === id);
     menu(x, y, [
@@ -45,7 +45,7 @@ const ListKit = (() => {
       { label: 'Mit dem Standardprogramm öffnen', off: !single, fn: () => openFile({ path: paths[0] }) },
     ], viaKey);
   }
-  /** `l` = Dateien, `c` = was der Bereich dazu sagt: { x, y, taste, vorn, mitte, spiele, vergleiche, gesperrt, weg: { label, fn, off }, ordner = hier darf verschoben werden } */
+  /** `l` = files, `c` = what the area adds: { x, y, viaKey, first, middle, play, compare, result, locked, remove: { label, fn, off } } */
   function fileEntries(l, c) {
     const single = l.length === 1, { x, y, viaKey } = c, locked = !!c.locked;
     return [
@@ -68,8 +68,8 @@ const ListKit = (() => {
     ];
   }
 
-  // ───────── Rechtsklick: Ordner ─────────
-  /** `o` = { pfad, name, dateien: alle darin }, `c` wie oben, dazu waehle(), sortiert: Einträge fürs Untermenü, aktualisiere(), falten: Einträge */
+  // ───────── Context menu: folder ─────────
+  /** `o` = { path, name, files: all of them inside }, `c` as above, plus select(), sortEntries: entries for the submenu, refresh(), foldEntries */
   function folderEntries(o, c) {
     const { x, y, viaKey } = c, l = o.files, p = noSlash(o.path), k = pathKey(p), locked = !!c.locked, nodeOf = { pfad: p, titel: o.name };
     const watched = p && S.app.watch_dirs.some(w => inside(k, pathKey(noSlash(w.pfad)))), knows = p && Library.M.merk.ordner.some(w => inside(k, pathKey(noSlash(w))));
@@ -93,8 +93,8 @@ const ListKit = (() => {
     ];
   }
 
-  // ───────── Tasten: überall dieselben ─────────
-  /** Dateibefehle auf `l`. Liefert true, wenn die Taste gegolten hat. `c` = { weg, spiele, vergleiche, alle, suche, aktualisiere, ziel = Ordner fürs Einfügen } */
+  // ───────── Keys: the same everywhere ─────────
+  /** File commands on `l`. Returns true if the key was meant for it. `c` = { remove, play, compare, selectAll, search, refresh, pasteInto = folder for pasting } */
   function onKey(ev, l, c) {
     const ctrl = ev.ctrlKey && !ev.altKey && !ev.metaKey, k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key, plainKey = !ctrl && !ev.altKey && !ev.metaKey;
     const fn = ctrl ? { a: c.selectAll, f: c.search, l: c.search, c: String(getSelection()) || !l.length ? null : () => Files.copyFiles(l), x: l.length && !c.locked ? () => Files.cut(l) : null, v: () => Files.paste(c.pasteInto?.() || ''), Delete: l.length && !c.locked ? () => Files.toTrash(l) : null, o: ev.shiftKey ? c.addFolder : c.addFiles, z: !ev.shiftKey && steps.undo.at(-1)?.datei ? () => Files.undoFiles(steps.undo.at(-1)) : null }[k]
@@ -106,8 +106,8 @@ const ListKit = (() => {
     return true;
   }
 
-  // ───────── Ziehen mit der Maus: auf einen Ordner verschiebt, mit Strg kopiert, aus dem Fenster hinaus gibt eine Kopie weiter ─────────
-  /** `nimm(ziel)` = was gezogen wird: [{ path, raus = Datei fürs Hinausziehen }], [] = hier nicht. `gesperrt()` = darf gerade nicht verschoben werden. */
+  // ───────── Dragging with the mouse: onto a folder moves, with Ctrl copies, out of the window hands over a copy ─────────
+  /** `pick(target)` = what is being dragged: [{ path, raus = file for dragging out }], [] = not here. `locked()` = must not be moved right now. */
   function draggable(box, pick, locked = () => false) {
     box.addEventListener('dragstart', ev => ev.preventDefault());
     box.addEventListener('pointerdown', ev => {
@@ -132,7 +132,7 @@ const ListKit = (() => {
         document.body.classList.remove('norm-zieht');
         Files.dragOut();
         const noClick = c => { c.stopPropagation(); c.preventDefault(); };
-        addEventListener('click', noClick, true); setTimeout(() => removeEventListener('click', noClick, true), 0); // das Loslassen ist kein Klick
+        addEventListener('click', noClick, true); setTimeout(() => removeEventListener('click', noClick, true), 0); // letting go is not a click
         if (e.type !== 'pointerup' || !target) return;
         if (!e.ctrlKey && locked(l)) return void toast('Erst wenn der laufende Durchgang fertig ist.');
         Files.move([...new Set(l.map(f => f.path))], target, e.ctrlKey);
@@ -142,13 +142,13 @@ const ListKit = (() => {
     });
   }
 
-  // ───────── Suche und Umschalter ─────────
+  // ───────── Search and switcher ─────────
   const CHOICES = { '': 'Alle', offen: 'Offen', fertig: 'Fertig', fehler: 'Fehler' };
   const searchBar = () => `<div class="q-filter"><input type="search" placeholder="Liste filtern …" spellcheck="false" aria-label="Liste filtern" title="Nach Name oder Ordner filtern (Strg+F)"><button type="button" class="icon mini" data-norm="sortieren" title="Sortieren" aria-label="Sortieren" aria-haspopup="menu">${svg(ICONS.filter)}</button><button type="button" class="icon mini q-falten" data-norm="falten" title="Alle einklappen" aria-label="Alle einklappen">${svg(ICONS.falten)}</button></div>
     <div class="seg q-wahl" role="group" aria-label="Was die Liste zeigt">${Object.entries(CHOICES).map(([k, t]) => `<button type="button" data-v="${k}"><span>${t}</span><b></b></button>`).join('')}</div>`;
 
-  // ───────── Liste mit Ordnerbaum ─────────
-  /** Baum aus einer flachen Liste. Ein hineingezogener Ordner behält seine Unterordner, einzeln Gewähltes steht oben. Liegt eine Wurzel in einer anderen, gilt die äußere. */
+  // ───────── List with folder tree ─────────
+  /** Tree from a flat list. A dropped folder keeps its subfolders, files picked one by one are on top. If one root lies inside another, the outer one counts. */
   function tree(l, A) {
     const roots = [...new Map(l.map(e => noSlash(A.root(e))).filter(Boolean).map(p => [pathKey(p), p]))], outer = k => roots.filter(([w]) => inside(k, w)).sort((a, b) => a[0].length - b[0].length)[0];
     const newNode = (path, name, depth) => ({ k: pathKey(path), pfad: path, name, tiefe: depth, dateien: [], children: new Map() }), parentKey = newNode('', '', -1), child = (n, path, name) => { const k = pathKey(path); if (!n.children.has(k)) n.children.set(k, newNode(path, name, n.tiefe + 1)); return n.children.get(k); };
@@ -163,12 +163,12 @@ const ListKit = (() => {
     (function count(n) {
       const z = n.z = { n: 0, fertig: 0, offen: 0, fehler: 0, bytes: 0 };
       for (const e of n.dateien) { const s = A.status(e); z.n++; z[s === 'fertig' ? 'fertig' : s === 'fehler' ? 'fehler' : 'offen']++; z.bytes += A.size(e) || 0; }
-      n.children = [...n.children.values()].sort((a, b) => n.tiefe < 0 ? 0 : collator.compare(a.name, b.name)); // die obersten bleiben, wie sie dazukamen
+      n.children = [...n.children.values()].sort((a, b) => n.tiefe < 0 ? 0 : collator.compare(a.name, b.name)); // the topmost ones stay in the order they were added
       for (const c of n.children) { count(c); for (const k of ['n', 'fertig', 'offen', 'fehler', 'bytes']) z[k] += c.z[k]; }
     })(parentKey);
     return parentKey;
   }
-  /** Unter welchem hineingezogenen Ordner steht eine Datei nach dem Verschieben oder Umbenennen? Bleibt sie darin, ändert sich nichts. Liegt sie jetzt in einem anderen der Liste (`wurzeln`), steht sie dort. Heißt der Ordner selbst neu, zieht er mit. */
+  /** Below which dropped folder does a file stand after moving or renaming? If it stays inside, nothing changes. If it is now in another one of the list (`roots`), it stands there. If the folder itself has a new name, it moves along. */
   function rootAfter(from, to, root, roots) {
     const k = pathKey(dirname(to)), within = r => !!r && inside(k, pathKey(noSlash(r))), old = noSlash(root);
     if (within(old)) return root;
@@ -179,13 +179,13 @@ const ListKit = (() => {
   }
   const allIn = n => [...n.dateien, ...n.children.flatMap(allIn)], allNodes = n => n.children.flatMap(c => [c, ...allNodes(c)]);
   const SORT = [['', 'Wie hinzugefügt'], ['name', 'Name'], ['groesse', 'Größte zuerst'], ['klein', 'Kleinste zuerst'], ['dauer', 'Längste zuerst'], ['kurz', 'Kürzeste zuerst'], ['neu', 'Neueste zuerst'], ['alt', 'Älteste zuerst']];
-  /** Aufnahmezeit aus dem Namen, sonst wie hinzugefügt. */
+  /** Time of recording from the name, otherwise as added. */
   const timeOf = p => Groups.timeFromName(stem(p)) || 0;
 
   /**
-   * Eine Liste, die alles kann. `box` = wohin, `A` = der Bereich:
-   * { schluessel, alle(), id(e), pfad(e), root(e), stand(e) = offen|laeuft|fertig|fehler, groesse(e), dauer(e), info(e), zeile(e) = HTML, aktiv() = id, nimm(e), weg(l), vorn(l), ordnerVorn(o), vergleiche(e)?, ergebnis(e)?,
-   *   gesperrt(l), mehr() = Einträge fürs ⋯, dateien(), ordner(), aktualisiere(), gezeichnet(el, e) }
+   * A list that can do everything. `box` = where to, `A` = the area:
+   * { key, all(), id(e), path(e), root(e), status(e) = offen (open) | laeuft (running) | fertig (done) | fehler (error), size(e), duration(e), info(e), row(e) = HTML, activeId(), open(e),
+   *   remove(l), fileActions(l), folderActions(l), compare(e)?, result(e)?, locked(l), moreActions() = entries for ⋯, addFiles(), addFolder(), refresh(), painted(el, e) }
    */
   function listView(box, A) {
     const KEY = `gpu2pass.norm.${A.key}`, memo = { zu: [], sort: '', ...(isObj(load(KEY)) ? load(KEY) : {}) }, closed = new Set(Array.isArray(memo.zu) ? memo.zu.filter(x => typeof x === 'string') : []);
@@ -198,10 +198,10 @@ const ListKit = (() => {
     const asFile = e => ({ path: A.path(e), info: A.info(e), e }), find = id => A.all().find(e => A.id(e) === id);
     const matches = e => (!status || (A.status(e) === 'laeuft' ? 'offen' : A.status(e)) === status) && text.toLowerCase().split(/\s+/).every(w => A.path(e).toLowerCase().includes(w));
     const ORDER = { name: (a, b) => basename(A.path(a)).localeCompare(basename(A.path(b)), 'de', { numeric: true }), groesse: (a, b) => A.size(b) - A.size(a), klein: (a, b) => A.size(a) - A.size(b), dauer: (a, b) => A.duration(b) - A.duration(a), kurz: (a, b) => A.duration(a) - A.duration(b), neu: (a, b) => timeOf(A.path(b)) - timeOf(A.path(a)), alt: (a, b) => timeOf(A.path(a)) - timeOf(A.path(b)) };
-    /** Einträge, wie sie gerade zu sehen sind, von oben nach unten. */
+    /** Entries as they are visible right now, from top to bottom. */
     const visibleEntries = (n = root) => [...n.dateien, ...n.children.flatMap(c => closed.has(c.k) && !text ? [] : visibleEntries(c))];
     const selected = () => A.all().filter(e => selection.has(A.id(e))), nodeOf = k => allNodes(root).find(n => n.k === k);
-    /** Was die Befehle meinen: die Auswahl, sonst der Eintrag mit dem Fokus oder der gezeigte. */
+    /** What the commands mean: the selection, otherwise the entry with the focus or the one shown. */
     const meant = () => { const w = selected(); if (w.length) return w; const e = find(document.activeElement?.closest?.('[data-id]')?.dataset.id) || find(A.activeId?.()); return e ? [e] : []; };
 
     function paint() {

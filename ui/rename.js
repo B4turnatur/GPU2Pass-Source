@@ -1,8 +1,8 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – eine Videodatei umbenennen (F2), überall gleich: Warteschlange, Editor, Strg+K. Gegenstück in Rust: src/mediathek/dateien.rs.
-// Umbenannt wird die Datei selbst. Untertitel daneben kommen mit, Vorhandenes wird nie überschrieben, „Rückgängig“ steht in der Meldung.
+// GPU2Pass Open – rename a video file (F2), the same everywhere: queue, Ctrl+K. Counterpart in Rust: src/mediathek/dateien.rs.
+// The file itself is renamed. Subtitles next to it come along, existing files are never overwritten, "Undo" is part of the message.
 'use strict';
 const Rename = (() => {
   const call = (command, a) => callModule('mediathek', command, a), FORBIDDEN = /[\\/:*?"<>|\x00-\x1f]|\.$/;
@@ -15,7 +15,7 @@ const Rename = (() => {
   let path = '', running = false;
   const extension = p => basename(p).slice(stem(p).length);
   const targetPath = (p, name) => `${dirname(p).replace(/\\$/, '')}\\${name}${extension(p)}`;
-  /** Warum es gerade nicht geht; '' = geht. */
+  /** Why it does not work right now; '' = it works. */
   const blocked = p => state.files.some(f => f.status === 'running' && pathKey(f.path) === pathKey(p)) ? `„${basename(p)}“ wird gerade verarbeitet. Danach geht es.`
     : state.probe || extra.current ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
 
@@ -41,7 +41,7 @@ const Rename = (() => {
     Library.applyMoves('verschieben', r.ok);
     if (!r.ok.some(x => x.von === p)) return r.fehler[0]?.text || 'Die Datei ließ sich nicht umbenennen.';
     for (const f of r.fehler) log(basename(f.von), f.text);
-    d.close(); // sonst hängt die Meldung im Fenster
+    d.close(); // otherwise the message hangs in the window
     toast('Datei umbenannt.', false, Files.step('Datei umbenannt', () => Library.undoStep(r.id)));
     return '';
   }
@@ -59,7 +59,7 @@ const Rename = (() => {
   d.addEventListener('click', ev => { if (ev.target.closest('[data-zu]') && !running) d.close(); });
   d.addEventListener('cancel', ev => { if (running) ev.preventDefault(); });
 
-  /** Dateien heißen jetzt anders ([{ von, nach }]): Liste mit Schnitt und Ergebnis, Vorschau, alle Bereiche, Verlauf und „Zuletzt“ zeigen auf den neuen Namen. */
+  /** Files have a different name now ([{ von (from), nach (to) }]): list with cuts and result, preview, all areas, history and "Recent" point to the new name. */
   function followRename(pairs) {
     const next = new Map(pairs.map(x => [pathKey(x.von), x.nach])), by = p => next.get(pathKey(p || '')) ?? p;
     let preview = false, list = false, histChanged = false;
@@ -77,7 +77,7 @@ const Rename = (() => {
     if (histChanged) store(KEY_HIST, hist);
     SizeList.renamed(by);
     FolderVideos.stale();
-    if (preview) loadPreview(); // die alte Adresse gibt es nicht mehr; der Zeiger bleibt stehen
+    if (preview) loadPreview(); // the old address no longer exists; the playhead stays where it is
     if (list) render();
   }
 

@@ -1,23 +1,23 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Arbeitszeiten und Pausen: nur in bestimmten Stunden arbeiten, bei Spiel, Akku oder heißer Karte von selbst pausieren.
-// Gilt für die Warteschlange, nicht für Aufträge der anderen Bereiche (eine Aufnahme darf nie von selbst anhalten).
-// Gegenstück in Rust: src/liste/lage.rs.
+// GPU2Pass Open – working hours and pauses: only work at certain hours, pause on its own for a game, on battery or with a hot graphics card.
+// Applies to the queue, not to jobs of the other areas.
+// Counterpart in Rust: src/liste/lage.rs.
 'use strict';
 const AutoPause = (() => {
-  const QUIET_MS = 45e3, TICK_MS = 4000; // so lange muss der Grund weg sein, bevor es weitergeht; sonst ruckelt es bei jedem Alt+Tab
+  const QUIET_MS = 45e3, TICK_MS = 4000; // the reason has to be gone for this long before it goes on; otherwise it stutters with every Alt+Tab
   let reasons = [], free = 0, auto = false, busy = false;
-  const overridden = new Set(); // „Weiter“ gedrückt: dieser Grund zählt erst wieder, wenn er zwischendurch weg war
+  const overridden = new Set(); // "Resume" was pressed: this reason only counts again once it has been gone in between
   const minutes = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
-  /** Darf um diese Zeit gearbeitet werden? Über Mitternacht gilt 22:00 bis 06:00 als eine Nacht. */
+  /** May it work at this time? Across midnight, 22:00 to 06:00 counts as one night. */
   function mayWork(a, d) {
     const from = minutes(a.zeit_von), to = minutes(a.zeit_bis), m = d.getHours() * 60 + d.getMinutes();
     if (!a.zeit_an || from === null || to === null || from === to || a.zeit_we && [0, 6].includes(d.getDay())) return true;
     return from < to ? m >= from && m < to : m >= from || m < to;
   }
   const programNames = t => String(t || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 30);
-  /** Alles, was gerade dagegen spricht: [{ id, text }]. `war` = Kennungen vom letzten Mal, damit die Temperatur nicht um den Grenzwert pendelt. */
+  /** Everything that speaks against it right now: [{ id, text }]. `previous` = ids from last time, so that the temperature does not swing around the limit. */
   function check(a, { lage: situation = {}, jetzt: now = new Date(), war: previous = [] } = {}) {
     return [
       !mayWork(a, now) && { id: 'zeit', text: `wartet bis ${a.zeit_von}` },
@@ -59,7 +59,7 @@ const AutoPause = (() => {
     auto = false;
     if (state.paused) { await pauseQueue(false); log('', 'Es geht von selbst weiter.'); }
   }
-  /** Knopf Pause / Weiter: wer selbst drückt, hat recht. */
+  /** Button pause / resume: whoever presses it is right. */
   function byHand(pause) {
     if (!pause) reasons.forEach(g => overridden.add(g.id));
     if (!pause && reasons.length) toast('Läuft weiter, obwohl eigentlich Pause wäre. Beim nächsten Mal wird wieder pausiert.');

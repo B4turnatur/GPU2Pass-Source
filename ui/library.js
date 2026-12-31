@@ -1,13 +1,13 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Mediathek: Übersicht aller Videos in den gewählten Ordnern. Gegenstück in Rust: src/mediathek.rs.
-// Aufbau: Daten · Suche und Filter · virtuelle Liste · Bilder · Auswahl · Randspalten · Abspieler · Seiten · Dateiaktionen · Bereich
-// Eine Datei heißt hier `e` (siehe Eintrag in bestand.rs), dazu kommen beim Aufnehmen name, ordner, t (Aufnahmezeit), d (Länge), b/h (Bildmaße), spiel.
+// GPU2Pass Open – library: overview of all videos in the chosen folders. Counterpart in Rust: src/mediathek.rs.
+// Structure: data · search and filters · virtual list · pictures · selection · side columns · player · pages · file actions · area
+// A file is called `e` here (see the entry in bestand.rs); added on arrival: name, ordner (folder), t (time of recording), d (length), b/h (dimensions), spiel (game).
 'use strict';
 const Library = (baseFmtBytes => {
   const call = (command, a = {}) => callModule('mediathek', command, a), main = $('#ansicht-mediathek'), t = x => Language.t(x);
-  const TB = 1099511627776, fmtBytes = n => n >= TB ? `${fmtNum(n / TB, 2)} TB` : baseFmtBytes(n); // ganze Sammlungen gehen in die Terabyte
+  const TB = 1099511627776, fmtBytes = n => n >= TB ? `${fmtNum(n / TB, 2)} TB` : baseFmtBytes(n); // whole collections run into terabytes
   const nVideos = n => `${fmtNum(n, 0)} ${n === 1 ? 'Video' : 'Videos'}`;
   const FORMAT = { av1: 'AV1', hevc: 'HEVC', h264: 'H.264', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2', mpeg1video: 'MPEG-1', prores: 'ProRes', mjpeg: 'MJPEG', wmv3: 'WMV', vc1: 'VC-1', dnxhd: 'DNxHD' };
   const word = c => FORMAT[c] || String(c || '').toUpperCase();
@@ -19,14 +19,14 @@ const Library = (baseFmtBytes => {
     ton: 'M4 9.5h4L13 5v14l-5-4.5H4zM16 9a4 4 0 0 1 0 6', stumm: 'M4 9.5h4L13 5v14l-5-4.5H4zM16.5 9.5l4 5M20.5 9.5l-4 5' };
   const svg = (n, full = false) => `<svg viewBox="0 0 24 24" aria-hidden="true"${full ? '' : ' class="linie"'}><path d="${SVG[n]}"/></svg>`;
 
-  // ───────── Daten ─────────
+  // ───────── Data ─────────
   const M = { stand: 0, da: new Map(), merk: { e: {}, ordner: [], sammlungen: [], suchen: [], wahl: {} }, geladen: false, laufend: null, zuletztGelesen: 0, fehlend: [],
     seite: 'alle', q: '', F: {}, sort: 'aufnahme', ab: true, art: 'raster', gross: 210, filterAuf: false, rechts: true, zu: [], mehr: false, monat: '', liste: [], zeilen: [], gewaehlt: new Set(), anker: null, fokus: null, bilder: new Map() };
   const EMPTY = Object.freeze({}), real = k => /^[0-9a-f]{16}$/.test(k || '');
   const id = e => real(e.k) ? e.k : `p:${e.key}`;
-  /** Was der Nutzer zu dieser Datei notiert hat. Wurde sie verkleinert und ersetzt, gilt weiter, was vorher notiert war. */
+  /** What somebody noted about this file. If it was shrunk and replaced, what was noted before still applies. */
   function memoOf(e) { const m = M.merk.e; return m[id(e)] || e.v?.map(k => m[k]).find(Boolean) || EMPTY; }
-  // s Sterne · f Favorit · w Schlagworte · n Notiz · g zuletzt gesehen (ms) · o Stelle (s) · x zu Ende gesehen
+  // s stars · f favourite · w keywords · n note · g last seen (ms) · o spot (s) · x watched to the end
   function setMemo(l, next, quiet = false) {
     const parts = {};
     for (const e of l) {
@@ -42,14 +42,14 @@ const Library = (baseFmtBytes => {
   const saveView = () => { M.merk.wahl = { sort: M.sort, ab: M.ab, art: M.art, gross: M.gross, rechts: M.rechts, zu: M.zu, mehr: M.mehr, laut: M.merk.wahl?.laut, mb: M.merk.wahl?.mb, auto: M.merk.wahl?.auto, tagAus: M.merk.wahl?.tagAus, tagWeg: M.merk.wahl?.tagWeg }; clearTimeout(saveView.timer); saveView.timer = setTimeout(() => write({ wahl: M.merk.wahl }), 500); };
 
   const DATE = /(?:19|20)\d\d([-._ ]?)(?:0[1-9]|1[0-2])\1(?:0[1-9]|[12]\d|3[01])(?!\d)/, NO_GAME = /^(vid|img|pxl|mov|video|videos|clip|clips|aufnahme|aufnahmen|recording|recordings|replay|replays|screen ?recording|bildschirmaufnahme|capture|captures|desktop|downloads?|\d*)$/i;
-  /** Das Spiel steht bei Aufnahmeprogrammen vor dem Datum im Namen oder ist der Ordner. Leer, wenn beides nichts hergibt. */
+  /** Recording programs put the game in front of the date in the name, or it is the folder. Empty if neither says anything. */
   function gameOf(name, folder, roots) {
-    const i = name.search(DATE), front = i > 0 ? name.slice(0, i).replace(/[\s._-]+$/, '').replace(/[\s._-]+(ingame)?replay$/i, '').trim() : ''; // „Fortnite_replay_2024.07.29“: so hießen Aufnahmen von NVIDIA früher
+    const i = name.search(DATE), front = i > 0 ? name.slice(0, i).replace(/[\s._-]+$/, '').replace(/[\s._-]+(ingame)?replay$/i, '').trim() : ''; // "Fortnite_replay_2024.07.29": older recordings from NVIDIA were named like that
     if (front && !NO_GAME.test(front)) return front;
     const o = basename(folder);
     return roots.has(pathKey(folder)) || NO_GAME.test(o) || DATE.test(o) || /:$/.test(o) ? '' : o;
   }
-  /** Den 30. Februar macht Date.parse still zum 2. März. Solche Namen sagen nichts über die Aufnahme, dann gilt das Datum von Windows. */
+  /** Date.parse silently turns 30 February into 2 March. Such names say nothing about the recording, then the date from Windows applies. */
   function dateOf(a) {
     const t = Date.parse(a);
     return /^\d{4}-\d\d-\d\dT[\d:.]+$/.test(a || '') && new Date(t).getDate() !== +a.slice(8, 10) ? 0 : t;
@@ -70,9 +70,9 @@ const Library = (baseFmtBytes => {
   const inFolder = (e, o) => { const k = pathKey(o).replace(/\\$/, ''); return e.okey === k || e.okey.startsWith(`${k}\\`); };
   const all = () => [...M.da.values()];
   const readable = e => !e.f && !!e.i;
-  const missing = e => M.fehlend.some(o => inFolder(e, o)); // das Laufwerk ist gerade nicht da
+  const missing = e => M.fehlend.some(o => inFolder(e, o)); // the drive is not there right now
 
-  /** Auch wer gleichzeitig fragt (Bereich öffnen und Strg+K), wartet auf denselben Lauf. */
+  /** Whoever asks at the same time (opening the area and Ctrl+K) waits for the same run too. */
   const load = () => M.geladen ? Promise.resolve() : load.pending ||= loadNow().finally(() => { load.pending = null; });
   async function loadNow() {
     try {
@@ -101,7 +101,7 @@ const Library = (baseFmtBytes => {
   }
   async function scan(rereadAll = false) {
     if (!M.merk.ordner.length || M.laufend) return;
-    if (!state.tools) { if (!scan.timer) scan.timer = setTimeout(() => { scan.timer = 0; scan(rereadAll); }, 500); return; } // ffmpeg wird beim Start noch gesucht
+    if (!state.tools) { if (!scan.timer) scan.timer = setTimeout(() => { scan.timer = 0; scan(rereadAll); }, 500); return; } // right after the start ffmpeg is still being looked for
     M.laufend = { phase: 'suchen', fertig: 0, gesamt: 0 };
     paintRunBar();
     try { await call('einlesen', { ordner: M.merk.ordner, alles: rereadAll }); } catch (x) { M.laufend = null; paintRunBar(); toast(x, true); }
@@ -124,7 +124,7 @@ const Library = (baseFmtBytes => {
     for (const e of x.eintraege) if (M.merk.ordner.some(o => pathKey(e.p).startsWith(pathKey(o)))) absorb(e, w);
     if (x.weg.length || x.eintraege.length) soon();
   });
-  /** Beim Einlesen kommen viele Nachrichten: gesammelt neu zeichnen. */
+  /** Many messages arrive while scanning: redraw them together. */
   function soon() { soon.timer ||= setTimeout(() => { soon.timer = 0; recompute(); }, M.da.size > 2000 ? 900 : 300); }
 
   async function addFolders(next) {
@@ -144,7 +144,7 @@ const Library = (baseFmtBytes => {
     recompute();
   }
 
-  // ───────── Suche und Filter ─────────
+  // ───────── Search and filters ─────────
   const MB = 1048576, GB = 1073741824, level = (name, from, to) => ({ name, passt: v => v >= from && v < to });
   const FILTER = {
     hoehe: { name: 'Auflösung', wert: e => Math.min(e.b, e.h), stufen: { uhd: level('4K und mehr', 2000, 1e9), qhd: level('1440p', 1300, 2000), fhd: level('1080p', 1000, 1300), hd: level('720p', 700, 1000), sd: level('Kleiner', 1, 700) } },
@@ -152,13 +152,13 @@ const Library = (baseFmtBytes => {
     laenge: { name: 'Länge', wert: e => e.d, stufen: { a: level('Unter 1 Minute', .001, 60), b: level('1 bis 5 Minuten', 60, 300), c: level('5 bis 20 Minuten', 300, 1200), d: level('20 bis 60 Minuten', 1200, 3600), e: level('Über 1 Stunde', 3600, 1e12) } },
     groesse: { name: 'Größe', wert: e => e.s, stufen: { a: level('Unter 100 MB', 0, 100 * MB), b: level('100 MB bis 1 GB', 100 * MB, GB), c: level('1 bis 5 GB', GB, 5 * GB), d: level('Über 5 GB', 5 * GB, 1e18) } },
   };
-  // Eigener Filter, weil auch Verlauf und Fassungen mitreden
+  // A filter of its own, because history and versions have a say too
   const ORIGIN = { ja: 'Von GPU2Pass', nein: 'Noch nicht verkleinert' };
-  /** Aus dem Verlauf: Pfad → Größe von allem, was hier entstanden ist */
+  /** From the history: path → size of everything that was made here */
   let madeHereMap = null;
   const madeHere = e => { if (madeHereMap?.n !== hist.length || madeHereMap.t !== hist[0]?.t) madeHereMap = { n: hist.length, t: hist[0]?.t, m: new Map(hist.filter(h => h.o).map(h => [pathKey(h.o), h.b])) }; return madeHereMap.m.get(e.key) === e.s; };
   const isShrunk = e => madeHere(e) || Variants.variantsOf(e).length > 1;
-  /** Zum Vergleichen: klein, ohne Akzente */
+  /** For comparing: lower case, without accents */
   const plain = t => String(t).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss');
   const dayKey = ms => new Date(ms).toLocaleDateString('sv-SE'), monatKey = ms => dayKey(ms).slice(0, 7);
   function matches(e, F) {
@@ -169,7 +169,7 @@ const Library = (baseFmtBytes => {
     if (F.sterne && !((memoOf(e).s || 0) >= +F.sterne)) return false;
     return !(F.von && dayKey(e.t) < F.von || F.bis && dayKey(e.t) > F.bis);
   }
-  /** Jedes Wort muss vorkommen: in Name, Ordner, Format, Schlagworten oder Notiz. Groß, klein und Akzente sind egal. „Ein Satz“ in Anführungszeichen zählt als Ganzes, ein Minus davor schließt aus. */
+  /** Every word has to occur: in name, folder, format, keywords or note. Upper case, lower case and accents do not matter. "A sentence" in quotation marks counts as a whole, a minus in front excludes. */
   function wordsFrom(q) { return [...plain(q).matchAll(/(-?)(?:"([^"]+)"|(\S+))/g)].map(m => ({ nicht: !!m[1] && !!(m[2] || m[3]), w: m[2] || m[3] })); }
   function matchesText(e, words) {
     if (!words.length) return true;
@@ -177,13 +177,13 @@ const Library = (baseFmtBytes => {
     return words.every(x => text.includes(x.w) !== x.nicht);
   }
   const shuffled = l => { const r = [...l]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
-  /** Original und verkleinerte Fassung sind eine Aufnahme; es bleibt, was zuerst kommt. */
+  /** Original and shrunk version are one recording; what comes first stays. */
   const dedupe = l => { const have = new Set(); return l.filter(e => { const k = id(Variants.variantsOf(e)[0]); return !have.has(k) && have.add(k); }); };
   const active = F => Object.keys(F).filter(k => F[k]).length;
   const names = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
   const SORT = { aufnahme: ['Aufnahmezeit', e => e.t], name: ['Name', null], groesse: ['Größe', e => e.s], laenge: ['Länge', e => e.d], datenrate: ['Datenrate', e => e.i?.bitrate || 0], bild: ['Auflösung', e => e.b * e.h], format: ['Format', e => word(e.i?.codec)], dazu: ['Neu in der Mediathek', e => e.z], sterne: ['Sterne', e => memoOf(e).s || 0], gesehen: ['Zuletzt gesehen', e => memoOf(e).g || 0] };
-  const biggestFirst = k => !['name', 'format'].includes(k); // so herum fängt man meistens an
-  /** Was oben und unten in der Liste steht, zum Beispiel „6,4 GB → 57 MB“. Leer, wenn es nichts zu zeigen gibt. */
+  const biggestFirst = k => !['name', 'format'].includes(k); // that is the way round people usually start with
+  /** What is at the top and the bottom of the list, for example "6.4 GB → 57 MB". Empty if there is nothing to show. */
   function rangeText(l, sort, reversed) {
     if (!biggestFirst(sort)) return reversed ? 'Z → A' : 'A → Z';
     const w = SORT[sort][1], values = l.map(w).filter(v => v > 0);
@@ -234,14 +234,14 @@ const Library = (baseFmtBytes => {
     if (!have.has(M.fokus)) M.fokus = null;
     paintHead();
     frame();
-    paintRight(); // vor ordne(): ob die rechte Spalte da ist, bestimmt die Breite
+    paintRight(); // before arrange(): whether the right column is there decides the width
     arrange();
   }
 
-  // ───────── Virtuelle Liste: gezeichnet wird nur, was zu sehen ist ─────────
+  // ───────── Virtual list: only what is visible gets drawn ─────────
   const GAP = 10, ROW_H = 46, HEAD_H = 36;
   let viewport = null, track = null, shown = new Map();
-  /** Aus der Liste Zeilen machen: { y, h, von, bis } mit Videos oder { y, h, titel }. */
+  /** Turn the list into rows: { y, h, von (from), bis (to) } with videos or { y, h, titel (title) }. */
   function arrange() {
     if (!track) return;
     M.breite = viewport.clientWidth;
@@ -294,9 +294,9 @@ const Library = (baseFmtBytes => {
   const dayLong = k => new Date(`${k}T12:00`).toLocaleDateString(Language.locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const dayShort = ms => ms ? new Date(ms).toLocaleDateString(Language.locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
   const p = e => Math.min(e.b, e.h), dimsText = e => e.i ? `${p(e)}p${e.i.fps ? Math.round(e.i.fps) : ''}` : '';
-  /** Kurzer Grund, warum es keine Angaben gibt. */
+  /** Short reason why there are no details. */
   const stateText = e => missing(e) ? 'Laufwerk fehlt' : !e.f ? e.i ? '' : 'Wird gelesen …' : { leer: 'Leere Datei', arbeit: 'Wird noch geschrieben', wolke: 'Nur online' }[e.f] || (/Keine Videospur/.test(e.f) ? 'Kein Bild darin' : 'Nicht lesbar');
-  /** Die Fehlermeldung in verständlich; sonst ihre letzte Zeile, davor steht nur der Befehl. */
+  /** The error message in plain words; otherwise its last line, before that is only the command. */
   const reason = f => /moov atom not found|Invalid data found|EBML header/.test(f) ? 'Die Datei ist beschädigt oder kein Video.' : String(f).trim().split('\n').pop();
   function pictureHtml(e) {
     const m = memoOf(e), b = M.bilder.get(e.k), z = stateText(e), n = Variants.count(e);
@@ -309,30 +309,30 @@ const Library = (baseFmtBytes => {
   const classOf = e => `${M.gewaehlt.has(e.key) ? ' an' : ''}${M.fokus === e.key ? ' fokus' : ''}`;
   const cardHtml = (e, i) => `<div class="mt-karte${classOf(e)}" ${attr(e, i)}>${pictureHtml(e)}<b translate="no" title="${esc(e.p)}">${esc(e.name)}</b><small>${[dayShort(e.t), fmtBytes(e.s), dimsText(e)].filter(Boolean).join(' · ')}${starsText(memoOf(e).s)}</small>${heart(e, i)}</div>`;
   const rowLine = (e, i) => `<div class="mt-reihe${classOf(e)}" ${attr(e, i)}>${pictureHtml(e)}<b translate="no" title="${esc(e.p)}">${esc(e.name)}<small>${esc(e.ordner)}</small></b><span>${dayShort(e.t)}</span><span>${e.d ? fmtTime(e.d, 0) : '–'}</span><span>${fmtBytes(e.s)}</span><span translate="no">${esc(word(e.i?.codec)) || '–'}</span><span>${dimsText(e) || '–'}</span><span>${starsText(memoOf(e).s)}</span>${heart(e, i)}</div>`;
-  // ───────── Bilder ─────────
+  // ───────── Pictures ─────────
   const pump = { pending: [], running: 0 }, AT_ONCE = clamp(Math.floor((navigator.hardwareConcurrency || 8) / 2), 4, 12);
   function fetchPictures() {
     const now = performance.now(), scrolling = now - (pump.recent || 0) < 150;
     pump.recent = now;
     clearTimeout(pump.timer);
-    pump.timer = setTimeout(() => { // wer schnell scrollt, stößt nichts an
+    pump.timer = setTimeout(() => { // scrolling quickly does not start anything
       const o = $('#mt-inhalt').getBoundingClientRect(), near = n => { const r = n.getBoundingClientRect(); return r.bottom > o.top - 200 && r.top < o.bottom + 200; };
       const have = [...viewport ? track.querySelectorAll('[data-i]') : []].filter(near).map(n => +n.dataset.i);
       pump.pending = [...[...main.querySelectorAll('[data-bild]')].filter(near).map(n => M.da.get(n.dataset.bild)), ...have.map(i => M.liste[i]), ...ahead(M.liste, have[0], have.at(-1))].filter(needs);
       runPump();
     }, scrolling ? 90 : 0);
   }
-  /** Was als Nächstes ins Bild kommt: zwei Seiten weiter, eine zurück. Erst wenn alles Sichtbare da ist. */
+  /** What comes into view next: two pages ahead, one back. Only once everything visible is there. */
   const ahead = (l, from, to) => { const n = to - from + 1; return n > 0 ? [...l.slice(to + 1, to + 1 + 2 * n), ...l.slice(Math.max(0, from - n), from)] : []; };
   const needs = e => e && readable(e) && real(e.k) && !M.bilder.has(e.k) && !missing(e);
   function runPump() {
-    const atMost = state.running || extra.current ? 1 : AT_ONCE; // der laufenden Arbeit nicht in die Quere kommen
+    const atMost = state.running || extra.current ? 1 : AT_ONCE; // do not get in the way of running work
     while (pump.running < atMost && pump.pending.length) {
       const e = pump.pending.shift();
       if (!needs(e)) continue;
       pump.running++;
       M.bilder.set(e.k, null);
-      call('bild', { pfad: e.p, k: e.k, dauer: e.d }).then(b => { M.bilder.set(e.k, b); showPicture(e, b); }).catch(x => { if (/Abgebrochen/.test(x)) M.bilder.delete(e.k); else if (e.art === 'bild') { M.bilder.set(e.k, e.p); showPicture(e, e.p); } /* WebP und AVIF kann das Fenster selbst */ }).finally(() => { pump.running--; runPump(); }); // verlassen() leert die Schlange
+      call('bild', { pfad: e.p, k: e.k, dauer: e.d }).then(b => { M.bilder.set(e.k, b); showPicture(e, b); }).catch(x => { if (/Abgebrochen/.test(x)) M.bilder.delete(e.k); else if (e.art === 'bild') { M.bilder.set(e.k, e.p); showPicture(e, e.p); } /* the window can show WebP and AVIF itself */ }).finally(() => { pump.running--; runPump(); }); // leave() empties the queue
     }
   }
   function showPicture(e, b) {
@@ -341,7 +341,7 @@ const Library = (baseFmtBytes => {
     const g = main.querySelector('.mt-gross img');
     if (g && g.dataset.k === e.k) g.src = fileUrl(b);
   }
-  // Durchs Video blättern: Die Maus über dem Bild wählt die Stelle
+  // Scrub through the video: the mouse above the picture chooses the spot
   const scrubbing = { e: null, l: null };
   function scrub(ev, list = M.liste) {
     const n = ev.target.closest?.('.mt-bild'), z = n?.closest('[data-i]'), e = z && list[+z.dataset.i];
@@ -370,7 +370,7 @@ const Library = (baseFmtBytes => {
   }
   function endScrub() { clearTimeout(scrubbing.timer); scrubbing.n?.querySelector('.mt-blatt')?.remove(); scrubbing.n = scrubbing.e = scrubbing.l = null; }
 
-  // ───────── Auswahl ─────────
+  // ───────── Selection ─────────
   const selectedEntries = () => M.liste.filter(e => M.gewaehlt.has(e.key));
   function pick(keys, focused) {
     M.gewaehlt = new Set(keys);
@@ -416,11 +416,11 @@ const Library = (baseFmtBytes => {
     draw();
   }
 
-  // ───────── Original und verkleinerte Fassung ─────────
+  // ───────── Original and shrunk version ─────────
   const tolerance = d => Math.max(0.5, d * 0.003), sameLength = (a, b) => a.d > 0 && Math.abs(a.d - b.d) <= tolerance(a.d);
   const Variants = (() => {
     let group = new Map(), forWhat = '';
-    /** Zusammen gehören Dateien, wenn der Verlauf sie als Quelle und Ergebnis kennt oder der Name nur um den Zusatz („.g2p“) länger ist. Die Länge muss immer stimmen. */
+    /** Files belong together if the history knows them as source and result, or if the name is only longer by the suffix (".g2p"). The length always has to match. */
     function build() {
       const now = `${M.stand}|${hist.length}|${hist[0]?.t}|${S.out.suffix}`;
       if (forWhat === now) return;
@@ -447,13 +447,13 @@ const Library = (baseFmtBytes => {
     return { count: e => { build(); return group.get(e.key)?.length || 1; }, variantsOf: e => { build(); return group.get(e.key) || [e]; }, all: () => { build(); return [...new Set(group.values())]; } };
   })();
 
-  // ───────── Lohnt sich das Verkleinern? ─────────
-  /** So tun, als läge die Datei in der Warteschlange: Dann gilt genau die Schätzung von dort, mit den jetzigen Einstellungen. */
+  // ───────── Is shrinking worth it? ─────────
+  /** Pretend that the file is in the queue: then exactly the estimate from there applies, with the current settings. */
   const asJob = e => e.fuer ||= { path: e.p, info: { ...e.i, path: e.p, name: e.name, size: e.s }, segs: [{ start: 0, end: e.d }], act: 0, geo: noGeo(), custom: null, off: false, status: 'ready' };
   const estimate = e => { if (!readable(e) || !e.d) return null; try { return Potential.estimate(asJob(e)); } catch { return null; } };
   const WORTH_IT = { viel: 'viel kleiner', wenig: 'etwas kleiner', kaum: 'lohnt kaum', unklar: 'unklar' };
 
-  // ───────── Aufbau, Kopf, linke Spalte ─────────
+  // ───────── Structure, head, left column ─────────
   function build() {
     main.innerHTML = `<div class="mt">
       <nav class="mt-rand" aria-label="Mediathek"><div class="mt-rand-kopf"><button class="btn small" data-akt="ordnerDazu">${svg('plus')}<span>Ordner hinzufügen</span></button><span class="spacer"></span><button class="icon" data-akt="mehr" aria-label="Mehr" title="Mehr" aria-haspopup="menu">${svg('mehr')}</button></div><div class="mt-rand-liste" id="mt-rand"></div></nav>
@@ -475,7 +475,7 @@ const Library = (baseFmtBytes => {
   }
   const pageTab = (s, name, n, more = '', picture = '') => `<button class="mt-tab${M.seite === s ? ' an' : ''}" data-seite="${esc(s)}"${M.seite === s ? ' aria-current="page"' : ''}${more}>${picture ? svg(picture) : ''}${name[0] === '<' ? name : `<span>${name}</span>`}${n ? `<i>${fmtNum(n, 0)}</i>` : ''}</button>`;
   const verbatim = x => `<span translate="no">${esc(x)}</span>`;
-  /** Ordner als Baum: gezeigt werden die Unterordner auf dem Weg zum gewählten. */
+  /** Folders as a tree: the subfolders on the way to the chosen one are shown. */
   function tree(root) {
     const now = M.seite.startsWith('ordner:') ? pathKey(M.seite.slice(7)) : '', out = [];
     const number = new Map();
@@ -514,7 +514,7 @@ const Library = (baseFmtBytes => {
   }
   function showPage(s) {
     const part = s.includes(':') ? s.slice(0, s.indexOf(':')) : ['platz', 'doppelt', 'kaputt', 'ueberblick'].includes(s) ? 'auf' : '';
-    if (M.zu.includes(part)) { M.zu = M.zu.filter(x => x !== part); saveView(); } // was offen ist, muss links zu sehen sein
+    if (M.zu.includes(part)) { M.zu = M.zu.filter(x => x !== part); saveView(); } // what is open has to be visible on the left
     if (s !== M.seite) { M.seite = s; M.gewaehlt.clear(); M.fokus = M.anker = null; if (viewport) viewport.scrollTop = 0; }
     recompute();
   }
@@ -552,7 +552,7 @@ const Library = (baseFmtBytes => {
       <span class="mt-filter-knoepfe"><button class="btn small" data-akt="filterLeeren"${active(M.F) || M.q ? '' : ' disabled'}>Leeren</button><button class="btn small" data-akt="sucheMerken"${active(M.F) || M.q ? '' : ' disabled'}>Suche speichern …</button></span>`;
     if (had) f.querySelector(`[data-f="${had}"]`)?.focus();
   }
-  /** Gesetzte Filter als Marken, solange die Filterfelder zu sind. */
+  /** Filters that are set, as tags, as long as the filter fields are closed. */
   function paintActive() {
     const n = $('#mt-aktiv'), F = M.F, dayOf = x => new Date(`${x}T12:00`).toLocaleDateString(Language.locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
     const describe = { herkunft: v => ORIGIN[v] || '', format: v => verbatim(word(v)), hdr: v => v === 'ja' ? 'Nur HDR' : 'Ohne HDR', sterne: v => `<span>${+v === 5 ? '5' : `Ab ${v}`}</span>${svg('stern', true)}`, von: v => `<span>Aufgenommen ab</span> <span translate="no">${dayOf(v)}</span>`, bis: v => `<span>Aufgenommen bis</span> <span translate="no">${dayOf(v)}</span>` };
@@ -568,7 +568,7 @@ const Library = (baseFmtBytes => {
   }
   function paintFoot() {
     const f = $('#mt-fuss'), l = selectedEntries();
-    const several = l.length > 1 && !M.rechts; // dann stehen hier Knöpfe
+    const several = l.length > 1 && !M.rechts; // then there are buttons here
     f.parentElement.hidden = !!page().eigen || !M.merk.ordner.length;
     $('#mt-groesse').hidden = M.art === 'liste';
     if (f.parentElement.hidden) return;
@@ -596,9 +596,9 @@ const Library = (baseFmtBytes => {
     sp.innerHTML = [['', ''], ['name', 'Name'], ['aufnahme', 'Aufnahme'], ['laenge', 'Länge'], ['groesse', 'Größe'], ['format', 'Format'], ['bild', 'Bild'], ['sterne', 'Sterne']].map(([k, n]) => !k ? '<span></span>' : `<button data-sort="${k}" tabindex="-1"${fixed ? ' disabled' : M.sort === k ? ' class="an"' : ''}><span>${n}</span>${!fixed && M.sort === k ? `<i translate="no">${M.ab ? '↓' : '↑'}</i>` : ''}</button>`).join('');
   }
 
-  // ───────── Zeitleiste ─────────
+  // ───────── Timeline ─────────
   const Timeline = {
-    /** Jahre als Zeilen, Monate als Spalten; je dunkler, desto mehr Videos. */
+    /** Years as rows, months as columns; the darker, the more videos. */
     html() {
       const n = new Map();
       for (const e of all()) { const k = monatKey(e.t); n.set(k, (n.get(k) || 0) + 1); }
@@ -611,7 +611,7 @@ const Library = (baseFmtBytes => {
     },
   };
 
-  // ───────── Rechte Spalte: Angaben, Sterne, Schlagworte, Notiz ─────────
+  // ───────── Right column: details, stars, keywords, note ─────────
   const starsHtml = n => `<div class="mt-sterne" role="group" aria-label="Sterne">${[1, 2, 3, 4, 5].map(k => `<button data-stern="${k}" class="${k <= n ? 'an' : ''}" aria-pressed="${k === n}" aria-label="${k === 1 ? '1 Stern' : `${k} Sterne`}" title="${k === n ? 'Nochmal klicken nimmt die Sterne weg' : `Taste ${k}`}">${svg('stern', true)}</button>`).join('')}</div>`;
   const buttons = (l, short = false) => {
     const have = l.some(e => readable(e) && !missing(e)), ok = l.some(e => !missing(e)), k = (action, text, on = true, more = '', kind = '') => `<button class="btn small${kind}" data-akt="${action}"${on ? '' : ' disabled'}${more}>${text}</button>`;
@@ -624,7 +624,7 @@ const Library = (baseFmtBytes => {
     main.querySelector('.mt').classList.toggle('ohne-rechts', hide);
     if (hide) return;
     const e = l[0], ids = l.map(x => x.key).join('|');
-    if (n.dataset.wen === ids && n.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return; // beim Tippen nicht dazwischenfunken
+    if (n.dataset.wen === ids && n.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return; // do not interfere while somebody is typing
     n.dataset.wen = ids;
     if (!l.length) { n.innerHTML = `<div class="mt-nichts">${svg('raster')}<b>Kein Video ausgewählt</b><p>Klick ein Video an, um es zu verkleinern, zu bewerten oder weiterzugeben. Ein Doppelklick spielt es ab.</p></div>`; return; }
     const words = [...new Set(l.flatMap(x => memoOf(x).w || []))].filter(w => l.every(x => memoOf(x).w?.includes(w)));
@@ -648,10 +648,10 @@ const Library = (baseFmtBytes => {
       ${row('Ordner', e.ordner, true)}${row('Gesehen', m.g ? dayShort(m.g) : '')}</dl></details>`;
   }
 
-  // ───────── Kleine Fenster ─────────
+  // ───────── Small windows ─────────
   const dlg = (nr, wide = false) => { const d = Object.assign(document.createElement('dialog'), { className: `dlg${wide ? ' wide' : ''}`, id: nr }); d.setAttribute('aria-labelledby', `${nr}-titel`); document.body.append(d); d.addEventListener('click', ev => { if (ev.target.closest('[data-close]')) d.close(); }); return d; };
   const textDlg = dlg('dlg-mt-text');
-  /** Ein Wort oder Name erfragen; null = abgebrochen. */
+  /** Ask for a word or name; null = cancelled. */
   function askText({ titel: title, name, wert: value = '', ok = 'Speichern' }) {
     textDlg.innerHTML = `<form method="dialog"><h2 id="dlg-mt-text-titel">${title}</h2><input type="text" class="mt-textfeld" maxlength="60" spellcheck="false" aria-label="${name}" placeholder="${name}"><div class="dlg-foot"><button type="button" class="btn" data-close>Abbrechen</button><button class="btn primary" value="ok">${ok}</button></div></form>`;
     const f = textDlg.querySelector('input');
@@ -662,7 +662,7 @@ const Library = (baseFmtBytes => {
     return new Promise(r => textDlg.addEventListener('close', () => r(textDlg.returnValue === 'ok' && f.value.trim() ? f.value.trim() : null), { once: true }));
   }
 
-  // ───────── Übergaben an andere Bereiche ─────────
+  // ───────── Handing over to other areas ─────────
   const usable = l => l.filter(e => readable(e) && !missing(e));
   async function shrink(l) {
     l = usable(l);
@@ -680,7 +680,7 @@ const Library = (baseFmtBytes => {
   const toClipboard = l => invoke('copy_files', { paths: l.map(e => e.p) }).then(() => toast(`${nVideos(l.length)} kopiert. Einfügen geht mit Strg+V, zum Beispiel im Explorer.`)).catch(e => toast(e, true));
   const compare = (a, b) => openCompare({ a: a.p, b: b.p, fpsA: a.i.fps || 30, sizeA: a.s, sizeB: b.s, title: `${a.name} ↔ ${b.name}`, t: a.d * 0.3 });
 
-  // ───────── Sammlungen ─────────
+  // ───────── Collections ─────────
   function collect(l, x, y, viaKey) {
     const ids = l.map(id), now = M.seite.startsWith('sammlung:') ? M.seite.slice(9) : '';
     const add = c => { setPart('sammlungen', M.merk.sammlungen.map(s => s.id === c ? { ...s, l: [...new Set([...s.l, ...ids])] } : s)); recompute(); toast(`In „${M.merk.sammlungen.find(s => s.id === c).name}“ aufgenommen.`); };
@@ -706,13 +706,13 @@ const Library = (baseFmtBytes => {
   }
   const exists = s => typeof s === 'string' && (Object.hasOwn(PAGES, s) || s.startsWith('ordner:') && M.merk.ordner.some(o => pathKey(s.slice(7)).startsWith(pathKey(o))) || s.startsWith('wort:') || M.merk.sammlungen.some(c => s === `sammlung:${c.id}`));
 
-  // ───────── Abspieler ─────────
+  // ───────── Player ─────────
   const Player = (() => {
     const playerBox = () => $('#mt-spieler'), PACE = [0.5, 1, 1.25, 1.5, 2];
     let v = null, l = [], i = -1, e = null, savedAt = 0, copy = null, fraction = 0, start = 0, volumeTimer = 0;
-    let level = 1; // eingestellte Lautstärke; beim Überblenden ist v.volume kurz etwas anderes
-    let run = null, source = null; // lauf = { folge, misch } beim Durchlaufen; quelle() liefert den nächsten Clip bei „Überrasch mich“
-    let upcoming = null, fade = null; // wart = { e, n, da }: der nächste Clip liegt schon im zweiten Bild bereit
+    let level = 1; // the volume that is set; while fading, v.volume is briefly something else
+    let run = null, source = null; // run = { folge (order), misch (shuffle) } while playing through; source() provides the next clip for "Surprise me"
+    let upcoming = null, fade = null; // upcoming = { e, n, da }: the next clip is ready in the second <video> already
     const FADE_S = .8, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     function build() {
       playerBox().innerHTML = `<div class="mt-buehne"><video playsinline></video><video playsinline class="wartet"></video><div class="mt-sp-text" hidden></div></div><div class="mt-sp-leiste">
@@ -739,7 +739,7 @@ const Library = (baseFmtBytes => {
       playerBox().addEventListener('click', ev => { const b = ev.target.closest('[data-sp]'), s = ev.target.closest('[data-stern]'); if (b) ({ rueck: () => goTo(i - 1), vor: () => goTo(i + 1), los: go, stumm: muted, voll: full, zu: close, wuerfel: rollDice, misch: reshuffle })[b.dataset.sp](); else if (s) stars(+s.dataset.stern); });
       playerBox().addEventListener('pointermove', stir);
     }
-    /** Beide Bilder bekommen dieselben Ohren; gehört wird nur auf das, was gerade läuft. */
+    /** Both <video> get the same listeners; only the one playing right now is listened to. */
     function hook(n) {
       const on = (x, fn) => n.addEventListener(x, () => { if (n === v) fn(); });
       on('error', fallback);
@@ -750,8 +750,8 @@ const Library = (baseFmtBytes => {
       n.addEventListener('canplay', () => { if (upcoming?.n === n) upcoming.da = n.videoWidth > 0; });
     }
     const volumeTo = x => { level = clamp(x, 0, 1); if (!fade) v.volume = level; paint(); };
-    // ── Weicher Übergang: Kurz vor dem Ende lädt das zweite Bild den nächsten Clip und wird über das erste geblendet.
-    // Klappt das nicht (Format, zu kurz, wenig Bewegung gewünscht), folgt der nächste Clip einfach ohne Blende.
+    // ───────── Soft transition: shortly before the end the second <video> loads the next clip and fades in above the first. ─────────
+    // If that does not work (format, too short, less motion wanted), the next clip simply follows without a fade.
     function clear(n) { n.pause(); n.removeAttribute('src'); n.load(); n.style.opacity = ''; n.className = 'wartet'; }
     function dropUpcoming() { if (upcoming) clear(upcoming.n); upcoming = null; }
     function transition() {
@@ -778,9 +778,9 @@ const Library = (baseFmtBytes => {
       n.play().catch(() => {});
       paint();
     }
-    /** Der Clip nach diesem. Bei „Überrasch mich“ wird er erst jetzt gezogen und an die Liste gehängt. */
+    /** The clip after this one. With "Surprise me" it is only drawn now and appended to the list. */
     function nextUp() { if (!l[i + 1] && source) { const x = source(); if (x) l.push(x); } return l[i + 1]; }
-    /** Von hier an Zufall: Was schon lief, bleibt mit P erreichbar. */
+    /** Random from here on: what has already played can still be reached with P. */
     function rollDice() {
       const q = source || picker(), x = q();
       if (!x) return toast('Mehr Clips zum Überraschen gibt es hier nicht.');
@@ -791,7 +791,7 @@ const Library = (baseFmtBytes => {
       goTo(l.length - 1);
     }
     function endRunner() { run = null; $('#mt-sp-auto').checked = !!M.merk.wahl?.auto; }
-    /** Mischt, was noch kommt. Ausgeschaltet geht es in der alten Reihenfolge weiter. */
+    /** Shuffles what is still to come. Switched off, it goes on in the old order. */
     function reshuffle() {
       if (!run) return;
       run.misch = !run.misch;
@@ -800,10 +800,10 @@ const Library = (baseFmtBytes => {
       paint();
     }
     const duration = () => Number.isFinite(v.duration) && v.duration > 0 ? v.duration : e?.d || 1;
-    /** Im Vollbild verschwinden Leiste und Zeiger nach zwei Sekunden Ruhe. */
+    /** In full screen, bar and pointer disappear after two seconds of rest. */
     function stir() { playerBox().classList.remove('ruht'); clearTimeout(stir.timer); stir.timer = setTimeout(() => { if (document.fullscreenElement && !v.paused) playerBox().classList.add('ruht'); }, 2000); }
     function text(x) { const n = playerBox().querySelector('.mt-sp-text'); n.hidden = !x; n.innerHTML = x; }
-    /** `alle`: nacheinander durchlaufen, auf Wunsch gemischt. `von`: Quelle für „Überrasch mich“, dann ist die Liste nur der Anfang. */
+    /** `all`: play through one after the other, shuffled if wanted. `from`: source for "Surprise me", then the list is only the beginning. */
     function open(list, nr, { alle: all = false, misch: shuffle = false, von: from = null } = {}) {
       if (!v) build();
       l = list.filter(x => readable(x) && !missing(x));
@@ -819,7 +819,7 @@ const Library = (baseFmtBytes => {
       goTo(k);
       playerBox().querySelector('[data-sp=los]').focus({ preventScroll: true });
     }
-    /** Zum k-ten Video der Liste; false = da ist keins. */
+    /** To the k-th video of the list; false = there is none. */
     function goTo(k) {
       if (k === i + 1 && k > 0) nextUp();
       if (!l[k]) return false;
@@ -836,7 +836,7 @@ const Library = (baseFmtBytes => {
       paint();
       return true;
     }
-    /** Kann das Fenster die Datei nicht zeigen, baut das Programm eine kleine Kopie zum Ansehen (wie in „Verkleinern“). */
+    /** If the window cannot show the file, the app builds a small copy for watching (as in "Shrink"). */
     function fallback() {
       if (!e || !v.getAttribute('src')) return;
       const x = e;
@@ -847,7 +847,7 @@ const Library = (baseFmtBytes => {
       invoke('make_proxy', { path: x.p }).then(q => { if (e !== x) return; copy = q; v.src = mediaUrl(q, x.s); })
         .catch(f => { if (e !== x || /Abgebrochen/.test(f)) return; copy = null; log(x.name, `Vorschau nicht möglich: ${f}`); cannotPlay(x); });
     }
-    /** Beim Durchlaufen hält ein Clip, der nicht geht, die anderen nicht auf. */
+    /** While playing through, a clip that does not work does not hold up the others. */
     function cannotPlay(x) {
       text('<strong>Dieses Video lässt sich hier nicht abspielen.</strong>');
       if (run && $('#mt-sp-auto').checked) setTimeout(() => { if (e === x && run) goTo(i + 1); }, 1500);
@@ -858,12 +858,12 @@ const Library = (baseFmtBytes => {
       if (!e || !v?.getAttribute('src') || v.ended || !(v.currentTime > 0)) return;
       savedAt = Date.now();
       const z = v.currentTime, d = duration();
-      if (d < 20) return; // Kurzes sieht man von vorn
+      if (d < 20) return; // short ones are watched from the start
       const m = z > d - Math.max(3, d * .03) ? { o: 0, x: true } : { o: Math.round(z), x: false };
       if (z > 3 && memoOf(e).o !== m.o) setMemo([e], m, true);
     }
     function paint() {
-      if (!e) return; // „pause“ kommt erst nach dem Schließen
+      if (!e) return; // "pause" only arrives after closing
       const b = playerBox().querySelector('[data-sp=los]'), d = duration(), r = $('#mt-sp-t');
       const sign = v.paused ? 'spiel' : 'pause';
       if (b.dataset.z !== sign) { b.dataset.z = sign; b.innerHTML = svg(sign, true); }
@@ -922,8 +922,8 @@ const Library = (baseFmtBytes => {
     return { open, rollDice, close, isOpen, onKey, pause: () => { if (isOpen()) v.pause(); } };
   })();
 
-  // ───────── Seite „Speicherplatz“ ─────────
-  /** Rechtecke, deren Fläche zur Größe passt, möglichst quadratisch (Treemap). `l` absteigend sortiert, mit `s`. → [{ x, y, w, h, z }] */
+  // ───────── Page "Disk space" ─────────
+  /** Rectangles whose area matches the size, as square as possible (treemap). `l` sorted in descending order, with `s`. → [{ x, y, w, h, z }] */
   function treemap(l, W, H) {
     const sum = l.reduce((a, z) => a + z.s, 0), out = [];
     if (!(sum > 0) || !(W > 0) || !(H > 0)) return out;
@@ -932,7 +932,7 @@ const Library = (baseFmtBytes => {
     while (i < l.length) {
       const edge = Math.min(w, h);
       let a = 0, n = 0, bestSoFar = Infinity;
-      while (i + n < l.length) { // Reihe verlängern, solange die Rechtecke dadurch quadratischer werden
+      while (i + n < l.length) { // make the row longer as long as that makes the rectangles more square
         const s = a + l[i + n].s * f, thickness = s / edge, worst = Math.max(...[l[i].s * f, l[i + n].s * f].map(q => { const long = q / thickness; return Math.max(long / thickness, thickness / long); }));
         if (worst > bestSoFar) break;
         bestSoFar = worst; a = s; n++;
@@ -946,7 +946,7 @@ const Library = (baseFmtBytes => {
     return out;
   }
   const StoragePage = (() => {
-    const SHORT = 8; // so viele Zeilen, bis man „Alle zeigen“ klickt
+    const SHORT = 8; // so many rows until somebody clicks "Show all"
     let zoom = '', tab = 'lohnt', whole = false, selection = new Set(), drives = [];
     const roots = () => M.merk.ordner.filter(o => !M.merk.ordner.some(x => x !== o && pathKey(o).startsWith(`${pathKey(x).replace(/\\$/, '')}\\`)));
     function parts() {
@@ -1011,7 +1011,7 @@ const Library = (baseFmtBytes => {
       pickAll() { if (selection.size) selection.clear(); else (tab === 'gross' ? all().filter(readable) : worthIt()).forEach(e => selection.add(e.key)); paintList(); }, async go() { const l = [...selection].map(k => M.da.get(k)).filter(Boolean); selection.clear(); await shrink(l); paintList(); } };
   })();
 
-  // ───────── Seite „Doppelte Videos“ (dazu Original und verkleinerte Fassung) ─────────
+  // ───────── Page "Duplicate videos" (plus original and shrunk version) ─────────
   const SameVideos = (() => {
     let content = null, run = 0, selection = new Set(), progress = 0;
     const exact = () => { const m = new Map(); for (const e of all()) if (real(e.k) && !missing(e)) { const g = m.get(e.k); if (g) g.push(e); else m.set(e.k, [e]); } return [...m.values()].filter(g => g.length > 1).map(g => g.sort((a, b) => a.t - b.t || a.p.length - b.p.length)); };
@@ -1033,12 +1033,12 @@ const Library = (baseFmtBytes => {
     async function find() {
       const mine = ++find.nr; run = mine; progress = 0;
       paint();
-      // Von genau gleichen Dateien reicht eine
+      // Of exactly equal files one is enough
       const l = [...new Map(all().filter(e => readable(e) && !missing(e) && real(e.k)).map(e => [e.k, e])).values()], f = new Map(l.map(e => [asJob(e), e]));
       try {
         const r = await Duplicates.compare([...f.keys()], v => { progress = v; const n = run === mine && M.seite === 'doppelt' && $('#mt-inhaltlich'); if (n) n.innerHTML = runHtml(); }, () => run === mine);
         if (run !== mine) return;
-        content = r.map(g => g.map(x => f.get(x))).filter(g => { const z = Variants.variantsOf(g[0]); return !g.every(e => z.includes(e)); }); // Fassungen stehen schon oben
+        content = r.map(g => g.map(x => f.get(x))).filter(g => { const z = Variants.variantsOf(g[0]); return !g.every(e => z.includes(e)); }); // versions are already listed above
       } catch (x) { if (run === mine) toast(x, true); }
       if (run === mine) { run = 0; if (M.seite === 'doppelt' && currentArea === 'mediathek') paint(); }
     }
@@ -1048,7 +1048,7 @@ const Library = (baseFmtBytes => {
       trashPicked() { const l = [...selection].map(k => M.da.get(k)).filter(Boolean), nothing = [...exact(), ...Variants.all(), ...(content || [])].filter(g => g.every(e => selection.has(e.key))).length; return toTrash(l, nothing ? nothing === 1 ? 'Achtung: Von einem Video bleibt dann keine Fassung übrig.' : `Achtung: Von ${nothing} Videos bleibt dann keine Fassung übrig.` : ''); } };
   })();
 
-  // ───────── Seite „In Zahlen“ ─────────
+  // ───────── Page "In numbers" ─────────
   const Overview = {
     paint() {
       const l = all(), good = l.filter(e => readable(e)), S0 = l.reduce((a, e) => a + e.s, 0), D = good.reduce((a, e) => a + e.d, 0), bits = good.reduce((a, e) => a + e.s * 8, 0);
@@ -1059,7 +1059,7 @@ const Library = (baseFmtBytes => {
       $('#mt-inhalt').innerHTML = `<div class="mt-eigen" id="mt-ueberblick"><div class="mt-karte-kopf"><div class="mt-kacheln">${tile(fmtNum(l.length, 0), l.length === 1 ? 'Video' : 'Videos')}${tile(D ? fmtDur(D) : '–', 'Gesamtlänge')}${tile(fmtBytes(S0), 'Gesamtgröße')}${tile(D ? `${fmtNum(bits / D / 1e6)} Mbit/s` : '–', 'Datenrate im Schnitt')}${tile(good.length ? fmtBytes(S0 / l.length) : '–', 'Größe im Schnitt')}</div><span class="spacer"></span><button class="btn small" data-akt="csv">Als CSV speichern …</button></div>
         ${this.months(l)}<div class="stat-paar">${tab('Formate', 'Format', to(e => e.i.codec, c => verbatim(word(c))))}${tab('Auflösungen', 'Auflösung', to(levelName))}</div><div class="stat-paar">${tab('Spiele und Ordner', 'Name', to(e => e.spiel, verbatim))}${tab('Laufwerke', 'Laufwerk', to(e => driveOf(e.p), verbatim))}</div></div>`;
     },
-    /** Die letzten 24 Monate bis zur neuesten Aufnahme, auch leere. */
+    /** The last 24 months up to the newest recording, empty ones too. */
     months(l) {
       if (!l.length) return '';
       const n = new Map(), next = new Date(Math.min(Date.now(), Math.max(...l.map(e => e.t))));
@@ -1071,7 +1071,7 @@ const Library = (baseFmtBytes => {
   };
   function csv(l) {
     const en = Language.locale.startsWith('en'), delimiter = en ? ',' : ';', number = (v, n) => !Number.isFinite(v) || !v ? '' : en ? v.toFixed(n) : v.toFixed(n).replace('.', ',');
-    // Ein Name, der mit = + - @ beginnt, wäre in Excel eine Formel
+    // A name that starts with = + - @ would be a formula in Excel
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = `'${s}`; return /["\r\n]/.test(s) || s.includes(delimiter) ? `"${s.replace(/"/g, '""')}"` : s; };
     const header = ['Name', 'Ordner', 'Aufnahme', 'Größe (MB)', 'Länge (s)', 'Format', 'Breite', 'Höhe', 'Bildrate', 'Datenrate (Mbit/s)', 'HDR', 'Spiel', 'Sterne', 'Favorit', 'Schlagworte', 'Notiz', 'Zustand'].map(t);
     const tableRows = l.map(e => { const m = memoOf(e), i = e.i; return [e.name, e.ordner, new Date(e.t).toLocaleString('sv-SE'), number(e.s / MB, 1), number(e.d, 1), word(i?.codec), e.b || '', e.h || '', number(i?.fps, 2), number(i?.bitrate / 1e6, 1), i?.hdr ? t('ja') : '', e.spiel, m.s || '', m.f ? t('ja') : '', (m.w || []).join(', '), m.n || '', t(stateText(e))]; });
@@ -1090,14 +1090,14 @@ const Library = (baseFmtBytes => {
     ({ platz: StoragePage, doppelt: SameVideos, ueberblick: Overview })[M.seite].paint();
   }
 
-  // ───────── Dateiaktionen: umbenennen, sortieren, verschieben, kopieren ─────────
-  /** Platzhalter fürs Umbenennen und Sortieren: [deutsch, englisch, Erklärung, Wert] */
+  // ───────── File actions: rename, sort, move, copy ─────────
+  /** Placeholders for renaming and sorting: [German, English, explanation, value] */
   const FIELDS = [['name', 'name', 'Bisheriger Name', e => stem(e.p)], ['datum', 'date', 'Tag der Aufnahme: 2026-11-08', e => dayKey(e.t)], ['zeit', 'time', 'Uhrzeit der Aufnahme: 18-12-34', e => new Date(e.t).toLocaleTimeString('sv-SE').replace(/:/g, '-')], ['jahr', 'year', 'Jahr der Aufnahme', e => dayKey(e.t).slice(0, 4)], ['monat', 'month', 'Monat der Aufnahme: 2026-11', e => monatKey(e.t)],
     ['spiel', 'game', 'Name des Spiels, soweit er im Dateinamen oder Ordner steht', e => e.spiel || t('Ohne Spiel')], ['ordner', 'folder', 'Name des jetzigen Ordners', e => basename(e.ordner)], ['aufloesung', 'resolution', 'Auflösung: 1440p', e => e.i ? `${Math.min(e.b, e.h)}p` : t('Unbekannt')], ['bildrate', 'fps', 'Bilder je Sekunde', e => e.i?.fps ? String(Math.round(e.i.fps)) : t('Unbekannt')], ['format', 'format', 'Videoformat: AV1', e => word(e.i?.codec) || t('Unbekannt')], ['nr', 'no', 'Fortlaufende Nummer: 001, 002 …', (e, n) => String(n).padStart(3, '0')]];
   const fill = (pattern, e, n) => pattern.replace(/\{(\w+)\}/g, (whole, k) => { const f = FIELDS.find(([a, b]) => a === k.toLowerCase() || b === k.toLowerCase()); return f ? f[3](e, n) : whole; });
   const extension = e => /\.[^.\\]+$/.exec(e.p)?.[0] || '';
   const SCHEMES = [['{jahr}\\{monat}', 'Jahr und Monat'], ['{monat}', 'Monat'], ['{spiel}', 'Spiel'], ['{spiel}\\{monat}', 'Spiel und Monat'], ['{aufloesung}', 'Auflösung'], ['', 'Eigenes Muster']];
-  /** Die neuen Pfade nach Muster. `o` = { art, muster, suche, ersatz, ziel, start } */
+  /** The new paths by pattern. `o` = { art (kind), muster (pattern), suche (search), ersatz (replacement), ziel (target), start } */
   function newPaths(l, o) {
     return l.map((e, i) => {
       if (o.art === 'umbenennen') {
@@ -1110,14 +1110,14 @@ const Library = (baseFmtBytes => {
     });
   }
   const NAME_TAKEN = /gibt es schon eine Datei|denselben Namen/;
-  /** Neue Pfade prüfen lassen und auf Wunsch „(2)“ anhängen. null = `gilt()` sagt, dass es niemand mehr braucht. */
+  /** Have the new paths checked and append "(2)" if wanted. null = `applies()` says that nobody needs it any more. */
   async function makePlan(l, o, applies = () => true) {
     const kind = o.art === 'kopieren' ? 'kopieren' : 'verschieben', pairs = newPaths(l, o), base = pairs.map(p => p.nach), n = pairs.map(() => 1);
     for (let round = 0; ; round++) {
       const r = await call('pruefe', { art: kind, paare: pairs });
       if (!applies()) return null;
       if (o.gleich !== 'nummer' || round >= 40) return r;
-      // Der erste mit einem Namen darf ihn behalten, die anderen bekommen „(2)“, „(3)“ …
+      // The first one with a name may keep it, the others get "(2)", "(3)" …
       const already = new Set();
       let next = false;
       r.paare.forEach((p, i) => {
@@ -1135,7 +1135,7 @@ const Library = (baseFmtBytes => {
   const RenamePlan = (() => {
     let l = [], o = {}, plan = null, nr = 0, timer = 0, running = false, andThen = null;
     const TITLES = { umbenennen: 'Umbenennen', sortieren: 'In Ordner sortieren', verschieben: 'Verschieben', kopieren: 'Kopieren' };
-    /** Auch für die Warteschlange: Ein Eintrag braucht p, key, name, ordner, okey, t, b, h, i, s und spiel. `danach(r, text)` übernimmt dann die Meldung am Ende. */
+    /** For the queue as well: an entry needs p, key, name, ordner, okey, t, b, h, i, s and spiel. `after(r, text)` then takes over the message at the end. */
     async function open(kind, list, after = null, preset = {}) {
       if (running) return toast('Es werden gerade schon Dateien verschoben oder kopiert.', true);
       l = list.filter(e => !missing(e));
@@ -1174,7 +1174,7 @@ const Library = (baseFmtBytes => {
     function paint() {
       const g = good(), bad = plan.paare.filter(p => p.fehler), same = plan.paare.filter(p => p.gleich).length, subtitles = g.reduce((a, p) => a + p.dazu.length, 0), v = plan.voll;
       planDlg.querySelector('.mt-plan-stand').innerHTML = [`${nVideos(g.length)} bereit`, subtitles && `${subtitles} ${subtitles === 1 ? 'Untertiteldatei kommt' : 'Untertiteldateien kommen'} mit`, same && `${same} unverändert`, bad.length && `<b class="schlecht">${bad.length === 1 ? '1 wird' : `${bad.length} werden`} ausgelassen</b>`].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ') + (v ? `<br><b class="schlecht">Auf ${esc(v.laufwerk.toUpperCase())} fehlt Platz: gebraucht werden ${fmtBytes(v.braucht)}, frei sind ${fmtBytes(v.frei)}.</b>` : '');
-      // Probleme zuerst; bei Tausenden reicht der Anfang
+      // problems first; with thousands the beginning is enough
       const short = p => { const a = dirname(p.von), b = dirname(p.nach); return o.art === 'umbenennen' ? basename(p.nach) : pathKey(b).startsWith(pathKey(o.ziel)) ? `${b.slice(o.ziel.replace(/\\$/, '').length + 1)}${b.length > o.ziel.length ? '\\' : ''}${basename(p.nach)}` : a === b ? basename(p.nach) : p.nach; };
       const allPaths = [...bad, ...g, ...plan.paare.filter(p => p.gleich)];
       planDlg.querySelector('.mt-plan-liste').innerHTML = allPaths.slice(0, 200).map(p => `<div class="${p.fehler ? 'schlecht' : p.gleich ? 'gleich' : ''}"><span translate="no" title="${esc(p.von)}">${esc(basename(p.von))}</span><i aria-hidden="true">→</i><span translate="no" title="${esc(p.nach)}">${esc(short(p))}</span>${p.fehler ? `<em>${esc(p.fehler)}</em>` : p.gleich ? '<em>Bleibt so</em>' : ''}</div>`).join('') + (allPaths.length > 200 ? `<p class="hint">und ${fmtNum(allPaths.length - 200, 0)} weitere</p>` : '');
@@ -1201,7 +1201,7 @@ const Library = (baseFmtBytes => {
     planDlg.addEventListener('close', () => { nr++; clearTimeout(timer); });
     planDlg.addEventListener('input', ev => { const k = ev.target.dataset.o; if (!k || running) return; o[k] = k === 'start' ? clamp(Math.round(+ev.target.value) || 0, 0, 99999) : ev.target.value; soon(); });
     planDlg.addEventListener('change', ev => { if (!ev.target.matches('[data-schema]')) return; const m = SCHEMES[ev.target.value][0]; $('#mt-plan-muster').hidden = $('#mt-plan-chips').hidden = !!m; if (m) { o.muster = m; planDlg.querySelector('[data-o=muster]').value = m; } else planDlg.querySelector('[data-o=muster]').focus(); soon(); });
-    planDlg.addEventListener('mousedown', ev => { if (ev.target.closest('[data-feld]')) ev.preventDefault(); }); // Schreibmarke im Feld behalten
+    planDlg.addEventListener('mousedown', ev => { if (ev.target.closest('[data-feld]')) ev.preventDefault(); }); // keep the caret in the field
     planDlg.addEventListener('click', async ev => {
       const b = ev.target.closest('button');
       if (b?.dataset.feld) { const n = planDlg.querySelector('[data-o=muster]'), [a, e] = document.activeElement === n ? [n.selectionStart, n.selectionEnd] : [n.value.length, n.value.length]; n.focus(); n.setRangeText(b.textContent, a, e, 'end'); o.muster = n.value; soon(); }
@@ -1211,7 +1211,7 @@ const Library = (baseFmtBytes => {
     });
     return { open };
   })();
-  /** Die Oberfläche nachziehen, ohne neu einzulesen. Auch Dateien in der Warteschlange behalten so ihren Schnitt. */
+  /** Bring the window up to date without scanning again. Files in the queue keep their cuts that way too. */
   function applyMoves(kind, ok, quiet = false) {
     const w = rootSet(), next = [];
     for (const { von: from, nach: to } of ok) {
@@ -1221,7 +1221,7 @@ const Library = (baseFmtBytes => {
     for (const e of next) if (M.merk.ordner.some(x => pathKey(e.p).startsWith(`${pathKey(x).replace(/\\$/, '')}\\`))) absorb(e, w);
     M.stand++;
     if (kind === 'kopieren') return;
-    if (quiet) { // niemand hat etwas angeklickt: Die Auswahl bleibt, wie sie war
+    if (quiet) { // nobody clicked anything: the selection stays the way it was
       const by = new Map(ok.map(x => [pathKey(x.von), pathKey(x.nach)]));
       M.gewaehlt = new Set([...M.gewaehlt].map(k => by.get(k) || k)); M.fokus = by.get(M.fokus) || M.fokus;
     } else if (next.length) { M.gewaehlt = new Set(next.map(e => e.key)); M.fokus = next[0].key; }
@@ -1255,7 +1255,7 @@ const Library = (baseFmtBytes => {
       const r = await call('rueckgaengig', { id: nr });
       if (r.art === 'verschieben') {
         applyMoves('verschieben', r.ok);
-        if (M.geladen && r.ok.some(x => !M.da.has(pathKey(x.nach)))) await loadIndex(); // sie lagen außerhalb der Mediathek und kommen jetzt wieder herein
+        if (M.geladen && r.ok.some(x => !M.da.has(pathKey(x.nach)))) await loadIndex(); // they were outside the library and come back in now
       }
       else if (r.art === 'kopieren') { for (const x of r.ok) M.da.delete(pathKey(x.von)); M.stand++; }
       else scan();
@@ -1281,23 +1281,23 @@ const Library = (baseFmtBytes => {
     $('#mt-bilder-leer').onclick = async () => { try { await call('bilder_leeren'); M.bilder.clear(); } catch (x) { toast(x, true); } showPictures(); };
   }
 
-  // ───────── Bereich: Klicks, Tasten, Anmeldung ─────────
+  // ───────── Area: clicks, keys, registration ─────────
   const below = b => { const r = b.getBoundingClientRect(); return [r.left, r.bottom + 4, !byMouse]; };
   function fileMenu(l, x, y, viaKey) {
     menu(x, y, [{ label: 'Umbenennen … (F2)', fn: () => RenamePlan.open('umbenennen', l) }, { label: 'In Ordner sortieren …', fn: () => RenamePlan.open('sortieren', l) }, { label: 'Verschieben …', fn: () => RenamePlan.open('verschieben', l) }, { label: 'Kopieren nach …', fn: () => RenamePlan.open('kopieren', l) }, '-',
       { label: 'In den Papierkorb … (Entf)', danger: true, fn: () => toTrash(l) }], viaKey);
   }
-  /** Zieht Clips aus dem, was gerade zu sehen ist, sonst aus der ganzen Mediathek. */
+  /** Draws clips from what is visible right now, otherwise from the whole library. */
   const picker = () => {
     const here = page().eigen ? [] : usable(M.liste), pool = here.length > 1 ? here : usable(all());
     return () => pool[Math.floor(Math.random() * pool.length)];
   };
   function surprise() {
     if (Player.isOpen()) return Player.rollDice();
-    const from = picker(), e = from() || usable(M.liste)[0]; // der einzige darf auch zweimal
+    const from = picker(), e = from() || usable(M.liste)[0]; // the only one may come twice
     if (e) Player.open([e], 0, { von: from }); else toast('Hier ist kein Video zum Abspielen.', true);
   }
-  /** Alles nacheinander. Von mehreren Fassungen läuft nur eine, außer der Nutzer hat selbst ausgewählt. */
+  /** Everything one after the other. Of several versions only one plays, unless somebody selected them. */
   const playThrough = (l, shuffle = false, exact = false) => Player.open(exact ? l : dedupe(usable(l)), 0, { alle: true, misch: shuffle });
   function contextMenu(l, x, y, viaKey) {
     const single = l.length === 1, good = usable(l);
@@ -1420,7 +1420,7 @@ const Library = (baseFmtBytes => {
       if (currentArea !== 'mediathek') return;
       recompute();
       paintRunBar();
-      if (firstOne || Date.now() - M.zuletztGelesen > 5 * 60000) scan(); // Unverändertes kostet fast nichts
+      if (firstOne || Date.now() - M.zuletztGelesen > 5 * 60000) scan(); // unchanged files cost next to nothing
       if (!Player.isOpen()) viewport?.focus({ preventScroll: true });
     },
     leave() { Player.pause(); endScrub(); clearTimeout(pump.timer); pump.pending = []; },

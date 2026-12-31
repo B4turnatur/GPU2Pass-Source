@@ -1,13 +1,13 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – eigene Tastenkürzel für „Verkleinern“. Vorgaben, Belegung und das Fenster zum Ändern (Tastenkürzel → Anpassen).
-// Die eingebauten Tasten in app.js bleiben, wie sie sind; hier wird nur abgefangen, was jemand geändert hat.
+// GPU2Pass Open – shortcuts of one's own for "Shrink". Defaults, assignment and the window for changing them (Shortcuts → Customise).
+// The built-in keys in app.js stay the way they are; this only catches what somebody has changed.
 'use strict';
 const Shortcuts = (() => {
   const KEY = 'gpu2pass.tasten.v1';
   const clicked = s => () => { const b = $(s); if (b && !b.disabled && !b.closest('[hidden]:not(main)')) b.click(); };
-  /** [Kennung, Beschriftung, Vorgabe, Knopf mit dem Kürzel im Hinweis, Aktion, neu = hat keine eingebaute Taste in app.js] */
+  /** [id, label, default, button with the shortcut in its tooltip, action, new = has no built-in key in app.js] */
   const ACTIONS = [
     ['start', 'Warteschlange starten', 'Strg+Eingabe', '', () => { if (!state.running && !extra.current && !$('#btn-start').disabled) start(); }, true],
     ['pause', 'Pause / Weiter', 'Strg+P', '#btn-pause', () => { if (state.running || extra.current) togglePause(); }, true],
@@ -30,23 +30,23 @@ const Shortcuts = (() => {
     ['vollbild', 'Vollbild', 'F', '#t-voll', () => Playback.toggleFull(), true],
     ['bild', 'Bild als Datei speichern', '', '#t-shot', clicked('#t-shot'), true],
   ].map(([id, text, standard, button, fn, next]) => ({ id, text, std: standard, knopf: button, fn, neu: !!next }));
-  /** Gehört dem Programm oder Windows und lässt sich nicht umbelegen. */
+  /** Belongs to the app or to Windows and cannot be reassigned. */
   const FIXED = { F11: 'Vollbild', '+': 'Lauter', '-': 'Leiser', L: 'Bereich wiederholen', Esc: 'Schließen', Tab: 'Weiterspringen', Eingabe: 'Bestätigen', Entf: 'Bereich löschen', '←': 'Bild zurück', '→': 'Bild vor', '↑': 'Nächstes Keyframe', '↓': 'Voriges Keyframe', Pos1: 'Zum Anfang', Ende: 'Zum Ende', B: 'Bild ohne Farbe und Effekte', F1: 'Tastenkürzel', '?': 'Tastenkürzel',
     'Umschalt+←': 'Sekunde zurück', 'Umschalt+→': 'Sekunde vor', 'Umschalt+↑': 'Auswahl erweitern', 'Umschalt+↓': 'Auswahl erweitern', 'Umschalt+Tab': 'Weiterspringen', 'Alt+↑': 'Nach oben', 'Alt+↓': 'Nach unten', 'Alt+F4': 'Fenster schließen', F5: 'Windows', F12: 'Windows',
     'Strg+A': 'Alle auswählen', 'Strg+C': 'Kopieren', 'Strg+X': 'Ausschneiden', 'Strg+V': 'Einfügen', 'Strg+Z': 'Rückgängig', 'Strg+Y': 'Wiederholen', 'Strg+Umschalt+Z': 'Wiederholen', 'Strg+K': 'Suchen und ausführen', 'Strg+R': 'Windows', 'Strg+Umschalt+R': 'Windows', 'Strg+Umschalt+I': 'Windows',
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [`Strg+${n}`, 'Arbeitsbereich wechseln'])), 'Strg+0': 'Windows', 'Strg+,': 'Einstellungen', 'Strg++': 'Windows', 'Strg+-': 'Windows' };
   const KEY_NAMES = { ' ': 'Leertaste', Enter: 'Eingabe', Escape: 'Esc', Delete: 'Entf', Insert: 'Einfg', Backspace: 'Rücktaste', Home: 'Pos1', End: 'Ende', PageUp: 'Bild auf', PageDown: 'Bild ab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
 
-  /** Gedrückte Tasten als „Strg+Umschalt+O“; '' = nur eine Zusatztaste oder ein Zeichen mit AltGr. */
+  /** Pressed keys as "Strg+Umschalt+O"; '' = only a modifier key or a character typed with AltGr. */
   function keyFrom(ev) {
     const k = ev.key;
     if (!k || /^(Control|Shift|Alt|AltGraph|Meta|OS|CapsLock|NumLock|Dead|Unidentified|Process)$/.test(k) || ev.metaKey || ev.ctrlKey && ev.altKey) return '';
     const single = k.length === 1, letter = single && k.toUpperCase() !== k.toLowerCase();
-    const shift = ev.shiftKey && (!single || letter || k === ' '); // bei „?“ steckt Umschalt schon im Zeichen
+    const shift = ev.shiftKey && (!single || letter || k === ' '); // with "?" Shift is already part of the character
     return [ev.ctrlKey && 'Strg', ev.altKey && 'Alt', shift && 'Umschalt', KEY_NAMES[k] || (single ? k.toUpperCase() : k)].filter(Boolean).join('+');
   }
   let own = {};
-  /** Gespeichertes prüfen: Unbekanntes, Festes und Doppeltes fällt weg. */
+  /** Check saved ones: unknown, fixed and double ones are dropped. */
   function sanitize(o) {
     const out = {}, applies = id => out[id] ?? ACTIONS.find(a => a.id === id).std;
     if (!isObj(o)) return out;
@@ -57,7 +57,7 @@ const Shortcuts = (() => {
   const keyFor = id => own[id] ?? ACTIONS.find(a => a.id === id).std;
   const show = id => keyFor(id) || '–';
   const ownerOf = (t, except) => ACTIONS.find(a => a.id !== except && t && keyFor(a.id) === t) || null;
-  /** Darf `id` diese Taste bekommen? → { ok }, { fest } oder { wer } */
+  /** May `id` have this key? → { ok }, { fest (fixed) } or { wer (who has it) } */
   function check(id, t) {
     if (!t) return { ok: true };
     if (Object.hasOwn(FIXED, t)) return { fest: FIXED[t] };
@@ -69,7 +69,7 @@ const Shortcuts = (() => {
     store(KEY, own);
     paintTitles();
   }
-  /** Welche Aktion gehört zu diesem Tastendruck? undefined = nichts Eigenes, app.js entscheidet; null = Vorgabe wurde wegbelegt, nichts tun. */
+  /** Which action belongs to this key press? undefined = nothing of one's own, app.js decides; null = the default was reassigned, do nothing. */
   function action(t) {
     if (!t) return undefined;
     const a = ownerOf(t);
@@ -80,15 +80,15 @@ const Shortcuts = (() => {
     if (currentArea !== 'video' || cmp.open || !$('#menu').hidden || $('dialog[open]')) return;
     const t = keyFrom(ev), a = action(t), field = ev.target.closest?.('input, select, textarea');
     if (a === undefined) return;
-    if (field && !ev.ctrlKey && !/^F\d/.test(t)) return; // Buchstaben gehören dem Feld
+    if (field && !ev.ctrlKey && !/^F\d/.test(t)) return; // letters belong to the field
     if (ev.target.closest?.('button, summary') && ['Leertaste', 'Eingabe'].includes(t)) return;
-    if (t === 'Leertaste' && ev.target.closest?.('.q-item')) return; // dort: auslassen
+    if (t === 'Leertaste' && ev.target.closest?.('.q-item')) return; // there: skip
     ev.preventDefault();
     ev.stopImmediatePropagation();
     if (a && !ev.repeat) a.fn();
   }, true);
 
-  // ───────── Hinweise an den Knöpfen ─────────
+  // ───────── Hints on the buttons ─────────
   const originalText = new Map();
   function paintTitles() {
     for (const a of ACTIONS) {
@@ -100,7 +100,7 @@ const Shortcuts = (() => {
     }
   }
 
-  // ───────── Fenster zum Ändern ─────────
+  // ───────── Window for changing them ─────────
   let editing = false, listening = '', message = null;
   const box = $('#keys-body'), button = $('#keys-anpassen');
   function paint() {

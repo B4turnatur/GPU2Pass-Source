@@ -1,16 +1,18 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – "Ordner prüfen" in the area "Überwachen": which videos has GPU2Pass already made smaller, which not yet?
-// Recognised by the entry in the details of the file (credit.rs), then by the history, then by the suffix in the name. Gelesen wird in src/liste.rs → lesen().
+// GPU2Pass Open – "Check folder" in the area "Watch": which videos has GPU2Pass already made smaller, which not yet?
+// Recognised by the entry in the details of the file (credit.rs), then by the history, then by the suffix in the name. Reading happens in src/liste.rs.
 'use strict';
 const FolderCheck = (() => {
   const BATCH = 24, ERRORS = { weg: 'nicht mehr da', wolke: 'liegt nur online', unlesbar: 'nicht lesbar' };
-  /** Dateien in Gruppen teilen. `l` = [{ p, g: Größe, i: Angaben, fehler, o: Ordner }], `mehr` = Dateien aus dem Zielordner, nur zum Vergleichen, `da` = Ergebnisse aus dem Verlauf, die es noch gibt.
-   *  fertig: von GPU2Pass encodiert · original: davon gibt es schon eine fertige Fassung · offen: noch nicht · fehler: nicht lesbar */
+  /**
+   * Split files into groups. `l` = [{ p, g: size, i: details, fehler (error), o: folder }], `more` = files from the target folder, only for comparing, `have` = results from the history that still exist.
+   * fertig (done): encoded by GPU2Pass · original: there is a finished version of it · offen (open): not yet · fehler (error): not readable
+   */
   function classify(l, more = [], have = new Set()) {
     const suffix = [...new Set([OutputName.tagOf(S.out.suffix), '.g2p'])].filter(Boolean), withoutSuffix = p => { const n = stem(p).toLowerCase(), z = suffix.find(x => n.endsWith(x) && n.length > x.length); return z ? n.slice(0, -z.length) : ''; };
-    const fromSource = new Map(), results = new Map(), names = new Map(); // Original → Eintrag, Ergebnis → Eintrag, Name ohne Zusatz → Datei
+    const fromSource = new Map(), results = new Map(), names = new Map(); // original → entry, result → entry, name without suffix → file
     for (const h of hist) {
       if (!h.p || !h.o || h.x || !['smart', 'simple'].includes(h.m)) continue;
       if (!fromSource.has(pathKey(h.p))) fromSource.set(pathKey(h.p), h);
@@ -23,7 +25,7 @@ const FolderCheck = (() => {
     const version = x => {
       const h = fromSource.get(pathKey(x.p));
       if (h && h.i === x.g && pathKey(h.o) !== pathKey(x.p) && have.has(pathKey(h.o))) return h.o;
-      const y = names.get(`${pathKey(dirname(x.p))}|${stem(x.p).toLowerCase()}`); // liegt daneben, heißt gleich, ist gleich lang und kleiner
+      const y = names.get(`${pathKey(dirname(x.p))}|${stem(x.p).toLowerCase()}`); // lies next to it, has the same name, the same length and is smaller
       return y && y.g < x.g && sameLength(x, y) ? y.p : '';
     };
     const out = { fertig: [], original: [], offen: [], fehler: [] }, sizeOf = new Map([...l, ...more].map(x => [pathKey(x.p), x.g]));
@@ -40,7 +42,7 @@ const FolderCheck = (() => {
     return out;
   }
 
-  // ───────── Fenster ─────────
+  // ───────── Window ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-pruefung' });
   d.setAttribute('aria-labelledby', 'pr-titel');
   document.body.append(d);
@@ -49,7 +51,7 @@ const FolderCheck = (() => {
   const sum = l => fmtBytes(l.reduce((n, x) => n + x.g, 0)), videos = n => `${fmtNum(n, 0)} ${n === 1 ? 'Video' : 'Videos'}`;
   const head = l => `<div class="dlg-head"><h2 id="pr-titel">Ordner prüfen${l.length === 1 ? ` · <span translate="no">${esc(Watch.nameOf(l[0].pfad))}</span>` : ''}</h2><button class="btn small" data-zu>Schließen</button></div>`;
   const fromFolder = async (path, below) => (await invoke('expand_paths', { paths: [path], recursive: below })).map(x => x.path ?? x);
-  /** Alle Videos dieser Ordner lesen. `melde(gelesen, alle, Videos)` zwischendurch, liefert es false, hört es auf → null. */
+  /** Read all videos of these folders. Calls `onProgress(read, all, videos)` in between; if that returns false it stops → null. */
   async function read(folder, onProgress = () => true) {
     const l = [], more = [], already = new Set(), gone = [];
     const add = (out, paths, o) => { for (const p of paths) if (!already.has(pathKey(p))) { already.add(pathKey(p)); out.push({ p, o }); } };
@@ -65,12 +67,12 @@ const FolderCheck = (() => {
       const part = all.slice(i, i + BATCH), r = await callModule('liste', 'lesen', { pfade: part.map(x => x.p) });
       part.forEach((x, k) => Object.assign(x, { g: r[k].groesse || 0, zeit: r[k].zeit || 0, i: r[k].info, fehler: r[k].fehler }));
     }
-    // Ergebnisse, die laut Verlauf woanders liegen: gibt es sie noch?
+    // Results that lie somewhere else according to the history: do they still exist?
     const mineNow = new Set(l.map(x => pathKey(x.p))), have = new Set(all.filter(x => !x.fehler).map(x => pathKey(x.p)));
     for (const h of hist) if (h.o && h.p && mineNow.has(pathKey(h.p)) && !have.has(pathKey(h.o)) && await invoke('file_exists', { path: h.o })) have.add(pathKey(h.o));
     return onProgress(all.length, all.length, l) === false ? null : { r: classify(l, more, have), weg: gone };
   }
-  /** Einen oder mehrere überwachte Ordner prüfen. */
+  /** Check one or several watched folders. */
   async function open(folder) {
     if ($('dialog[open]')) return;
     if (!state.tools?.ffmpeg) return toast('ffmpeg wird noch gesucht.');
@@ -87,7 +89,7 @@ const FolderCheck = (() => {
       if (x && current()) show(folder, x.r, x.weg);
     } catch (e) { if (current()) { d.close(); toast(e, true); } }
   }
-  /** Originale mit fertiger Fassung als Paare fürs Ersetzen (ersetzen.js). */
+  /** Originals with a finished version, as pairs for replacing (replace.js). */
   const pairs = l => l.filter(x => x.pfad).map(x => ({ orig: x.p, neu: x.pfad }));
   const GROUPS = [['offen', 'Noch nicht'], ['fertig', 'Von GPU2Pass'], ['original', 'Fertige Fassung da'], ['fehler', 'Nicht lesbar']];
   function show(folder, r, gone) {

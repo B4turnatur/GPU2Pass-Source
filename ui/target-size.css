@@ -1,8 +1,8 @@
 /* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Wunschgröße: Bild oben, rechts die Fassungen, unten über die ganze Breite das Maßband. Farben und Bausteine aus style.css.
-   Die Balken des Maßbands sind so hoch, wie gut dieses Video bei der jeweiligen Größe aussieht. Links der Nadel gehören sie dir. */
+/* Target size: picture at the top, versions on the right, the ruler over the full width at the bottom. Colours and building blocks from style.css.
+   The bars of the ruler are as high as this video looks good at that size. Those left of the needle are yours. */
 #ansicht-groesse { background: var(--bg); border-block: var(--fuge) solid var(--bg); container: groesse / size; }
 .gr { display: grid; grid-template: "kopf kopf" auto "buehne wahl" minmax(0, 1fr) "band wahl" auto "mass mass" auto / minmax(0, 1fr) 352px; gap: var(--fuge); height: 100%; }
 .gr > * { min-width: 0; min-height: 0; border-radius: var(--r); background: var(--panel); }
@@ -11,11 +11,11 @@
 .gr[data-stand=leer] .gr-mass { grid-template-columns: auto minmax(0, 1fr); padding-right: 40px; }
 .gr.mit-liste:not([data-stand=leer]) { grid-template: "liste kopf kopf" auto "liste buehne wahl" minmax(0, 1fr) "liste band wahl" auto "mass mass mass" auto / 292px minmax(0, 1fr) 352px; }
 
-/* ───────── Liste: mehrere Videos und Ordner. Zeilen (.q-item) wie in „Verkleinern“ ───────── */
+/* ───────── List: several videos and folders. Rows (.q-item) as in "Shrink" ───────── */
 .gr-liste { grid-area: liste; container-type: inline-size; }
 .gr-liste .pane-head { flex: none; }
 .gr-liste .q-bild { background-position: center; background-size: cover; }
-.gr-liste .q-state.warnt { color: color-mix(in srgb, var(--bad) 62%, var(--muted)); } /* schwächer als „Zu lang“, nichts Gelbes */
+.gr-liste .q-state.warnt { color: color-mix(in srgb, var(--bad) 62%, var(--muted)); } /* weaker than "too long", nothing yellow */
 .gr-liste .gl-fuss { flex: none; }
 .gl-fuss [data-gl=ersetzen] { display: block; width: 100%; height: 34px; margin-top: 8px; color: var(--text); }
 .gr-liste .schlecht { color: var(--bad); }
@@ -33,7 +33,7 @@
 .gr-name small { flex: none; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .gr-kopf .btn.small { height: 34px; }
 
-/* ───────── Bühne ───────── */
+/* ───────── Stage ───────── */
 .gr-buehne { grid-area: buehne; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: clip; }
 .gr-buehne > .gr-schau { position: relative; min-height: 0; overflow: clip; border-radius: var(--r) var(--r) 0 0; background: #0a0a0a; }
 .gr[data-stand=leer] .gr-schau { border-radius: var(--r); background: var(--panel); }
@@ -64,20 +64,20 @@
 .gr-misst i { display: flex; width: 16px; height: 12px; background: linear-gradient(var(--accent) 0 0) 0 100% / 3px 40%, linear-gradient(var(--accent) 0 0) 6.5px 100% / 3px 70%, linear-gradient(var(--accent) 0 0) 100% 100% / 3px 100%; background-repeat: no-repeat; animation: gr-misst 1.1s var(--ease) infinite alternate; }
 @keyframes gr-misst { from { background-size: 3px 100%, 3px 50%, 3px 30%; } }
 
-/* Noch kein Video */
+/* No video yet */
 .gr-leer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 6px; padding: 20px 24px; overflow-y: auto; text-align: center; }
 .gr-leer h1 { margin: 0; font: 600 32px/1.15 var(--zahl); letter-spacing: -.01em; text-wrap: balance; }
 .gr-leer p { max-width: 58ch; color: var(--muted); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
 .gr-leer .btn.primary { margin-top: 16px; }
 
-/* ───────── Streifen ───────── */
+/* ───────── Filmstrip ───────── */
 .gr-band { grid-area: band; padding: 13px 14px 10px; }
 .gr-band .tei-streifen { margin-top: 0; }
 .gr-band .tei-zeile { margin: 13px 8px 0; }
 .gr-band .tei-zeile .btn.small { height: 28px; padding: 0 11px; }
 .gr-band.fest :is(#gr-streifen, #gr-stueck) { opacity: .5; }
 
-/* ───────── Fassungen ───────── */
+/* ───────── Versions ───────── */
 .gr-wahl { grid-area: wahl; display: flex; flex-direction: column; overflow: clip; }
 .gr-wahl[inert] { opacity: .5; }
 .gr-reiter { flex: none; display: flex; padding: 6px 8px 0; box-shadow: inset 0 -1px var(--line); }
@@ -85,7 +85,7 @@
 .gr-reiter button:hover, .gr-reiter [aria-selected=true] { color: var(--text); }
 .gr-reiter [aria-selected=true] { font-weight: 600; }
 .gr-reiter [aria-selected=true]::after { content: ""; position: absolute; inset: auto 6px 0; height: 3px; border-radius: 3px; background: var(--accent); }
-.gr-reiter .eigen::before { content: ""; position: absolute; right: 1px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); } /* hier weicht etwas vom Üblichen ab */
+.gr-reiter .eigen::before { content: ""; position: absolute; right: 1px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); } /* something differs from the usual here */
 .gr-seite { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px 6px 14px 12px; overflow: hidden auto; scrollbar-gutter: stable; }
 .gr-seite > * { flex: none; }
 .gr-blatt { display: flex; flex-direction: column; gap: 9px; padding: 13px 14px 14px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
@@ -111,13 +111,13 @@
 .gr-fassungen button { cursor: pointer; transition: background .15s, border-color .15s; }
 .gr-fassungen button:hover { background: var(--raise); }
 .gr-fassungen .on, .gr-fassungen .on:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 13%, var(--sheet)); }
-.gr-aus { height: 56px; border-radius: 10px; background: var(--raise-2) 50% 56% / 1100px auto no-repeat; } /* stark vergrößerter Ausschnitt: So sieht man die Fassung und nicht nur das Motiv */
+.gr-aus { height: 56px; border-radius: 10px; background: var(--raise-2) 50% 56% / 1100px auto no-repeat; } /* strongly enlarged section: that way you see the version and not just the scene */
 .gr-fassungen b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gr-fassungen small { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); font-size: 12.5px; }
 .gr-fassungen em { color: var(--accent); font-style: normal; font-weight: 600; }
 .gr-fassungen output { color: var(--text); font: 600 22px var(--zahl); font-variant-numeric: tabular-nums; transition: opacity .2s; }
 .gr-fassungen .on output { color: var(--accent); }
-.gr-fassungen.alt output { opacity: .6; } /* hochgerechnet, gleich kommt die Messung */
+.gr-fassungen.alt output { opacity: .6; } /* extrapolated, the measurement follows shortly */
 .gr-fassungen.wartet > div { animation: gr-wartet 1.4s ease-in-out infinite alternate; }
 .gr-fassungen.wartet > div:nth-child(2) { animation-delay: .18s; }
 .gr-fassungen.wartet > div:nth-child(3) { animation-delay: .36s; }
@@ -141,7 +141,7 @@
 .gr-fertig .btn { flex: none; height: 38px; }
 .gr-fertig [data-tu=ziehen] { cursor: grab; }
 
-/* ───────── Maßband ───────── */
+/* ───────── Ruler ───────── */
 .gr-mass { grid-area: mass; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 34px; padding: 11px 20px 11px 24px; }
 .gr-zahl { min-width: 138px; }
 .gr-zahl label { display: flex; align-items: baseline; gap: 7px; cursor: text; }
@@ -169,7 +169,7 @@
 .gr-ziele button span { font: 600 13px var(--zahl); color: var(--text); }
 .gr-ziele button:hover { background: var(--knopf); color: var(--text); }
 .gr-ziele button.on :is(b, span) { color: var(--accent); }
-.gr-ziele .unten { top: auto; bottom: -3px; display: flex; gap: 5px; padding: 2px 8px; translate: 8px 0; z-index: 1; } /* neben seiner Stelle, damit der Knopf des Reglers ihn nicht verdeckt */
+.gr-ziele .unten { top: auto; bottom: -3px; display: flex; gap: 5px; padding: 2px 8px; translate: 8px 0; z-index: 1; } /* beside its spot, so that the knob of the slider does not cover it */
 .gr-ziele .unten[data-rand=r] { translate: calc(-100% - 8px) 0; }
 .gr-orig { position: absolute; bottom: 0; translate: -50% 0; color: var(--faint); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .gr-orig[data-rand=r] { translate: -100% 0; }
@@ -179,12 +179,12 @@
 #gr-prozent { display: block; height: 50px; color: var(--accent); font: 600 42px/50px var(--zahl); font-variant-numeric: tabular-nums; }
 .gr-los small { display: block; min-height: 18px; margin-top: 7px; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
-/* Schmal oder niedrig */
+/* Narrow or low */
 @container groesse (max-width: 1080px) {
   .gr { grid-template-columns: minmax(0, 1fr) 312px; }
   .gr.mit-liste:not([data-stand=leer]) { grid-template-columns: 208px minmax(0, 1fr) 292px; }
   .gr-liste .q-item { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; padding: 6px; }
-  .gr.mit-liste .gr-spieler :is(#gr-lupe, #gr-tempo) { display: none; } /* Z, Komma und Punkt gehen weiter */
+  .gr.mit-liste .gr-spieler :is(#gr-lupe, #gr-tempo) { display: none; } /* Z, comma and dot still work */
   .gr-spieler :is(.timecode > :not(:first-child), [data-tu=foto], .laut) { display: none; }
   .gr-reiter button { padding: 0 3px; font-size: 13px; }
   .gr-fassungen > * { grid-template-columns: 68px minmax(0, 1fr) auto; gap: 10px; padding-right: 11px; }

@@ -1,25 +1,25 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Dateien aus der Warteschlange heraus wirklich verwalten: verschieben, kopieren, umbenennen, einfügen, ganze Ordner, Papierkorb, aktualisieren.
-// Bewegt wird mit den geprüften Befehlen der Mediathek (src/mediathek/dateien.rs): Vorhandenes wird nie überschrieben, alles lässt sich zurücknehmen.
-// Ganze Ordner bewegt src/liste/ordner.rs, was im Windows-Explorer kopiert wurde, liest src/win.rs → ablage_lesen().
-// Nicht verwechseln: „Aus der Liste nehmen“ (Entf) lässt die Videos liegen und steht in auswahl.js und gruppen.js.
+// GPU2Pass Open – really manage the files behind the queue: move, copy, rename, paste, whole folders, recycle bin, refresh.
+// Files are moved with the checked commands of the library (src/mediathek/dateien.rs): nothing is ever overwritten, everything can be undone.
+// src/liste/ordner.rs moves whole folders, src/win.rs reads what was copied in Windows Explorer.
+// Not to be confused: "Take off the list" (Del) leaves the videos where they are and is part of selection.js and groups.js.
 'use strict';
 const Files = (() => {
   const call = (command, a) => callModule('mediathek', command, a), nVideos = n => `${n} ${n === 1 ? 'Video' : 'Videos'}`;
   const noSlash = p => p.replace(/[\\/]+$/, ''), joinPath = (dir, name) => `${noSlash(dir)}\\${name}`, sameFolder = (a, b) => pathKey(noSlash(a)) === pathKey(noSlash(b));
   const folderName = p => basename(noSlash(p)) || p;
-  /** Jede Datei nur einmal, auch wenn sie mit mehreren Fassungen in der Liste steht. */
+  /** Every file only once, even if it is in the list in several versions. */
   const uniquePaths = files => [...new Map(files.map(f => [pathKey(f.path), f.path])).values()];
   let running = false;
-  /** Warum es gerade nicht geht; '' = geht. */
+  /** Why it does not work right now; '' = it works. */
   function blocked(l) {
     const k = new Set(l.map(pathKey)), f = state.files.find(f => f.status === 'running' && k.has(pathKey(f.path)));
     return running ? 'Es werden gerade schon Dateien verschoben oder kopiert.' : f ? `„${f.info.name}“ wird gerade verarbeitet. Danach geht es.` : state.probe || extra.current ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
   }
 
-  // ───────── Rückgängig: derselbe Schritt für Strg+Z und den Knopf in der Meldung ─────────
+  // ───────── Undo: the same step for Ctrl+Z and the button in the message ─────────
   function step(label, undoFn) {
     const s = { label, datei: undoFn };
     steps.undo.push(s);
@@ -41,9 +41,9 @@ const Files = (() => {
   }
   const afterUndo = (s, r) => toast(r.fehler.length ? `Nicht alles ließ sich zurücknehmen: ${r.fehler[0].text}` : `Rückgängig: ${s}`, r.fehler.length > 0);
 
-  // ───────── Verschieben und kopieren ─────────
+  // ───────── Moving and copying ─────────
   const KEY_ASKED = 'gpu2pass.liste_dateien.v1';
-  /** Beim ersten Mal erklären, dass es hier um die Dateien selbst geht. */
+  /** The first time, explain that this is about the files themselves. */
   async function agreed(n, target) {
     if (load(KEY_ASKED)) return true;
     if (!await ask({ title: 'Dateien wirklich verschieben?', text: `Auf der Festplatte, nicht nur in dieser Liste: ${nVideos(n)} → „${folderName(target)}“. Mit Strg+Z geht es zurück. Diese Frage kommt nur einmal.`, ok: 'Verschieben' })) return false;
@@ -57,7 +57,7 @@ const Files = (() => {
     }
     return null;
   }
-  /** `l` = Pfade. `zielVon` = Ordner je Datei, wenn eingefügte Ordner ihre Unterordner behalten. Liefert, wie viele Videos am Ziel angekommen sind. */
+  /** `l` = paths. `targetOf` = folder per file, if pasted folders keep their subfolders. Returns how many videos have arrived at the target. */
   async function move(l, target, copy = false, noAsking = false, targetOf = () => target) {
     if (!copy) l = l.filter(p => !sameFolder(dirname(p), targetOf(p)));
     if (!l.length) return toast('Das liegt schon in diesem Ordner.'), 0;
@@ -69,7 +69,7 @@ const Files = (() => {
     let r, bad;
     try {
       let p = await call('pruefe', { art: kind, paare: l.map(from => ({ von: from, nach: joinPath(targetOf(from), basename(from)) })) });
-      if (copy && p.paare.some(x => x.fehler)) { // gibt es den Namen dort schon, bekommt die Kopie eine Nummer
+      if (copy && p.paare.some(x => x.fehler)) { // if the name exists there already, the copy gets a number
         const taken = new Set(p.paare.map(x => pathKey(x.nach))), pairs = [];
         for (const x of p.paare) {
           const to = x.fehler ? await freeName(x.von, targetOf(x.von), taken) || x.nach : x.nach;
@@ -102,11 +102,11 @@ const Files = (() => {
       });
     } else {
       const old = new Map(state.files.map(f => [f, f.root]));
-      Groups.keepFolders(r.videos.map(x => dirname(x.von))); // leer gewordene Ordner bleiben zu sehen
+      Groups.keepFolders(r.videos.map(x => dirname(x.von))); // folders that became empty stay visible
       Library.applyMoves('verschieben', r.ok);
       const next = new Set(r.videos.map(x => pathKey(x.nach)));
       for (const f of state.files) if (next.has(pathKey(f.path))) f.root = root;
-      const here = new Set(state.files.map(f => pathKey(f.path))), foreign = r.videos.map(x => x.nach).filter(p => !here.has(pathKey(p))); // kamen von außen und waren nicht in der Liste
+      const here = new Set(state.files.map(f => pathKey(f.path))), foreign = r.videos.map(x => x.nach).filter(p => !here.has(pathKey(p))); // came from outside and were not in the list
       if (!inQueue) { foreign.length = 0; changedElsewhere(); }
       if (foreign.length) await addPaths(foreign, foreign.map(path => ({ path, root: root })));
       button = step('Dateien verschoben', async () => {
@@ -123,16 +123,16 @@ const Files = (() => {
     toast(`${nVideos(n)} nach „${destination}“ ${copy ? 'kopiert' : 'verschoben'}${r.abgebrochen ? ', dann angehalten' : ''}.${notDone ? ` ${notDone} nicht: ${bad[0]?.fehler || r.fehler[0].text}` : ''}`, notDone > 0, button);
     return n;
   }
-  /** Die Dateien haben sich außerhalb der Warteschlange geändert: Bereiche, die Ordner zeigen, lesen neu. */
+  /** The files have changed outside the queue: areas that show folders read again. */
   function changedElsewhere() { FolderVideos.stale(); if (Library.M.geladen) Library.scan(); }
-  /** Einträge aus der Liste nehmen, ohne eigenen Schritt. */
+  /** Take entries off the list, without a step of its own. */
   function removeEntries(gone) {
     const i = state.files.indexOf(cur());
     state.files = state.files.filter(f => !gone(f));
     if (cur()) render(); else nextSel(Math.max(0, i));
   }
 
-  // ───────── Papierkorb ─────────
+  // ───────── Recycle bin ─────────
   async function toTrash(files) {
     const l = uniquePaths(files), no = blocked(l);
     if (!l.length) return;
@@ -156,7 +156,7 @@ const Files = (() => {
       const u = await callUndo(r.id);
       if (u.ok.length) restoreIn?.();
       const have = new Set(u.ok.map(x => pathKey(x.nach))), now = new Set(state.files);
-      state.files = [...before.filter(f => now.has(f) || have.has(pathKey(f.path))), ...state.files.filter(f => !before.includes(f))]; // wieder an ihre alten Plätze
+      state.files = [...before.filter(f => now.has(f) || have.has(pathKey(f.path))), ...state.files.filter(f => !before.includes(f))]; // back to their old places
       for (const f of state.files) if (f.status === 'queued' && !working()) f.status = 'ready';
       changedElsewhere();
       if (cur()) render(); else nextSel(0);
@@ -165,14 +165,14 @@ const Files = (() => {
     toast(`${gone.size === 1 ? 'Ein Video liegt im Papierkorb.' : `${gone.size} Videos liegen im Papierkorb.`}${r.fehler.length ? ` ${r.fehler.length} nicht: ${r.fehler[0].text}` : ''}`, r.fehler.length > 0, button);
   }
 
-  // ───────── Neuer Ordner ─────────
+  // ───────── New folder ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-ordner' });
   d.setAttribute('aria-labelledby', 'dlg-ordner-titel');
   d.innerHTML = `<form><h2 id="dlg-ordner-titel">Neuer Ordner</h2><p class="hint" id="ordner-wo"></p><div class="name-feld"><input type="text" id="ordner-name" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Name des Ordners" aria-describedby="ordner-fehler"></div>
     <p class="hint warnt" id="ordner-fehler" role="alert"></p><div class="dlg-foot"><button type="button" class="btn" data-zu>Abbrechen</button><button class="btn primary">Anlegen</button></div></form>`;
   document.body.append(d);
   let pendingIn = null;
-  /** `files` = diese Dateien wandern gleich hinein. */
+  /** `files` = these files move right in. */
   function newFolder(parentDir, files = []) {
     if (!parentDir || $('dialog[open]')) return;
     const no = files.length ? blocked(uniquePaths(files)) : '';
@@ -200,7 +200,7 @@ const Files = (() => {
     toast(`Ordner „${name}“ angelegt.`, false, step('Ordner angelegt', async () => { await callModule('liste', 'ordner_weg', { pfad: path }); Groups.forgetFolders(path); render(); toast('Rückgängig: Ordner angelegt'); }));
   });
 
-  // ───────── Umbenennen: eine Datei, mehrere (Fenster der Mediathek mit Muster und Vorschau) oder der Ordner mit dem Fokus ─────────
+  // ───────── Renaming: one file, several (window of the library with pattern and preview) or the folder with the focus ─────────
   async function rename(files) {
     const l = [...new Map(files.map(f => [pathKey(f.path), f])).values()];
     if (l.length < 2) return l[0] && Rename.open(l[0].path);
@@ -222,17 +222,17 @@ const Files = (() => {
     rename(many() ? picked() : cur() ? [cur()] : []);
   };
 
-  // ───────── Ganze Ordner umbenennen und verschieben ─────────
+  // ───────── Renaming and moving whole folders ─────────
   const insideOf = (p, parentDir) => { const k = pathKey(noSlash(p)), o = pathKey(noSlash(parentDir)); return k === o || k.startsWith(`${o}\\`); };
   const folderDlg = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-ordner-um' });
   folderDlg.setAttribute('aria-labelledby', 'dlg-ordner-um-titel');
   document.body.append(folderDlg);
-  /** Inhalt des Fensters wechseln. Eine Meldung, die gerade darin hängt, kommt vorher heraus. */
+  /** Change the content of the window. A message that hangs in it right now comes out first. */
   const fillWindow = html => { const t = $('#toast'); if (folderDlg.contains(t)) document.body.append(t); folderDlg.innerHTML = html; };
   const folderBlocked = from => blocked(state.files.filter(f => insideOf(f.path, from)).map(f => f.path))
     || (S.app.watch_dirs.some(o => insideOf(o.pfad, from)) ? `„${folderName(from)}“ wird überwacht, und ein anderes Programm legt dort Aufnahmen ab. Nimm ihn erst im Bereich „Überwachen“ heraus.` : '');
   const contentText = p => `${fmtNum(p.dateien, 0)} ${p.dateien === 1 ? 'Datei' : 'Dateien'}, ${fmtBytes(p.bytes)}`;
-  /** Fenster zum Umbenennen. Der Name wird erst auf der Platte geändert, wenn Windows ihn dort sicher nimmt. */
+  /** Window for renaming. The name is only changed on the disk once Windows is sure to accept it there. */
   function renameFolder(n) {
     const from = noSlash(n.pfad), no = folderBlocked(from);
     if (no || $('dialog[open]')) return no && toast(no, true);
@@ -282,14 +282,14 @@ const Files = (() => {
     if (!await ask({ title: 'Ganzen Ordner verschieben?', ok: 'Verschieben', text: `„${basename(from)}“ zieht auf der Festplatte um nach „${noSlash(target)}“, mit allem darin, auch was nicht in dieser Liste steht: ${contentText(p)}.${p.anderes ? ' Es geht auf ein anderes Laufwerk: Erst wird alles kopiert und verglichen, dann verschwindet der alte Ordner.' : ''} Mit Strg+Z geht es zurück.` })) return;
     moveFolder(from, to, 'Ordner verschoben', `„${basename(from)}“ liegt jetzt in „${folderName(target)}“.`);
   }
-  /** Bewegt den Ordner und zieht alles nach, was auf ihn zeigt. `label` leer = es war das Rückgängig. */
+  /** Moves the folder and updates everything that points to it. `label` empty = this was the undo. */
   async function moveFolder(from, to, label, text) {
     const no = folderBlocked(from);
     if (no) { reportOr(no, label); return false; }
     const pending = insideOf(cur()?.path || '', from), rootWas = new Map(state.files.map(f => [f, f.root])), place = Groups.here().pfad;
     running = true;
-    if (pending) { video.pause(); video.removeAttribute('src'); video.load(); } // sonst hält die Vorschau die Datei fest
-    // Auf demselben Laufwerk ist es sofort vorbei, dann lohnt kein Fenster
+    if (pending) { video.pause(); video.removeAttribute('src'); video.load(); } // otherwise the preview holds on to the file
+    // On the same drive it is over at once, then a window is not worth it
     const timer = setTimeout(() => {
       if ($('dialog[open]')) return;
       fillWindow(`<h2 id="dlg-ordner-um-titel">Ordner wird verschoben</h2><p><span id="ordner-lauf" role="status">Es geht los …</span> <span id="ordner-lauf-name" class="hint" translate="no"></span></p><div class="bar-prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="hint">Der alte Ordner bleibt vollständig, bis alles kopiert und verglichen ist.</p><div class="dlg-foot"><button class="btn" data-halt>Anhalten</button></div>`);
@@ -306,7 +306,7 @@ const Files = (() => {
     Library.applyMoves('verschieben', r.ok);
     for (const [f, root] of rootWas) if (next.has(pathKey(f.path)) && root) f.root = insideOf(root, from) ? by(root) : rootPart || noSlash(to);
     Groups.relocated(by);
-    if (place && insideOf(place, from)) Groups.goTo(`o|${pathKey(noSlash(by(place)))}`); // wer drinsteht, bleibt drin
+    if (place && insideOf(place, from)) Groups.goTo(`o|${pathKey(noSlash(by(place)))}`); // whoever is inside stays inside
     render();
     if (pending) loadPreview();
     if (r.rest) log('', `Vom alten Ordner ließ sich nicht alles löschen, der Rest liegt hier: ${r.rest}`);
@@ -320,7 +320,7 @@ const Files = (() => {
     return true;
   }
   const reportOr = (text, label) => { if (label) toast(text, true); else throw text; };
-  /** Einstellungen und Mediathek, die genau diesen Ordner meinen. */
+  /** Settings and library that mean exactly this folder. */
   async function repoint(by) {
     for (const o of [S.out, S.app, ...state.files.map(f => f.custom?.out)]) for (const k of ['dir', 'sichern_dir']) if (o?.[k] && by(o[k]) !== o[k]) o[k] = by(o[k]);
     for (const o of S.app.watch_dirs) for (const k of ['ziel', 'weg']) if (o[k]) o[k] = by(o[k]);
@@ -333,12 +333,12 @@ const Files = (() => {
     Library.M.merk.ordner = folder;
   }
 
-  // ───────── Ausschneiden, kopieren, einfügen ─────────
-  let clip = null; // { art, l: Pfade, nr: Stand der Zwischenablage von Windows dabei }
+  // ───────── Cut, copy, paste ─────────
+  let clip = null; // { art (kind), l: paths, nr: state of the Windows clipboard at that time }
   const between = () => callModule('liste', 'ablage'), nextNumber = () => between().then(a => a.nr, () => 0);
   async function copyFiles(files) {
     if (!files.length) return;
-    // Von fertigen das Ergebnis, wie bisher, sonst die Datei selbst
+    // for finished ones the result, otherwise the file itself
     const l = files.flatMap(f => finishedFiles([f]).length ? f.result.outputs : [f.path]);
     clip = { art: 'kopieren', l };
     paintCut();
@@ -352,11 +352,11 @@ const Files = (() => {
     paintCut();
     toast(`${l.length === 1 ? 'Datei' : `${l.length} Dateien`} ausgeschnitten. Geh in einen anderen Ordner und drück Strg+V.`);
   }
-  /** `ziel` = Ordner für hier Kopiertes. `ordner` = der Ordner, in dem man wirklich steht: Nur dann ist bei Dateien von außen die Frage offen, ob sie hinein sollen. */
+  /** `target` = folder for what was copied here. `folder` = the folder you are really in: only then the question comes up, for files from outside, whether they should go in there. */
   async function paste(target, folder = target) {
     let a = null;
     try { a = await between(); } catch (e) { if (!clip) return toast(e, true); }
-    if (a?.pfade.length && a.nr !== await clip?.nr) { // seitdem hat jemand etwas Neues kopiert, das gilt
+    if (a?.pfade.length && a.nr !== await clip?.nr) { // somebody has copied something new since, that counts
       if (!a.eigen) return fromOutside(a, folder);
       clip = { art: 'kopieren', l: a.pfade, nr: a.nr };
       paintCut();
@@ -370,7 +370,7 @@ const Files = (() => {
   insertDlg.setAttribute('aria-labelledby', 'dlg-einfuegen-titel');
   document.body.append(insertDlg);
   insertDlg.addEventListener('click', ev => { const b = ev.target.closest('[data-ein]'); if (!b) return; insertDlg.close(); insertDlg.tu?.[b.dataset.ein]?.(); });
-  /** Im Windows-Explorer kopierte oder ausgeschnittene Dateien und Ordner. */
+  /** Files and folders copied or cut in Windows Explorer. */
   async function fromOutside(a, folder) {
     const l = (await invoke('expand_paths', { paths: a.pfade, recursive: S.app.recursive }).catch(() => [])).map(x => typeof x === 'string' ? { path: x, root: '' } : x);
     if (!l.length) return toast('In der Zwischenablage sind keine Videos. Kopiere welche im Explorer (Strg+C) oder hier in der Liste.');
@@ -378,7 +378,7 @@ const Files = (() => {
     const addToQueue = () => addPaths(a.pfade);
     if (!folder) return addToQueue();
     if ($('dialog[open]')) return;
-    // Ein kopierter Ordner behält Namen und Unterordner
+    // A copied folder keeps its name and subfolders
     const destination = new Map(l.map(({ path, root }) => {
       const parentDir = noSlash(root || ''), name = /^[a-z]:$/i.test(parentDir) ? parentDir[0] : basename(parentDir);
       return [path, root ? [noSlash(folder), name, dirname(path).slice(parentDir.length + 1)].filter(Boolean).join('\\') : folder];
@@ -391,22 +391,22 @@ const Files = (() => {
     insertDlg.showModal();
     insertDlg.querySelector('[data-ein=liste]').focus();
   }
-  /** Ausgeschnittenes steht blass da, wie im Explorer. */
+  /** What was cut looks pale, as in Explorer. */
   function paintCut() {
     const k = new Set(clip?.art === 'verschieben' ? clip.l.map(pathKey) : []);
     for (const f of state.files) f.schnitt = k.has(pathKey(f.path)) || undefined;
     renderQueue();
   }
 
-  // ───────── Aktualisieren ─────────
-  /** Neue Videos holen, verschwundene austragen. `n` = nur dieser Ordner. Was in dieser Sitzung von Hand herausgenommen wurde, bleibt draußen. */
+  // ───────── Refresh ─────────
+  /** Get new videos, drop those that have disappeared. `n` = only this folder. What was taken out by hand during this session stays out. */
   async function refresh(n = null) {
     if (refresh.on) return;
     refresh.on = true;
     try {
       const part = n ? Groups.files(n) : state.files, parentDir = n?.pfad ? [noSlash(n.pfad)] : [...new Set(state.files.map(f => f.root).filter(Boolean).map(noSlash))];
       toast('Ordner werden gelesen …');
-      const have = new Set((await call('nur_ordner', { pfade: [...new Set([...parentDir, ...part.map(f => dirname(f.path) + '\\')])] })).map(p => pathKey(noSlash(p)))); // fehlt der ganze Ordner, ist vielleicht nur das Laufwerk ab
+      const have = new Set((await call('nur_ordner', { pfade: [...new Set([...parentDir, ...part.map(f => dirname(f.path) + '\\')])] })).map(p => pathKey(noSlash(p)))); // if the whole folder is missing, maybe only the drive is gone
       const found = parentDir.some(p => have.has(pathKey(p))) ? (await invoke('expand_paths', { paths: parentDir.filter(p => have.has(pathKey(p))), recursive: S.app.recursive })).map(x => x.path ?? x) : [];
       const here = new Set(found.map(pathKey)), gone = [];
       for (const f of part) if (f.status !== 'running' && !here.has(pathKey(f.path)) && have.has(pathKey(dirname(f.path))) && !await invoke('file_exists', { path: f.path })) gone.push(f);
@@ -418,9 +418,9 @@ const Files = (() => {
     } catch (e) { toast(e, true); } finally { refresh.on = false; }
   }
 
-  // ───────── Öffnen, Menüs ─────────
+  // ───────── Opening, menus ─────────
   const open = f => invoke('open_file', { path: finishedFiles([f]).length ? f.result.outputs[0] : f.path });
-  /** Ordner als Ziele: die aus der Liste, die man gerade sieht. Überall sonst dazu die überwachten und die der Mediathek. */
+  /** Folders as targets: those from the list you are looking at. Everywhere else also the watched ones and those of the library. */
   function targets() {
     const list = currentArea === 'video' ? Groups.nodesOf().filter(n => n.pfad) : currentArea === 'groesse' ? ListKit.allNodes(SizeList.listView.baum()).map(n => ({ pfad: n.pfad, titel: n.name, tiefe: n.tiefe })) : [];
     if (list.length) return list;
@@ -434,7 +434,7 @@ const Files = (() => {
       { label: 'Anderer Ordner …', fn: async () => { const z = await T.dialog.open({ directory: true }); if (z) move(l, z, copy); } },
     ], keyboard);
   }
-  /** Einträge fürs Rechtsklickmenü. Eigener Block, getrennt von allem, was nur die Liste betrifft. */
+  /** Entries for the context menu. A block of its own, separate from everything that only concerns the list. */
   function entries(files, x, y, keyboard) {
     const l = uniquePaths(files);
     return [
@@ -446,11 +446,11 @@ const Files = (() => {
     ];
   }
 
-  // ───────── Ziehen auf einen Ordner ─────────
+  // ───────── Dragging onto a folder ─────────
   const note = Object.assign(document.createElement('div'), { className: 'zieh-hinweis', hidden: true });
   note.translate = false;
   document.body.append(note);
-  /** Liegt der Zeiger beim Ziehen über einem Ordner (Überschrift, Pfadleiste, Ordnerzeile aus norm.js), in dem die Dateien nicht schon liegen? Dann dessen Pfad. `immer` = der Hinweis steht auch ohne Ziel neben dem Zeiger. */
+  /** While dragging, is the pointer above a folder (heading, path bar, folder row from list-kit.js) the files are not in already? Then its path. `always` = the hint stands next to the pointer without a target too. */
   function targetUnder(ev, files, always = false) {
     const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.q-kopf, #q-pfad [data-k]'), k = el && (el.dataset.k ?? el.parentElement.dataset.k), row = el?.querySelector('[data-pfad]'), n = k ? Groups.find(k) : row ? { pfad: row.dataset.pfad, titel: folderName(row.dataset.pfad) } : null;
     document.querySelectorAll('.ziel').forEach(x => x !== el && x.classList.remove('ziel'));

@@ -1,12 +1,12 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – mehrere Originale auf einmal durch ihre Ergebnisse ersetzen: für „Verkleinern“, „Wunschgröße“ und „Überwachen“ dasselbe Fenster.
-// Vorher wird jedes Paar frisch gelesen (src/liste.rs → lesen()): Was nicht zusammenpasst, ist nicht vorgewählt oder gesperrt. Ersetzt wird in src/jobs.rs → replace_original().
+// GPU2Pass Open – replace several originals by their results at once: the same window for "Shrink", "Target size" and "Watch".
+// Every pair is read again first (src/liste.rs): what does not match is not preselected or locked. The replacing happens in src/jobs.rs → replace_original().
 'use strict';
 const Replace = (() => {
-  // Ein Paar: { orig, neu, vorher: Größe des Originals beim Encodieren, warnung: Grund, es nicht vorzuwählen }
-  /** Passt das Paar noch? `o` und `n` = frisch gelesene Angaben. sperr = geht nicht, warn = geht, ist aber nicht vorgewählt, info = gut zu wissen. */
+  // A pair: { orig, neu (result), vorher: size of the original when it was encoded, warnung: reason not to preselect it }
+  /** Does the pair still match? `o` and `n` = details read just now. locked = does not work, warn = works but is not preselected, info = good to know. */
   function check(x, o, n) {
     const out = { locked: '', warn: '', info: '' }, short = i => Math.min(i.width, i.height);
     if (o.fehler || n.fehler) { out.locked = o.fehler === 'weg' ? 'Das Original ist nicht mehr da' : n.fehler === 'weg' ? 'Das Ergebnis ist nicht mehr da' : [o.fehler, n.fehler].includes('wolke') ? 'Liegt nur online' : o.fehler ? 'Das Original ist nicht lesbar' : 'Das Ergebnis ist nicht lesbar'; return out; }
@@ -19,7 +19,7 @@ const Replace = (() => {
     out.info = [short(b) < short(a) && `${short(a)}p → ${short(b)}p`, b.fps < a.fps - 1 && `${Math.round(a.fps)} → ${Math.round(b.fps)} fps`, tracks(b) < tracks(a) && (tracks(b) ? `${tracks(b)} statt ${tracks(a)} Tonspuren` : 'ohne Ton')].filter(Boolean).join(' · ');
     return out;
   }
-  /** Mehrere Ergebnisse zum selben Original: Nur eins kann seinen Platz bekommen, das wählt der Nutzer. */
+  /** Several results for the same original: only one can take its place, the person at the PC picks it. */
   function duplicatesOf(l) {
     const n = new Map();
     for (const x of l) n.set(pathKey(x.orig), (n.get(pathKey(x.orig)) || 0) + 1);
@@ -27,15 +27,15 @@ const Replace = (() => {
     return l;
   }
 
-  // ───────── Fenster ─────────
+  // ───────── Window ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-ersetzen' });
   d.setAttribute('aria-labelledby', 'er-titel');
   document.body.append(d);
   let nr = 0, working = false;
   d.addEventListener('close', () => { nr++; });
-  d.addEventListener('cancel', ev => { if (working) ev.preventDefault(); }); // mittendrin bliebe unklar, was schon ersetzt ist
+  d.addEventListener('cancel', ev => { if (working) ev.preventDefault(); }); // halfway through it would be unclear what has already been replaced
   const videos = n => `${fmtNum(n, 0)} ${n === 1 ? 'Video' : 'Videos'}`, head = t => `<div class="dlg-head"><h2 id="er-titel">${t}</h2><button class="btn small" data-zu>Schließen</button></div>`;
-  /** `liste` = Paare, `hinweis` = Satz oben, z. B. bei der Wunschgröße. `fertig(paare)` läuft danach mit allem, was ersetzt ist. */
+  /** `list` = pairs, `hinweis` = sentence at the top, for example for target size. `fertig(pairs)` runs afterwards with everything that was replaced. */
   async function open(list, { hinweis: note = '', fertig: done = () => {} } = {}) {
     if ($('dialog[open]')) return;
     const pairs = list.filter(x => x.orig && x.neu && pathKey(x.orig) !== pathKey(x.neu)).map(x => ({ ...x }));
@@ -83,7 +83,7 @@ const Replace = (() => {
     d.onchange = ev => {
       const n = ev.target, x = pairs[n.dataset.i];
       if (n === all) { const on = n.checked, have = new Set(); for (const y of free) { y.an = on && !have.has(pathKey(y.orig)); have.add(pathKey(y.orig)); } }
-      else if (x) { x.an = n.checked; if (x.an) for (const y of pairs) if (y !== x && pathKey(y.orig) === pathKey(x.orig)) y.an = false; } // ein Original, ein Ergebnis
+      else if (x) { x.an = n.checked; if (x.an) for (const y of pairs) if (y !== x && pathKey(y.orig) === pathKey(x.orig)) y.an = false; } // one original, one result
       else if (n.id === 'er-sicher') safe = n.checked;
       paint();
     };
@@ -97,7 +97,7 @@ const Replace = (() => {
   }
   d.addEventListener('click', ev => { if (ev.target.closest('[data-zu]') && !working) d.close(); });
 
-  // ───────── Ersetzen ─────────
+  // ───────── Replacing ─────────
   async function replaceAll(l, permanent, done) {
     working = true;
     d.onclick = d.onchange = null;
@@ -109,7 +109,7 @@ const Replace = (() => {
       d.querySelector('.bar-prog i').style.width = `${i / l.length * 100}%`;
       try { const p = await invoke('replace_original', { orig: x.orig, new: x.neu, permanent: permanent }); enter(x, p, permanent, sentence(permanent)); good.push(x); free += x.a - x.b; } catch (e) {
         log(basename(x.orig), String(e));
-        // Ersetzt ist es dann trotzdem, nur das alte liegt noch als Sicherung daneben
+        // It is replaced all the same then, only the old one still lies next to it as a backup
         if (String(e).startsWith('Original ersetzt, aber')) { enter(x, `${dirname(x.orig)}\\${stem(x.orig)}.${x.neu.split('.').pop()}`, false, String(e)); good.push(x); }
         bad.push([x, firstLine(e)]);
       }
@@ -127,10 +127,10 @@ const Replace = (() => {
     toast(`${good.length === 1 ? free > 0 ? `Ein Original ersetzt, ${fmtBytes(free)} weniger.` : 'Ein Original ersetzt.' : free > 0 ? `${good.length} Originale ersetzt, ${fmtBytes(free)} weniger.` : `${good.length} Originale ersetzt.`} ${permanent ? 'Die alten sind endgültig gelöscht.' : S.app.sichern ? 'Die alten liegen im Sicherungsordner.' : 'Die alten liegen im Papierkorb.'}`, false, permanent ? null : { label: 'Ansehen', fn: () => Originals.open() });
   }
   const sentence = way => way ? 'Original ersetzt – das alte wurde endgültig gelöscht.' : S.app.sichern ? 'Original ersetzt – das alte liegt im Sicherungsordner.' : 'Original ersetzt – das alte liegt im Papierkorb.';
-  /** Überall nachziehen, wo dieses Paar vorkommt: Warteschlange, Wunschgröße, Protokoll der überwachten Ordner, Verlauf. */
+  /** Follow up everywhere this pair occurs: queue, target size, log of the watched folders, history. */
   function enter(x, p, permanent, note) {
     const next = pathKey(x.neu), orig = pathKey(x.orig);
-    for (const f of state.files) if (f.result?.outputs?.length === 1 && pathKey(f.result.outputs[0]) === next && pathKey(f.path) === orig) { Object.assign(f.result, { outputs: [p], replaced: true, deleted: permanent, note }); adopt(f, p); } else if (pathKey(f.path) === orig && f.status !== 'running') { f.off = true; adopt(f, p); } // dort liegt jetzt schon das Fertige
+    for (const f of state.files) if (f.result?.outputs?.length === 1 && pathKey(f.result.outputs[0]) === next && pathKey(f.path) === orig) { Object.assign(f.result, { outputs: [p], replaced: true, deleted: permanent, note }); adopt(f, p); } else if (pathKey(f.path) === orig && f.status !== 'running') { f.off = true; adopt(f, p); } // the finished one already lies there now
     for (const e of SizeList.all) if (e.ergebnis && pathKey(e.ergebnis.pfad) === next && pathKey(e.pfad) === orig) { e.ergebnis.pfad = e.pfad = p; e.info = { ...e.info, name: basename(p) }; e.ergebnis.messbar = false; e.ersetzt = true; }
     SizeList.renamed(q => q && pathKey(q) === orig ? p : q);
     for (const h of hist) if (h.o && pathKey(h.o) === next) h.o = p;
@@ -138,7 +138,7 @@ const Replace = (() => {
     log(basename(x.orig), note);
   }
 
-  // ───────── „Verkleinern“ ─────────
+  // ───────── "Shrink" ─────────
   const pairOf = f => ({ orig: f.path, neu: f.result.outputs[0], vorher: f.result.in_bytes, warnung: /^Qualitätsgrenze /.test(f.result.note || '') ? 'Qualität in einer Szene nicht erreicht' : '' });
   const ready = (l = state.files) => l.filter(canReplace);
   const fromList = l => open(ready(l).map(pairOf));

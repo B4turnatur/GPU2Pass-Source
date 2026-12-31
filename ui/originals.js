@@ -1,8 +1,8 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – ersetzte Originale: Übersicht, was im Papierkorb oder im Sicherungsordner liegt, zurückholen, alte wegräumen.
-// Gegenstück in Rust: src/liste/originale.rs. Von selbst wird nichts gelöscht oder verschoben, auch nicht nach Ablauf der Tage.
+// GPU2Pass Open – replaced originals: overview of what lies in the recycle bin or the backup folder, bring it back, clear away old ones.
+// Counterpart in Rust: src/liste/originale.rs. Nothing is deleted or moved on its own, not even after the days are over.
 'use strict';
 const Originals = (() => {
   const DA = { papierkorb: 'im Papierkorb', gesichert: 'im Sicherungsordner', geloescht: 'endgültig gelöscht', weg: 'nicht mehr da' };
@@ -43,7 +43,7 @@ const Originals = (() => {
     paint();
   });
   async function open() { if ($('dialog[open]')) return; try { await getList(); } catch (e) { return toast(e, true); } paint(); d.showModal(); }
-  /** Beim Start: Ist etwas älter als gewünscht, wird gefragt, nicht gehandelt. */
+  /** At the start: if something is older than wanted, it asks instead of acting. */
   async function remind() {
     if (!S.app.sichern) return;
     const a = old(await getList().catch(() => []), S.app.sichern_tage);

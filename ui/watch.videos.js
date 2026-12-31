@@ -1,17 +1,17 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – the videos of a watched folder as pictures: what is done, what is still open, watch, compare, encode, replace originals.
-// Gelesen und eingeordnet wird in watch.check.js, ersetzt in ersetzen.js. Der Bereich selbst steht in watch.js.
+// GPU2Pass Open – the videos of a watched folder as pictures: what is done, what is still open, watch, compare, encode, replace originals.
+// Reading and sorting into groups happens in watch.check.js, replacing in replace.js. The area itself is in watch.js.
 'use strict';
 const FolderVideos = (() => {
   const PAGE = 240;
-  /** Ein Bild je Video: Das Ergebnis neben seinem Original zählt nicht extra, es steht beim Original dabei. */
+  /** One picture per video: the result next to its original does not count extra, it is shown with the original. */
   function entries(r) {
     const included = new Set(r.original.map(x => pathKey(x.pfad)));
     return ['original', 'offen', 'fertig', 'fehler'].flatMap(kind => r[kind].filter(x => kind !== 'fertig' || !included.has(pathKey(x.p))).map(x => ({ ...x, art: kind, k: pathKey(x.p) })));
   }
-  /** Was unter dem Bild steht: [Text, Farbe, Anteil]. `f` = dieselbe Datei in der Warteschlange. */
+  /** What is written below the picture: [text, colour, fraction]. `f` = the same file in the queue. */
   function stateText(x, f = null) {
     if (f?.status === 'running') { const n = clamp(f.prog?.fraction ?? 0, 0, 1); return [`${Math.round(n * 100)} %`, 'run', n]; }
     if (f && !f.off && ['ready', 'queued'].includes(f.status)) return [f.status === 'queued' ? 'Wartet' : 'In der Liste', ''];
@@ -26,14 +26,16 @@ const FolderVideos = (() => {
   const word = new Intl.Collator('de', { numeric: true });
   const SORT = { neu: ['Neueste zuerst', (a, b) => (b.zeit || 0) - (a.zeit || 0) || word.compare(a.p, b.p)], name: ['Nach Name', (a, b) => word.compare(basename(a.p), basename(b.p))], gross: ['Größte zuerst', (a, b) => (b.g || 0) - (a.g || 0)] };
 
-  // ───────── Unterordner ─────────
-  /** Was ein Bild für die Zählung bedeutet: dieselbe Einteilung wie bei den Knöpfen „Noch nicht“, „Fertig“ und „Nicht lesbar“. */
+  // ───────── Subfolders ─────────
+  /** What a picture means for the counting: the same division as in the buttons "Not yet", "Done" and "Not readable". */
   const countsAs = x => FILTER.find(([k, , f]) => k !== 'alle' && f(x))?.[0] || 'offen';
-  /** Unterordner mit Zahlen. Jeder zählt alles darunter mit: { k: Schlüssel, name, offen, fertig, fehler, kinder }. Liegen neben Unterordnern
-   *  auch Videos direkt in einem Ordner, bekommen sie eine eigene Zeile (`hier`, Schlüssel endet auf „\.“), sonst fehlten sie in der Summe. */
+  /**
+   * Subfolders with numbers. Each one counts everything below it: { k: key, name, offen (open), fertig (done), fehler (error), children }. If there are
+   * videos right in a folder next to subfolders, they get a row of their own (`here`, the key ends in "\."), otherwise the sum would not add up.
+   */
   function tree(path, l, excluded = []) {
     const branch = (k, name, rel = '') => ({ k, name, rel, offen: 0, fertig: 0, fehler: 0, children: new Map() }), root = branch('', ''), stopPlayer = path.replace(/[\\/]+$/, '').length + 1;
-    const here = new Map(); // Ast → Zahlen der Videos, die direkt darin liegen
+    const here = new Map(); // branch → numbers of the videos that lie right in it
     for (const x of l) {
       const what = countsAs(x);
       let a = root;
@@ -47,7 +49,7 @@ const FolderVideos = (() => {
       if (!here.has(a)) here.set(a, { ...branch(`${a.k}\\.`, ''), hier: true });
       here.get(a)[what]++;
     }
-    for (const rel of excluded) { // ausgeschlossen: ohne Zahlen, aber sichtbar, damit man ihn wieder einschließen kann
+    for (const rel of excluded) { // excluded: without numbers, but visible, so that it can be included again
       let a = root;
       for (const part of rel.split('\\')) { const k = a.k ? `${a.k}\\${pathKey(part)}` : pathKey(part); if (!a.children.has(k)) a.children.set(k, branch(k, part, a.rel ? `${a.rel}\\${part}` : part)); a = a.children.get(k); }
       a.aus = true;
@@ -55,30 +57,30 @@ const FolderVideos = (() => {
     const finished = a => { const l = [...a.children.values()].sort((x, y) => word.compare(x.name, y.name)); l.forEach(finished); a.children = l.length && here.has(a) ? [{ ...here.get(a), children: [] }, ...l] : l; return a; };
     return finished(root);
   }
-  const trees = new WeakMap(); // Einträge → Baum, gezählt wird nur nach neuem Lesen
-  /** Unterordner eines überwachten Ordners, null = noch nicht gelesen. */
+  const trees = new WeakMap(); // entries → tree, it is only counted after reading again
+  /** Subfolders of a watched folder, null = not read yet. */
   function subfolders(o) {
     const z = folder.get(o.pfad);
     if (!z?.r) return null;
     if (!trees.has(z.l)) trees.set(z.l, tree(o.pfad, z.l, o.ausser).children);
     return trees.get(z.l);
   }
-  let branch = ''; // gewählter Unterordner, '' = der ganze Ordner
-  /** Liegt das Video im gewählten Unterordner (oder darunter)? */
+  let branch = ''; // chosen subfolder, '' = the whole folder
+  /** Does the video lie in the chosen subfolder (or below it)? */
   function inBranch(x, k = branch, path = currentFolder?.pfad || '') {
     if (!k) return true;
     const d = pathKey(dirname(x.p).slice(path.replace(/[\\/]+$/, '').length + 1));
     return k.endsWith('\\.') ? d === k.slice(0, -2) : d === k || d.startsWith(`${k}\\`);
   }
-  /** Name des gewählten Unterordners als HTML. Eigene Namen werden nicht übersetzt. */
+  /** Name of the chosen subfolder as HTML. Names people gave are not translated. */
   function nameHere() {
     const find = l => { for (const a of l) { const x = a.k === branch ? a : find(a.children); if (x) return x; } return null; }, a = find(subfolders(currentFolder) || []);
     return a?.hier ? '<span>Direkt im Ordner</span>' : `<span translate="no">${esc(a?.name || '')}</span>`;
   }
-  /** Ein Unterordner wurde aus- oder wieder eingeschlossen: gleich zeigen, die Zahlen kommen nach dem Lesen. */
+  /** A subfolder was excluded or included again: show it right away, the numbers follow after reading. */
   function exclusion(o, on) {
     const z = folder.get(o.pfad);
-    if (z) z.l = z.l.filter(x => !Watch.inExcluded(o, x.p)); // immer eine neue Liste, damit neu gezählt wird
+    if (z) z.l = z.l.filter(x => !Watch.inExcluded(o, x.p)); // always a new list, so that it is counted again
     if (currentFolder?.pfad === o.pfad && branch && o.ausser.some(a => branch === pathKey(a) || branch.startsWith(`${pathKey(a)}\\`))) showBranch('');
     if (on) stale(o.pfad); else if (z?.liest) z.alt = true;
     paint();
@@ -86,8 +88,8 @@ const FolderVideos = (() => {
   const allHere = () => (folder.get(currentFolder?.pfad)?.l || []).filter(x => inBranch(x));
   function showBranch(k = '') { if (k === branch) return; branch = k; selection.clear(); anchor = ''; limit = PAGE; paint(); }
 
-  // ───────── Lesen ─────────
-  const folder = new Map(); // Pfad → { l: Einträge, r: Gruppen, weg: nicht erreichbar, von/alle: Fortschritt, alt: neu lesen }
+  // ───────── Reading ─────────
+  const folder = new Map(); // path → { l: entries, r: groups, weg: out of reach, von/alle: progress, alt: read again }
   let search = '', currentFolder = null, box = null, filter = 'alle', sort = 'neu', limit = PAGE, selection = new Set(), anchor = '', nr = 0, timer = 0;
   const isVisible = () => !!box && !box.hidden && currentArea === 'ueberwachen';
   async function read(o) {
@@ -101,7 +103,7 @@ const FolderVideos = (() => {
       const x = await FolderCheck.read([o], (from, all, raw) => {
         if (z.liest !== mine || currentFolder?.pfad !== o.pfad) return false;
         Object.assign(z, { von: from, alle: all });
-        if (!z.r && Date.now() - paintedAt > 400) { z.l = entries(FolderCheck.classify(raw.filter(y => y.i || y.fehler))).concat(raw.filter(y => !y.i && !y.fehler).map(y => ({ ...y, art: 'offen', k: pathKey(y.p) }))); paintedAt = Date.now(); } // beim ersten Mal schon zeigen, was da ist
+        if (!z.r && Date.now() - paintedAt > 400) { z.l = entries(FolderCheck.classify(raw.filter(y => y.i || y.fehler))).concat(raw.filter(y => !y.i && !y.fehler).map(y => ({ ...y, art: 'offen', k: pathKey(y.p) }))); paintedAt = Date.now(); } // the first time, show already what is there
         paint();
       });
       if (x && z.liest === mine) { z.r = x.r; z.weg = x.weg.length > 0; z.l = entries(x.r); }
@@ -109,23 +111,23 @@ const FolderVideos = (() => {
     } catch (e) { log('Überwachen', String(e)); toast(e, true); }
     if (z.liest === mine) z.liest = 0;
     paint();
-    Watch.paintList(); // die Zahlen an den Unterordnern
+    Watch.paintList(); // the numbers next to the subfolders
   }
-  /** Es hat sich etwas geändert: neu lesen, sobald man es sieht. Ohne Pfad gilt es für alle Ordner. */
+  /** Something has changed: read again as soon as it is visible. Without a path that goes for all folders. */
   function stale(path = '') {
     for (const [p, z] of folder) if (!path || p === path) z.alt = true;
     clearTimeout(timer);
     timer = setTimeout(paintFresh, 900);
   }
-  function paintFresh() { const z = currentFolder && folder.get(currentFolder.pfad); if (isVisible() && state.tools?.ffmpeg && (!z || z.alt && !z.liest)) read(currentFolder); } // gleich nach dem Start wird ffmpeg noch gesucht
+  function paintFresh() { const z = currentFolder && folder.get(currentFolder.pfad); if (isVisible() && state.tools?.ffmpeg && (!z || z.alt && !z.liest)) read(currentFolder); } // right after the start ffmpeg is still being looked for
 
-  // ───────── Zeichnen ─────────
+  // ───────── Drawing ─────────
   const picture = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
   const running = () => new Map(state.files.filter(f => f.status !== 'done').map(f => [pathKey(f.path), f]));
-  /** Die Liste, wie sie gerade zu sehen ist. */
+  /** The list as it is visible right now. */
   const shownItems = () => allHere().filter(FILTER.find(x => x[0] === filter)[2]).filter(x => search.toLowerCase().split(/\s+/).every(w => x.p.toLowerCase().includes(w))).sort(SORT[sort][1]);
   const selected = () => (folder.get(currentFolder?.pfad)?.l || []).filter(x => selection.has(x.k));
-  /** Was die Tasten oben meinen: die Auswahl, sonst alles aus dem Ordner bzw. dem gewählten Unterordner. Von selbst zählt nicht mit, was die Einstellungen auslassen. */
+  /** What the buttons at the top mean: the selection, otherwise everything from the folder or the chosen subfolder. What the settings leave out does not count on its own. */
   function inReach() {
     const w = selected(), l = w.length ? w : allHere(), have = running(), isFree = x => !['running', 'queued'].includes(have.get(x.k)?.status);
     return { offen: l.filter(x => x.art === 'offen' && x.g && isFree(x) && (w.length || !x.aus)), replaceable: l.filter(x => x.art === 'original' && isFree(x)) };
@@ -135,11 +137,11 @@ const FolderVideos = (() => {
     return `<div class="q-bild"${x.poster ? ` style="background-image:${esc(pictureUrl(x.poster))}"` : ''}><button class="ov-los" tabindex="-1" title="Abspielen" aria-label="Abspielen">${picture('M8 5v14l11-7z')}</button><button class="ov-haken" tabindex="-1" title="Auswählen" aria-label="Auswählen">${picture('M5 12.500l4.500 4.500L19 7.500')}</button>${i?.duration ? `<span>${fmtTime(i.duration, 0)}</span>` : ''}</div>
       <div class="q-name" translate="no" title="${esc(x.p)}">${esc(basename(x.p))}</div><div class="q-meta">${[short, x.g ? fmtBytes(x.g) : ''].filter(Boolean).join(' · ')}</div><div class="q-state ${kind}" title="${esc(text)}">${esc(text)}</div>${fraction === undefined ? '' : `<div class="q-bar"><i style="width:${fraction * 100}%"></i></div>`}`;
   }
-  const cards = new Map(), poster = new Map(); // k → { el, html } bzw. Vorschaubild
+  const cards = new Map(), poster = new Map(); // k → { el, html } or the preview picture
   function paint() {
     if (!isVisible() || !currentFolder) return;
     const z = folder.get(currentFolder.pfad) || { l: [], liest: -1 };
-    if (branch && z.r && !z.l.some(x => inBranch(x))) branch = ''; // der Unterordner ist inzwischen leer
+    if (branch && z.r && !z.l.some(x => inBranch(x))) branch = ''; // the subfolder is empty by now
     const here = allHere(), have = running(), n = k => here.filter(FILTER.find(x => x[0] === k)[2]).length;
     if (filter !== 'alle' && !n(filter)) filter = 'alle';
     for (const k of selection) if (!z.l.some(x => x.k === k)) selection.delete(k);
@@ -170,7 +172,7 @@ const FolderVideos = (() => {
     const rest = box.querySelector('.ov-rest');
     set(rest, l.length > limit ? `<button class="btn" data-ov="mehr">${`${fmtNum(l.length - limit, 0)} weitere zeigen`}</button>` : l.length || z.liest ? '' : `<p class="uw-nichts">${z.weg ? 'Der Ordner ist gerade nicht erreichbar.' : 'In diesem Ordner liegt noch kein Video.'}</p>`);
   }
-  // Vorschaubilder erst, wenn sie zu sehen sind
+  // preview pictures only once they are visible
   const observer = new IntersectionObserver(l => {
     for (const x of l) {
       const k = x.target.dataset.k, e = x.isIntersecting && folder.get(currentFolder?.pfad)?.l.find(y => y.k === k);
@@ -179,11 +181,11 @@ const FolderVideos = (() => {
       getPictures({ path: e.p }, 1).then(r => { if (!r?.[0]) return; poster.set(k, r[0]); const n = cards.get(k)?.el.querySelector('.q-bild'); if (n) n.style.backgroundImage = pictureUrl(r[0]); }).catch(() => {});
     }
   }, { rootMargin: '300px' });
-  // Fortschritt in Prozent, ohne auf den 2-Sekunden-Takt zu warten
+  // progress in percent, without waiting for the 2 second beat
   let lastPaint = 0;
   listen('job-progress', () => { if (isVisible() && Date.now() - lastPaint > 400) { lastPaint = Date.now(); setTimeout(paint, 0); } });
 
-  /** Diesen Ordner zeigen. `n` = Kasten in watch.js. */
+  /** Show this folder. `n` = box in watch.js. */
   function show(n, o) {
     if (box !== n) {
       box = n;
@@ -196,15 +198,15 @@ const FolderVideos = (() => {
     paintFresh();
   }
 
-  // ───────── Tun ─────────
-  /** Mit den Einstellungen des Ordners in die Liste und, wenn gewünscht, gleich los. Was jemand selbst auswählt, kommt auch an den Filtern des Ordners vorbei. */
+  // ───────── Doing ─────────
+  /** Into the list with the settings of the folder and, if wanted, off right away. What somebody picks by hand gets past the filters of the folder too. */
   async function process(l, go) {
     const o = currentFolder, own = l.some(x => selection.has(x.k)), k = new Set(l.map(x => x.k));
     selection.clear();
     await addPaths(l.map(x => x.p), null, false, own ? null : () => o.pfad, own ? { ...o, mb: 0, sek: 0, mit: '', ohne: '' } : o);
     paint();
     const next = state.files.filter(f => k.has(pathKey(f.path)) && f.status === 'ready' && !f.off);
-    if (!go || !next.length || state.running) return; // läuft schon etwas, kommen sie danach von selbst dran
+    if (!go || !next.length || state.running) return; // if something is running already, they follow on their own
     await start(next);
     paint();
   }
@@ -216,9 +218,9 @@ const FolderVideos = (() => {
     menu(n, y, ListKit.fileEntries(w.map(asFile), { x: n, y, viaKey, ...withFiles, compare: w.length === 1 && x.art === 'original' && (() => compare(x)), remove: null,
       first: [pending.length > 0 && { label: 'Jetzt verarbeiten', fn: () => process(pending, true) }, pending.length > 0 && { label: 'Nur in die Liste legen', fn: () => process(pending, false) }, replaceableOnes.length > 0 && { label: replaceableOnes.length === 1 ? 'Original ersetzen …' : 'Originale ersetzen …', fn: () => replaceOriginals(replaceableOnes) }] }), viaKey);
   }
-  /** Ein Bild als Datei, wie norm.js und dateien.js sie kennen. */
+  /** A picture as a file, the way list-kit.js and files.js know it. */
   const asFile = x => ({ path: x.p, info: { ...x.i, name: basename(x.p), size: x.g || 0 }, x }), withFiles = { play: l => play(l[0].x), result: f => f.x.pfad || '' };
-  /** Auswählen wie im Explorer: Klick, Strg+Klick, Umschalt+Klick. */
+  /** Selecting as in Explorer: click, Ctrl+click, Shift+click. */
   function pick(k, { strg: ctrl = false, um: by = false } = {}) {
     const l = shownItems().map(x => x.k), a = l.indexOf(anchor), b = l.indexOf(k);
     if (by && a >= 0) selection = new Set([...ctrl ? selection : [], ...l.slice(Math.min(a, b), Math.max(a, b) + 1)]);
@@ -257,7 +259,7 @@ const FolderVideos = (() => {
     });
   }
 
-  // ───────── Abspielen ─────────
+  // ───────── Playing ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-ov' });
   d.setAttribute('aria-labelledby', 'ov-titel');
   d.innerHTML = `<div class="dlg-head"><h2 id="ov-titel" translate="no"></h2><div class="seg tight" role="group" aria-label="Fassung"><button data-seite="p">Original</button><button data-seite="pfad">Ergebnis</button></div><button class="btn small" data-tu="zu">Schließen</button></div>
@@ -266,7 +268,7 @@ const FolderVideos = (() => {
   document.body.append(d);
   const v = d.querySelector('video'), works = on => { v.hidden = !on; d.querySelector('.ov-geht-nicht').hidden = on; };
   let viewing = null, shownSide = 'p';
-  /** Ein Video im Fenster ansehen. Zwischen Original und Ergebnis bleibt die Stelle gleich. */
+  /** Watch a video in a window. The spot stays the same between original and result. */
   function play(x, which = 'p', spot = 0) {
     if (x.fehler) return toast('Dieses Video lässt sich nicht lesen.', true);
     if (!d.open && $('dialog[open]')) return;
@@ -286,7 +288,7 @@ const FolderVideos = (() => {
   }
   v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) return works(false); if (+v.dataset.ab > 0) v.currentTime = Math.min(+v.dataset.ab, v.duration - .1); v.play().catch(() => {}); });
   v.addEventListener('error', () => { if (v.getAttribute('src')) works(false); });
-  const stopPlayer = () => { v.pause(); v.removeAttribute('src'); v.load(); }; // sonst bleibt die Datei offen und lässt sich nicht ersetzen
+  const stopPlayer = () => { v.pause(); v.removeAttribute('src'); v.load(); }; // otherwise the file stays open and cannot be replaced
   d.addEventListener('close', () => { stopPlayer(); const x = viewing; viewing = null; if (x) cards.get(x.k)?.el.focus(); });
   d.addEventListener('click', ev => {
     const b = ev.target.closest('button'), l = shownItems(), i = l.findIndex(y => y.k === viewing?.k);

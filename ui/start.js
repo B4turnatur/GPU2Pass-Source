@@ -1,14 +1,14 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Programmstart: als letztes Skript geladen, wenn alle anderen Teile da sind.
+// GPU2Pass Open – start of the app: loaded as the last script, when all other parts are there.
 'use strict';
 async function initTools() {
   try {
     state.tools = await invoke('init_tools', { dir: S.ffmpeg_dir.trim() || null });
     const t = state.tools, can = e => t.encoders.includes(e);
     const nv = [can('av1_nvenc') && 'AV1', can('hevc_nvenc') && 'HEVC', can('h264_nvenc') && 'H.264'].filter(Boolean);
-    // Alles in Ordnung = ein ruhiger Punkt, Einzelheiten beim Draufzeigen. Laut wird es nur, wenn etwas fehlt.
+    // All fine = a calm dot, details when hovering. It only gets loud when something is missing.
     $('#chips').innerHTML =
       (nv.length ? `<span class="chip" title="${esc(`Grafikkarte: ${nv.join(', ')}\nQualitätsmessung: ${t.vmaf_cuda ? 'Grafikkarte' : t.vmaf ? 'Prozessor' : 'fehlt'}\nffmpeg ${t.version}\n${t.ffmpeg}`)}">Grafikkarte bereit</span>` : `<span class="chip bad" title="${esc(t.card_problem === 'driver' ? 'Bitte einen aktuellen NVIDIA-Treiber installieren und GPU2Pass neu starten.' : t.card_problem ? 'Zum Encoden braucht GPU2Pass eine NVIDIA-Grafikkarte. Schneiden ohne Encoden geht auch so.' : t.ffmpeg)}">${t.card_problem === 'driver' ? 'NVIDIA-Treiber zu alt' : t.card_problem ? 'keine passende Grafikkarte' : 'kein NVENC-Encoder'}</span>`) +
       (t.vmaf_cuda ? ''
@@ -25,7 +25,7 @@ async function initTools() {
   render();
   if (state.tools) await restore();
 }
-/** Gemerkte Liste laden – erst wenn ffmpeg da ist. Ginge es ohne, wäre keine Datei lesbar und die Liste danach leer gespeichert. */
+/** Load the saved list, only once ffmpeg is there. Without it no file could be read, and the list would be saved empty afterwards. */
 async function restore() {
   if (state.loaded || restore.busy) return;
   restore.busy = true;
@@ -46,7 +46,7 @@ async function restore() {
   Notifications.syncClose();
   await Recovery.check();
   Originals.remind();
-  if (!state.tools.features) return; // altes Programm kennt die Befehle nicht
+  if (!state.tools.features) return; // without features it does not know the commands
   invoke('startup_paths').then(paths => { if (!paths?.length) return; addPaths(paths); }).catch(() => {});
 }
 T.app?.getVersion?.().then(v => { $('#ver').textContent = v; }).catch(() => {});

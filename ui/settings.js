@@ -1,18 +1,20 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Bereich „Einstellungen“: alles, was fürs ganze Programm gilt, und die Updates. Was zu einem Auftrag gehört, steht bei „Verkleinern“ rechts.
-// Die Felder (data-k) liegen in index.html und werden wie die rechte Leiste von app.js bedient. Gegenstück der Updates in Rust: src/update.rs
+// GPU2Pass Open – the area "Settings": everything that applies to the whole app. What belongs to a job is on the right in "Shrink".
+// The fields (data-k) are in index.html and are handled by app.js like those on the right side.
 'use strict';
 
-/** Ein Bereich mit Seiten links und einer Suche darüber, die alle Seiten durchsucht: „Einstellungen“ und „KI“.
- *  `wechsel(neu, alt)` läuft nach dem Umschalten, `vorSuche()` füllt Felder, die sonst erst beim Öffnen gefüllt würden. */
+/**
+ * An area with pages on the left and a search above them that goes through all pages.
+ * `onSwitch(next, old)` runs after switching, `beforeSearch()` fills fields that would otherwise only be filled when opened.
+ */
 function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, erste: firstOne, wechsel: onSwitch = () => {}, vorSuche: beforeSearch = () => {} }) {
   const pages = [...box.querySelectorAll('.ein-teil')], buttons = [...nav.querySelectorAll('button')], knows = id => pages.some(s => s.dataset.seite === id);
   let current = knows(load(KEY)) ? load(KEY) : firstOne;
   const name = id => Language.raw(nav.querySelector(`[data-seite="${id}"] span`));
   function paint() {
-    if (pages.find(s => s.dataset.seite === current).hidden) current = firstOne; // dieses Programm kann den Bereich nicht
+    if (pages.find(s => s.dataset.seite === current).hidden) current = firstOne; // this app cannot do that part
     const searching = !!field.value.trim();
     for (const s of pages) s.classList.toggle('on', s.dataset.seite === current);
     for (const k of buttons) if (!searching && k.dataset.seite === current) k.setAttribute('aria-current', 'page'); else k.removeAttribute('aria-current');
@@ -27,9 +29,9 @@ function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, er
     onSwitch(id, old);
   }
 
-  // ───────── Suche über alle Seiten ─────────
+  // ───────── Search across all pages ─────────
   const matches = (n, q) => !!n && `${n.textContent} ${Language.raw(n)} ${[...n.querySelectorAll('[placeholder]')].map(x => x.placeholder).join(' ')}`.toLowerCase().includes(q);
-  const rowsIn = part => [...part.querySelectorAll('.row, .dirlist, .knopfzeile, .up-kopf')].filter(r => !r.parentElement.closest('.row, .up-neu'));
+  const rowsIn = part => [...part.querySelectorAll('.row')].filter(r => !r.parentElement.closest('.row'));
   function search() {
     const q = field.value.trim().toLowerCase();
     box.classList.toggle('sucht', !!q);
@@ -51,7 +53,7 @@ function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, er
     empty.hidden = !q || n > 0;
     paint();
   }
-  /** Namen der passenden Zeilen, für den Hinweis an anderer Stelle */
+  /** Names of the matching rows, for the hint in another place */
   const hits = q => pages.filter(s => !s.hidden).flatMap(rowsIn).filter(r => r.matches('.row') && !r.closest('[hidden]:not(main)') && matches(r, q)).map(r => Language.raw(r.querySelector('span')?.firstChild).trim()).filter(Boolean);
   field.addEventListener('input', () => { scroller.scrollTop = 0; search(); });
   nav.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) page(b.dataset.seite); });
@@ -63,7 +65,7 @@ function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, er
     z.focus();
     page(z.dataset.seite);
   });
-  /** Strg+F und Esc im Suchfeld; true = erledigt */
+  /** Ctrl+F and Esc in the search field; true = done */
   function onKey(ev) {
     if (ev.ctrlKey && ev.key.toLowerCase() === 'f') { field.focus(); field.select(); return true; }
     if (ev.key !== 'Escape' || !field.value) return false;
@@ -80,7 +82,7 @@ const SettingsArea = (() => {
   const field = $('#ein-suche'), B = pagedArea({ box: $('#ansicht-einstellungen'), nav: $('#ein-nav'), lauf: $('#ein-lauf'), feld: field, leer: $('#ein-leer'), KEY: 'gpu2pass.einstellungen.v1', erste: 'allgemein' }), { suche: search } = B;
   let before = 'video';
   const page = id => B.seite(id);
-  /** Bereich öffnen, wahlweise auf einer bestimmten Seite. */
+  /** Open the area, on a certain page if wanted. */
   function open(id) { if (id) page(id); showArea('einstellungen'); }
   function find(q) { field.value = q; showArea('einstellungen'); search(); field.focus(); }
   addArea({ id: 'einstellungen', name: 'Einstellungen', show: () => { syncForm(); search(); },

@@ -1,8 +1,8 @@
 /* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Mediathek: Übersicht aller Videos in den gewählten Ordnern. Farben und Abstände kommen aus den Variablen in style.css.
-   Drei Flächen (links Orte, Mitte Videos, rechts Angaben), darauf Blätter (.mt-block). */
+/* Library: overview of all videos in the chosen folders. Colours and distances come from the variables in style.css.
+   Three surfaces (places on the left, videos in the middle, details on the right) with sheets on them (.mt-block). */
 #ansicht-mediathek { background: var(--bg); border-block: var(--fuge) solid var(--bg); }
 .mt { position: relative; display: grid; grid-template-columns: 224px minmax(0, 1fr) 300px; gap: var(--fuge); height: 100%; --innen: 10px; --lage: 10px; --zeile: 34px; }
 :root[data-dichte=kompakt] .mt { --innen: 8px; --lage: 6px; --zeile: 26px; }
@@ -14,7 +14,7 @@
 .mt svg.linie { fill: none; }
 .mt-block { border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
 
-/* Links: Seiten, Ordner, Sammlungen – je Gruppe ein Blatt */
+/* Left: pages, folders, collections, one sheet per group */
 .mt-rand { display: flex; flex-direction: column; }
 .mt-rand-kopf { display: flex; align-items: center; padding: 10px var(--innen); }
 .mt-rand-kopf .icon svg { stroke-width: 3; }
@@ -41,7 +41,7 @@
 .mt-tab[data-weg] span { text-decoration: line-through; }
 .mt-tab:focus-visible { outline-offset: -2px; }
 
-/* Mitte: oben suchen, darunter ordnen */
+/* Middle: search at the top, order below */
 .mt-mitte { display: flex; flex-direction: column; container: mitte / inline-size; }
 .mt-kopf { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 10px 12px 6px 16px; }
 .mt-kopf h2 { flex: none; max-width: 46%; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
@@ -165,7 +165,7 @@
 .mt-nichts p { font-size: 12.5px; line-height: 1.5; text-wrap: balance; }
 .mt-mehr-zeilen { margin-top: 10px; }
 
-/* Kalender */
+/* Calendar */
 .mt-kalender { display: grid; gap: 4px; max-width: 940px; margin: 2px 0 8px; padding: 10px 12px 12px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .mt-kal-zeile { display: grid; grid-template-columns: 54px repeat(12, minmax(0, 1fr)); gap: 4px; text-align: center; }
 .mt-kal-zeile.kopf { color: var(--faint); }
@@ -177,7 +177,7 @@
 .mt-kal-wahl { display: flex; align-items: center; gap: 10px; margin: 10px 2px 0; }
 .mt-kal-wahl b { font: 600 15px var(--zahl); }
 
-/* Rechts: Bild und Tun, dann Merken, dann Angaben */
+/* Right: picture and actions, then notes, then details */
 .mt-rechts { display: flex; flex-direction: column; gap: var(--lage); padding: var(--innen) 0 var(--innen) var(--innen); overflow-y: auto; scrollbar-gutter: stable; }
 .mt-rechts > * { flex: none; }
 .mt-rechts .mt-block { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
@@ -230,7 +230,7 @@
 .mt-fassungen b { font-weight: 600; }
 .mt-fassungen i { color: var(--muted); font-style: normal; text-align: right; }
 
-/* Eigene Seiten: Speicherplatz, Doppelte, Übersicht */
+/* Pages of their own: disk space, duplicates, overview */
 .mt-eigen { padding: 2px 12px 12px; scrollbar-gutter: stable; }
 .mt-eigen > section, .mt-eigen .stat-paar > section, #mt-ueberblick > .mt-karte-kopf { max-width: 1280px; margin: 0 0 var(--lage); padding: 14px 16px 16px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
 .mt-eigen h3 { font-size: 15px; }
@@ -285,7 +285,7 @@
 .mt-saeulen-fuss { display: flex; gap: 3px; color: var(--faint); font-size: 11px; }
 .mt-saeulen-fuss span { flex: 1; min-width: 0; white-space: nowrap; }
 
-/* Abspieler */
+/* Player */
 .mt-spieler { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #000; }
 .mt.spielt > :not(.mt-spieler) { visibility: hidden; }
 .mt-buehne { position: relative; flex: 1; min-height: 0; background: #000; }
@@ -304,7 +304,7 @@
 .mt-spieler:fullscreen.ruht { cursor: none; }
 .mt-spieler:fullscreen.ruht .mt-sp-leiste { opacity: 0; }
 
-/* Fenster */
+/* Windows */
 .mt-textfeld { width: 100%; height: 32px; margin: 14px 0 18px; }
 .mt-plan-felder { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 12px; }
 .mt-pf { display: grid; gap: 3px; flex: 1 1 160px; color: var(--muted); font-size: 12.5px; }
@@ -327,9 +327,3 @@
 @media (max-width: 1180px) { .mt { grid-template-columns: 200px minmax(0, 1fr) 256px; } .mt.ohne-rechts { grid-template-columns: 200px minmax(0, 1fr); } .mt-tab { gap: 7px; padding-right: 6px; } .mt-rand-kopf { padding-right: 4px; } .mt-rand-kopf .btn { padding: 0 9px; font-size: 12.5px; } .mt-sp-weiter span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mt-spieler:fullscreen .mt-sp-leiste { transition: none; } }
 
-/* Signatur (signatur.js): Abzeichen „GPU2Pass“ und das Fenster zum nachträglichen Signieren */
-/* Was die KI weiß (mediathek.ki.js): Titel und Treffer unter dem Bild, „Was passiert?“ in den Angaben */
-.mt-inhaltlich h3 i { flex: none; min-width: 22px; padding: 0 5px; border-radius: var(--r-xs); background: var(--raise-2); color: var(--text); font: 11px/16px var(--zahl); font-variant-numeric: tabular-nums; text-align: center; }
-.mt mark { border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text); }
-.mt-inhaltlich h3 { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; line-height: 1.3; }
-.mt-inhaltlich h4 { margin: 0 0 2px; color: var(--faint); font: 600 12px var(--zahl); }

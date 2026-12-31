@@ -1,10 +1,10 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Filmstreifen mit zwei Griffen: Anfang und Ende wählen, in der Mitte das Stück verschieben, daneben klicken setzt den Zeiger.
-// Benutzt von „Teilen“ und „Wunschgröße“. Aussehen: teilen.css (.tei-streifen).
-//   const s = Streifen(element, { aendern(von, bis, was), springe(t), halt() });   was = 'von' | 'bis' | 'beide'
-//   s.zeige({ dauer, von, bis })   s.zeiger(t)   s.bilder(['pfad', …])   s.punkte([Sekunden], aktiv, nr => …)
+// GPU2Pass Open – filmstrip with two handles: choose start and end, move the part by its middle, click beside it to set the playhead.
+// Used by "Target size". Look: misc.css (.tei-streifen).
+//   const s = Filmstrip(element, { onChange(from, to, what), seekTo(t), halt() });   what = 'von' (start) | 'bis' (end) | 'beide' (both)
+//   s.show({ duration, von, bis })   s.cursor(t)   s.pictures(['path', …])   s.marks([seconds], active, nr => …)
 'use strict';
 function Filmstrip(el, { onChange, seekTo, halt = () => {} }) {
   let s = null;
@@ -55,7 +55,7 @@ function Filmstrip(el, { onChange, seekTo, halt = () => {} }) {
     show, setze: setEdge,
     cursor: t => { q('.tei-zeiger').style.left = s ? p(t) : '0'; },
     pictures: l => { q('.tei-bilder').innerHTML = l.map(x => `<img src="${esc(fileUrl(x))}" alt="" draggable="false">`).join(''); },
-    /** Bild zu einer Zeit, solange es Bilder gibt */
+    /** Picture for a time, as long as there are pictures */
     pictureAt(t) { const l = el.querySelectorAll('.tei-bilder img'); return l[clamp(Math.floor(t / (s?.duration || 1) * l.length), 0, l.length - 1)]?.src || ''; },
     marks(l, active = -1, clicked = null) {
       const n = q('.tei-punkte');

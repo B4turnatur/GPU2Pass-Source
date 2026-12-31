@@ -1,11 +1,11 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – kleines Fenster, wach halten, was nach der Liste passiert, Ergebnisse mit der Maus herausziehen.
-// Gegenstück in Rust: main.rs → klein(), finish_action(), drag_files(); win.rs; liste.rs
+// GPU2Pass Open – small window, keeping the PC awake, what happens after the list, dragging results out with the mouse.
+// Counterpart in Rust: main.rs, win.rs, liste.rs
 'use strict';
 
-// ───────── Kleines Fenster: nur Fortschritt, Restzeit, Pause und Abbrechen ─────────
+// ───────── Small window: only progress, time left, pause and cancel ─────────
 const MiniWindow = (() => {
   let on = false, running = false;
   async function setMini(wanted) {
@@ -36,7 +36,7 @@ const MiniWindow = (() => {
     paintFront();
     invoke('klein', { an: true, vorn: S.app.klein_vorn }).catch(e => toast(e, true));
   };
-  // Alles andere ist hier nicht zu sehen, also darf auch keine Taste darauf wirken
+  // Nothing else is visible here, so no key may act on it either
   window.addEventListener('keydown', ev => {
     if (!on || $('dialog[open]')) return;
     if (ev.key === 'Escape') closeMini();
@@ -48,10 +48,10 @@ const MiniWindow = (() => {
   return { open, close: closeMini };
 })();
 
-// ───────── PC wach halten, solange gearbeitet oder auf einen geplanten Start gewartet wird ─────────
+// ───────── Keep the PC awake while it is working or waiting for a planned start ─────────
 const KeepAwake = (() => {
   let sent = false;
-  /** Läuft bei jedem Zeichnen der Fußleiste; gemeldet wird nur eine Änderung. */
+  /** Runs with every redraw of the bar at the bottom; only a change is reported. */
   function sync() {
     const wanted = S.app.wach && ((state.running || extra.current && !extra.current.still) && (!state.paused || AutoPause.wartet));
     if (wanted === sent) return;
@@ -61,7 +61,7 @@ const KeepAwake = (() => {
   return { sync };
 })();
 
-// ───────── Wenn alles fertig ist ─────────
+// ───────── When everything is done ─────────
 const AfterRun = (() => {
   const GRACE_MS = 60e3;
   const KIND = {
@@ -69,7 +69,7 @@ const AfterRun = (() => {
     sleep: ['PC geht schlafen', 'Alles ist verarbeitet. Der PC geht in {} Sekunden schlafen.', 'Nicht schlafen legen', 'Der PC bleibt an.'],
     hibernate: ['PC geht in den Ruhezustand', 'Alles ist verarbeitet. Der PC geht in {} Sekunden in den Ruhezustand.', 'Kein Ruhezustand', 'Der PC bleibt an.'],
   };
-  /** Herunterfahren plant Windows selbst mit Frist, Schlafen und Ruhezustand löst nach derselben Frist das Fenster aus. */
+  /** Windows itself plans the shutdown with a grace period; sleep and hibernation are triggered by the window after the same period. */
   async function act(kind) {
     if (kind === 'exit') return invoke('finish_action', { kind });
     if (!KIND[kind]) return;
@@ -85,7 +85,7 @@ const AfterRun = (() => {
       if (state.running || extra.current) return toast('Es läuft wieder etwas, der PC bleibt an.');
       invoke('finish_action', { kind }).catch(e => toast(e, true));
     }, 500);
-    // So lange sichtbar, bis man sich entschieden hat (ein Hinweis unten könnte überdeckt werden)
+    // Visible until somebody has decided (a note at the bottom could be covered)
     stopped = await ask({ title: title, text: text(), ok: no, cancel: 'Ist gut' });
     pending = false;
     if (!stopped) return;
@@ -94,26 +94,26 @@ const AfterRun = (() => {
     toast(calledOff);
   }
   act.GRACE = GRACE_MS;
-  /** Was dieser PC nicht kann, ist in der Auswahl gesperrt. */
+  /** What this PC cannot do is locked in the choice. */
   callModule('liste', 'energie').then(r => {
     for (const [v, works] of [['sleep', r.schlaf], ['hibernate', r.ruhe]]) { const o = $(`[data-k="app.when_done"] option[value=${v}]`); o.disabled = !works; if (!works) o.title = 'Das kann dieser PC nicht oder es ist in Windows ausgeschaltet.'; }
   }).catch(() => {});
   return { act };
 })();
 
-// ───────── Fertige Dateien mit der Maus herausziehen ─────────
+// ───────── Drag finished files out with the mouse ─────────
 const DragOut = (() => {
   let on = false, drag = null;
   const go = files => dragPaths(finishedFiles(files).flatMap(f => f.result.outputs));
-  /** Dateien aus dem Fenster in ein anderes Programm ziehen. Es entsteht immer eine Kopie, das Original bleibt liegen. */
+  /** Drag files out of the window into another program. That always makes a copy, the original stays where it is. */
   async function dragPaths(paths) {
     if (on || !paths.length) return false;
     on = true;
     try { if (await invoke('drag_files', { paths })) toast(paths.length === 1 ? 'Datei abgelegt.' : `${paths.length} Dateien abgelegt.`); } catch (e) { toast(e, true); }
-    setTimeout(() => { on = false; }, 100); // die Ereignisse vom Ablegen im eigenen Fenster kommen etwas später
+    setTimeout(() => { on = false; }, 100); // the events of dropping in our own window arrive a little later
     return true;
   }
-  // Griff beim Ergebnis
+  // handle next to the result
   $('#result').addEventListener('pointerdown', ev => { if (ev.button === 0 && ev.target.closest('[data-act=ziehen]')) drag = { x: ev.clientX, y: ev.clientY }; });
   $('#result').addEventListener('dragstart', ev => ev.preventDefault());
   window.addEventListener('pointermove', ev => {
@@ -122,7 +122,7 @@ const DragOut = (() => {
     if (ev.buttons & 1 && cur()) go([cur()]);
   });
   window.addEventListener('pointerup', () => { drag = null; });
-  /** Zeile der Liste über den Rand des Fensters gezogen: fertige Dateien wandern hinaus statt umzusortieren. */
+  /** Row of the list dragged beyond the edge of the window: finished files move out instead of being reordered. */
   const leavesWindow = (ev, f) => (ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight) && finishedFiles(dragged(f)).length > 0;
   return { go, dragPaths, leavesWindow, get on() { return on; } };
 })();

@@ -1,44 +1,44 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Mehrfachauswahl in der Warteschlange: anklicken wie im Windows-Explorer, Tasten, Leiste und Sammelaktionen.
+// GPU2Pass Open – multiple selection in the queue: click as in Windows Explorer, keys, bar and actions for many files.
 'use strict';
 
-// `state.sel` bleibt die Datei in der Vorschau und gehört immer zur Auswahl. `picks.anchor` = von hier aus zählt Umschalt+Klick.
-// `picks.hot` = zuletzt wurde in die Liste geklickt. Klicks geben den Fokus absichtlich frei, daher muss man sich das merken.
+// `state.sel` stays the file in the preview and always belongs to the selection. `picks.anchor` = Shift+click counts from here.
+// `picks.hot` = the last click was in the list. Clicks release the focus on purpose, so this has to be remembered.
 const picks = { ids: new Set(), anchor: null, hot: false };
-const picked = () => many() ? Groups.order().filter(f => picks.ids.has(f.id)) : state.files.filter(f => picks.ids.has(f.id)); // in der Reihenfolge der Anzeige
+const picked = () => many() ? Groups.order().filter(f => picks.ids.has(f.id)) : state.files.filter(f => picks.ids.has(f.id)); // in the order shown
 const many = () => picks.ids.size > 1;
 const nFiles = n => `${n} ${n === 1 ? 'Datei' : 'Dateien'}`;
 
 function pickOnly(id) { picks.ids = new Set(id ? [id] : []); picks.anchor = id; }
-/** Verschwundene Dateien vergessen; die Vorschau-Datei gehört immer dazu. Läuft vor jedem Zeichnen der Liste. */
+/** Forget files that have disappeared; the preview file always belongs to it. Runs before every redraw of the list. */
 function syncPicks() {
   const here = new Set(state.files.map(f => f.id));
   for (const id of picks.ids) if (!here.has(id)) picks.ids.delete(id);
   if (!here.has(state.sel)) return;
   if (!picks.ids.has(state.sel)) picks.ids = new Set([state.sel]);
-  if (many()) { // Mehrere gewählt heißt immer: alle zu sehen. Beim Verarbeiten rutscht sonst etwas aus dem Filter und bliebe unsichtbar gewählt
+  if (many()) { // Several selected always means: all of them visible. Otherwise something would slip out of the filter while processing and stay selected unseen
     const v = new Set(Groups.visibleFiles().map(f => f.id));
     if (!v.has(state.sel)) pickOnly(state.sel); else for (const id of picks.ids) if (!v.has(id)) picks.ids.delete(id);
   }
   if (!here.has(picks.anchor)) picks.anchor = state.sel;
 }
-/** Auswahl setzen. `lead` kommt in die Vorschau – oder, wenn es nicht dazugehört, die nächstgelegene gewählte Datei. */
+/** Set the selection. `lead` goes into the preview, or if it does not belong to it, the nearest selected file. */
 function setPicks(ids, lead = state.sel) {
   picks.ids = new Set(ids);
   if (picks.ids.has(lead)) return lead === state.sel ? render() : select(lead, true);
   nextSel(state.files.findIndex(f => f.id === lead));
 }
-/** Neue Vorschau-Datei ab Stelle i: am liebsten eine, die noch gewählt ist, sonst die Nachbarin. */
+/** New preview file from position i: preferably one that is still selected, otherwise the neighbour. */
 function nextSel(i) {
   const j = state.files.findIndex((f, k) => k >= i && picks.ids.has(f.id)), rest = picked();
   if (rest.length) return select((state.files[j] || rest.at(-1)).id, true);
-  const v = new Set(Groups.visibleFiles()), near = state.files.find((f, k) => k >= i && v.has(f)) || state.files.findLast((f, k) => k < i && v.has(f)); // lieber eine, die zu sehen ist
+  const v = new Set(Groups.visibleFiles()), near = state.files.find((f, k) => k >= i && v.has(f)) || state.files.findLast((f, k) => k < i && v.has(f)); // rather one that is visible
   select((near || state.files[clamp(i, 0, state.files.length - 1)])?.id ?? null, false, true);
 }
 function pickRange(to, add) {
-  const l = Groups.visibleFiles(), indexOf = id => l.findIndex(f => f.id === id), b = indexOf(to), a = [picks.anchor, state.sel].map(indexOf).find(i => i >= 0) ?? b; // Anfang eingeklappt: dann ab hier
+  const l = Groups.visibleFiles(), indexOf = id => l.findIndex(f => f.id === id), b = indexOf(to), a = [picks.anchor, state.sel].map(indexOf).find(i => i >= 0) ?? b; // start is folded away: then from here
   const ids = l.slice(Math.min(a, b), Math.max(a, b) + 1).map(f => f.id);
   if (indexOf(picks.anchor) < 0) picks.anchor = l[a]?.id ?? to;
   setPicks(add ? [...picks.ids, ...ids] : ids, to);
@@ -49,16 +49,16 @@ function pickClick(id, ev) {
   if (ctrl) {
     const ids = new Set(picks.ids), out = ids.delete(id);
     if (!out) ids.add(id);
-    if (!ids.size) return; // die letzte bleibt gewählt
+    if (!ids.size) return; // the last one stays selected
     picks.anchor = id;
     return setPicks(ids, out && id !== state.sel ? state.sel : id);
   }
-  document.activeElement?.closest?.('.q-item')?.blur(); // einfacher Klick: die Tasten gehören wieder der Vorschau
+  document.activeElement?.closest?.('.q-item')?.blur(); // plain click: the keys belong to the preview again
   if (id !== state.sel) return select(id);
   pickOnly(id);
   render();
 }
-const pickAll = () => { const l = Groups.visibleFiles(); if (l.length) setPicks(l.map(f => f.id)); else if (state.files.length) toast('Alles ist eingeklappt. Zum Auswählen erst einen Ordner öffnen.'); }; // nur, was zu sehen ist
+const pickAll = () => { const l = Groups.visibleFiles(); if (l.length) setPicks(l.map(f => f.id)); else if (state.files.length) toast('Alles ist eingeklappt. Zum Auswählen erst einen Ordner öffnen.'); }; // only what is visible
 function pickInvert() {
   const ids = Groups.visibleFiles().filter(f => !picks.ids.has(f.id)).map(f => f.id);
   if (ids.length) { picks.anchor = ids[0]; setPicks(ids); } else unpick();
@@ -66,7 +66,7 @@ function pickInvert() {
 function unpick() { pickOnly(state.sel); render(); }
 window.addEventListener('pointerdown', ev => { if (!ev.target.closest('.menu, .toast, dialog')) picks.hot = !!ev.target.closest('.queue'); }, true);
 
-/** Tasten wie im Explorer: Eingabe öffnet, Rücktaste geht hinauf, Strg+X, Strg+V, Strg+Entf (Papierkorb). Entf allein nimmt nur aus der Liste. */
+/** Keys as in Explorer: Enter opens, Backspace goes up, Ctrl+X, Ctrl+V, Ctrl+Del (recycle bin). Del alone only takes files off the list. */
 function fileKey(ev) {
   const el = ev.target, row = el.closest?.('.q-item'), head = el.closest?.('.q-kopf')?.parentElement.dataset.k, free = el === document.body && picks.hot;
   if (ev.altKey || ev.shiftKey || ev.repeat || !row && head === undefined && !free && !el.closest?.('#q-pfad, #pick-bar')) return false;
@@ -79,7 +79,7 @@ function fileKey(ev) {
   fn();
   return true;
 }
-/** Tasten der Liste; true = erledigt. Gilt mit Fokus in der Liste oder solange nach einem Klick dort mehrere gewählt sind. */
+/** Keys of the list; true = done. Applies with the focus in the list, or as long as several are selected there after a click. */
 function pickKey(ev) {
   if (Groups.onKey(ev) || fileKey(ev)) return true;
   const row = ev.target.closest?.('.q-item'), free = ev.target === document.body && picks.hot, inList = row || ev.target.closest?.('#pick-bar') || free && many();
@@ -89,7 +89,7 @@ function pickKey(ev) {
   if (ctrl) { if ((inList || free || ev.target.closest?.('.q-kopf')) && !ev.shiftKey && ev.key.toLowerCase() === 'a') fn = pickAll; }
   else if (inList) {
     const to = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: last }[ev.key];
-    if (to !== undefined && !ev.shiftKey && Groups.kind()) fn = () => { // Überschriften liegen mit auf dem Weg
+    if (to !== undefined && !ev.shiftKey && Groups.kind()) fn = () => { // headings lie on the way too
       const r = Groups.visibleRows(), j = r.findIndex(x => x.f === cur()), z = r[clamp({ ArrowUp: j - 1, ArrowDown: j + 1, Home: 0, End: r.length - 1 }[ev.key], 0, r.length - 1)];
       if (z) { head = !!z.n; Groups.jumpTo(z); }
     };
@@ -101,11 +101,11 @@ function pickKey(ev) {
   if (!fn) return false;
   ev.preventDefault();
   fn();
-  if (!head && !(free && ev.key === 'Escape')) rows.get(state.sel)?.el.focus(); // ab hier steht die Tastatur wirklich in der Liste
+  if (!head && !(free && ev.key === 'Escape')) rows.get(state.sel)?.el.focus(); // from here on the keyboard really is in the list
   return true;
 }
 
-// ───────── Sammelaktionen: jede ist genau ein Rückgängig-Schritt, laufende Dateien bleiben unberührt ─────────
+// ───────── Actions for many files: each one is exactly one undo step, running files stay untouched ─────────
 const idle = files => files.filter(f => f.status !== 'running');
 const allOff = files => { const l = idle(files); return l.length > 0 && l.every(f => f.off); };
 const label = (n, one, more) => n === 1 ? `Datei ${one}` : `${n} Dateien ${more || one}`;
@@ -125,26 +125,26 @@ function removePicked() {
   if (cur()) render(); else nextSel(at);
   if (gone.size > 1) toast(`${gone.size} Dateien aus der Liste genommen – die Videos selbst bleiben, wo sie sind.`, false, { label: 'Rückgängig', fn: undo });
 }
-/** Neue Reihenfolge übernehmen, wenn sich wirklich etwas ändert. */
+/** Apply a new order if something really changes. */
 function reorder(list, n) {
   if (list.every((f, i) => f === state.files[i])) return;
   mark(label(n, 'verschoben'));
   state.files = list;
   render();
 }
-/** Auswahl nach oben (-1), unten (1) oder ganz nach oben ('top'); die Reihenfolge untereinander bleibt. In Gruppen bleibt jede Datei in ihrer. */
+/** Move the selection up (-1), down (1) or to the very top ('top'); their order among each other stays. In groups every file stays in its own. */
 function movePicked(where) {
   const sel = new Set(picked());
   reorder(Groups.shift(sel, where), sel.size);
 }
-/** Mit der Maus gezogen: `f` (und mit ihm die Auswahl aus derselben Gruppe, falls es dazugehört) vor die Datei an Stelle `to` der Gruppe legen. */
+/** Dragged with the mouse: put `f` (and with it the selection from the same group, if it belongs to it) in front of the file at position `to` of the group. */
 const dragged = f => picks.ids.has(f.id) ? picked() : [f];
 function dropAt(f, to) {
   const l = (Groups.leafNodes().find(b => b.files.includes(f))?.files || []).filter(x => Filter.matches(x)), list = dragged(f).filter(x => l.includes(x));
   const rest = l.filter(x => !list.includes(x)), at = l.slice(0, to).filter(x => !list.includes(x)).length;
   reorder(Groups.fill(state.files, l, [...rest.slice(0, at), ...list, ...rest.slice(at)]), list.length);
 }
-/** Schritt, der auch Stand, Ergebnis und eigene Einstellungen dieser Dateien zurückholen kann (siehe swapJobs). */
+/** Step that can also bring back state, result and own settings of these files (see swapJobs). */
 function markJobs(text, files, change) {
   const step = mark(text), what = files.map(f => [f, jobState(f)]);
   files.forEach(change);
@@ -152,7 +152,7 @@ function markJobs(text, files, change) {
   render();
 }
 const jobState = f => ({ status: f.status, result: f.result, error: f.error, custom: f.custom, fassung: f.fassung });
-/** Beim Rückgängigmachen/Wiederholen: alten Stand zurück; liefert den Gegenschritt. Was inzwischen neu verarbeitet wurde, behält sein Ergebnis. */
+/** For undo and redo: back to the old state; returns the opposite step. What has been processed again since keeps its result. */
 function swapJobs(jobs) {
   const same = (a, b) => a === b || ['ready', 'queued'].includes(a) && ['ready', 'queued'].includes(b);
   return jobs?.map(({ f, old, now, rev }) => {
@@ -171,7 +171,7 @@ const canAgain = f => ['done', 'error', 'cancelled'].includes(f.status) || worki
 function againAll(files) {
   if (files.length) markJobs(label(files.length, 'nochmal'), files, f => { f.status = working() ? 'queued' : 'ready'; f.result = f.prog = null; f.error = ''; f.nochmal = true; });
 }
-/** Eigene Einstellungen für alle setzen (Vorlage) bzw. verwerfen (null). */
+/** Set own settings for all of them (template) or drop them (null). */
 function setCustom(files, from) {
   const text = o => JSON.stringify(pickJob(o)), list = idle(files).filter(f => from ? !f.custom || text(f.custom) !== text(from) : f.custom);
   if (!list.length) return toast(from ? 'Die Einstellungen sind schon überall gleich.' : 'Hier gibt es nichts zu verwerfen.');
@@ -182,7 +182,7 @@ function setCustom(files, from) {
   });
   toast(from ? `Einstellungen auf ${nFiles(list.length)} übertragen.` : `${nFiles(list.length)} wieder mit den allgemeinen Einstellungen.`);
 }
-/** Nur die Auswahl verarbeiten. Ausgelassene machen dafür wieder mit, Fertige kommen nur auf Nachfrage nochmal dran. */
+/** Process only the selection. Skipped ones take part for this, finished ones only run again after a question. */
 async function startPicked(redo = false) {
   if (state.running || !state.tools) return toast(state.running ? 'Erst wenn der laufende Durchgang fertig ist.' : 'ffmpeg fehlt.');
   const all = picked(), join = S.mode === 'join', todo = join || redo ? all : all.filter(f => f.status !== 'done');
@@ -193,22 +193,22 @@ async function startPicked(redo = false) {
   if (state.running && (off || done)) toast([off && `${off} ausgelassene ${off === 1 ? 'Datei macht' : 'Dateien machen'} wieder mit`, done && `${done} schon fertig, übersprungen`].filter(Boolean).join(' · ') + '.');
 }
 
-// ───────── Leiste und Menü ─────────
+// ───────── Bar and menu ─────────
 function paintPicks() {
   const bar = $('#pick-bar'), list = many() ? picked() : [], what = bar.hidden;
   bar.hidden = !list.length;
   if (!list.length) return;
   const free = idle(list), text = `${list.length} gewählt`;
-  if ($('#pick-n').textContent !== text) $('#pick-n').textContent = text; // sonst liest ein Vorleseprogramm es ständig neu vor
+  if ($('#pick-n').textContent !== text) $('#pick-n').textContent = text; // otherwise a screen reader reads it out over and over
   $('#pick-size').textContent = fmtBytes(list.reduce((a, f) => a + f.info.size, 0));
   $('#pick-off').textContent = allOff(list) ? 'Mitmachen' : 'Auslassen';
   $('#pick-off').disabled = $('#pick-del').disabled = !free.length;
   $('#pick-start').disabled = state.running || !state.tools;
-  const done = Replace.ready(list).length; // sind alle Gewählten fertig, gibt es nichts zu starten
+  const done = Replace.ready(list).length; // if all selected ones are done, there is nothing to start
   $('#pick-ersetzen').hidden = !done;
   $('#pick-ersetzen').textContent = `${done} ersetzen …`;
   $('#pick-start').hidden = done === list.length;
-  if (what) rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' }); // die Leiste nimmt unten Platz weg
+  if (what) rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' }); // the bar takes away space at the bottom
 }
 $('#pick-off').onclick = () => setOff(picked(), !allOff(picked()));
 $('#pick-start').onclick = () => startPicked();
@@ -217,12 +217,12 @@ $('#pick-ersetzen').onclick = () => Replace.fromList(picked());
 $('#btn-ersetzen').onclick = () => Replace.fromList();
 $('#pick-none').onclick = unpick;
 
-// ───────── Rahmen aufziehen: von einer leeren Stelle aus, in „Details“ auch neben dem Namen ─────────
+// ───────── Draw a frame: from an empty spot, in "Details" also from beside the name ─────────
 const Marquee = (() => {
   const box = $('#queue-list'), el = Object.assign(document.createElement('div'), { className: 'q-rahmen', hidden: true });
   document.body.append(el);
   let r = null;
-  /** Beginnt hier ein Rahmen statt eines Ziehens? */
+  /** Does a frame begin here instead of a drag? */
   function takes(ev) {
     const row = ev.target.closest('.q-item');
     if (ev.target.closest('button, .q-kopf, .d-kopf')) return false;
@@ -251,7 +251,7 @@ const Marquee = (() => {
     r.ev = ev;
     clearInterval(r.uhr);
     const pace = ev.clientY < b.top + 24 ? -14 : ev.clientY > b.bottom - 24 ? 14 : 0;
-    if (pace) r.uhr = setInterval(() => { box.scrollTop += pace; paint(r.ev); }, 16); // läuft weiter, auch wenn die Maus am Rand stillsteht
+    if (pace) r.uhr = setInterval(() => { box.scrollTop += pace; paint(r.ev); }, 16); // goes on even while the mouse rests at the edge
     paint(ev);
   });
   function end(ev) {
@@ -259,7 +259,7 @@ const Marquee = (() => {
     r = null;
     if (!a) return;
     clearInterval(a.uhr);
-    if (!a.on) { if (a.leer && ev.type === 'pointerup' && many()) unpick(); return; } // Klick ins Leere hebt die Mehrfachauswahl auf
+    if (!a.on) { if (a.leer && ev.type === 'pointerup' && many()) unpick(); return; } // a click into empty space clears a multiple selection
     el.hidden = true;
     box.querySelectorAll('.im-rahmen').forEach(n => n.classList.remove('im-rahmen'));
     box.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true });

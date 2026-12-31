@@ -1,21 +1,21 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – „Suchen und ausführen“ (Strg+K): alle Aktionen, Profile, Arbeitsbereiche, Einstellungen und Dateien an einer Stelle.
-// Andere Module hängen eigene Einträge an: Palette.quelle(() => [{ gruppe: 'Editor', text: 'Neue Spur', taste: 'T', fn: () => … }])
+// GPU2Pass Open – "Search and run" (Ctrl+K): all actions, profiles, areas, settings and files in one place.
+// Other parts add entries of their own: Palette.source(() => [{ group: 'Warteschlange', text: 'Liste filtern', key: 'Strg L', fn: () => … }])
 'use strict';
 const Palette = (() => {
   const dlg = $('#palette'), field = $('#pal-q'), list = $('#pal-liste'), KEY = 'gpu2pass.palette.v1', sources = [];
   let all = [], hits = [], choice = 0, recent = Array.isArray(load(KEY)) ? load(KEY) : [];
-  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), short = s => plain(s).replace(/([aou])e/g, '$1'); // „schaerfen“ findet auch „Schärfen“
-  /** Aktion, die nur in „Verkleinern“ Sinn ergibt: vorher dorthin wechseln. */
+  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), short = s => plain(s).replace(/([aou])e/g, '$1'); // "schaerfen" finds "Schärfen" as well
+  /** An action that only makes sense in the area of the queue: go there first. */
   const inShrink = fn => () => { if (currentArea !== 'video') showArea('video'); fn(); };
-  /** Vorhandener Knopf als Eintrag; fehlt, wenn er gerade nichts tun kann. */
+  /** An existing button as an entry; missing while it cannot do anything. */
   const button = (id, text, key, group = 'Aktionen') => {
     const b = $(id);
     return !b.disabled && !b.closest('[hidden]:not(main)') && { group, text, key, fn: inShrink(() => b.click()) };
   };
-  const along = id => { const t = Shortcuts.keyFor(id).replaceAll('+', ' '); return t || undefined; }; // die gerade gültige Taste
+  const along = id => { const t = Shortcuts.keyFor(id).replaceAll('+', ' '); return t || undefined; }; // the key that applies right now
   function collect() {
     const f = cur(), fromMenu = (group, items, prefix = '') => items.filter(x => x && x !== '-' && !x.off).map(x => ({ group, text: prefix + x.label, fn: inShrink(x.fn) }));
     const profile = [...Object.keys(profiles), ...Object.keys(BUILTIN), ...Object.keys(SHARE).filter(n => !NEEDS[n] || has(NEEDS[n]))];
@@ -51,9 +51,9 @@ const Palette = (() => {
       ...sources.flatMap(q => { try { return q() || []; } catch (e) { log('Suchen', String(e)); return []; } }),
       ...settingRows,
       ...state.files.map(x => ({ group: 'Dateien', own: true, text: x.info.name, hints: x.path, info: fmtBytes(x.info.size), fn: inShrink(() => { select(x.id); rows.get(x.id)?.el.scrollIntoView({ block: 'nearest' }); }) })),
-    ].filter(Boolean).map(e => ({ ...e, id: e.text, text: e.eigen ? e.text : Language.t(e.text) })); // `id` = deutsch, für „Zuletzt benutzt“ und die Suche
+    ].filter(Boolean).map(e => ({ ...e, id: e.text, text: e.eigen ? e.text : Language.t(e.text) })); // `id` = German, for "Recently used" and the search
   }
-  /** Jedes Wort muss vorkommen; Treffer am Anfang des Namens oder eines Wortes zählen mehr. */
+  /** Every word has to occur; hits at the start of the name or of a word count more. */
   function scoreOf(e, words) {
     let sum = 0;
     e.index ??= { text: plain(e.text), rest: plain([e.group, e.hints, e.info].filter(Boolean).flatMap(x => [Language.t(x), x]).join(' ') + ` ${e.id}`) };
@@ -63,7 +63,7 @@ const Palette = (() => {
     }
     return sum - (e.weg ? .5 : 0) + (recent.includes(e.id) ? .5 : 0);
   }
-  /** Fundstellen hervorheben – auf dem Originaltext, daher nur bei gleicher Länge (Umlaute bleiben sonst verschoben). */
+  /** Highlight the hits, on the original text, hence only if the length is the same (umlauts would shift them otherwise). */
   function highlight(text, words) {
     const k = plain(text);
     if (k.length !== text.length) return esc(text);
@@ -75,7 +75,7 @@ const Palette = (() => {
     const words = field.value.split(/\s+/).filter(Boolean).map(w => [plain(w), short(w)]);
     if (words.length) {
       hits = all.map(e => ({ e, p: scoreOf(e, words) })).filter(x => x.p).sort((a, b) => b.p - a.p).slice(0, 60).map(x => x.e);
-    } else { // ohne Eingabe: zuletzt Benutztes, dann das Naheliegende
+    } else { // without input: recently used, then the obvious
       const fresh = recent.map(t => all.find(e => e.id === t)).filter(Boolean);
       hits = [...fresh.map(e => ({ ...e, group: 'Zuletzt benutzt' })), ...all.filter(e => !fresh.includes(e) && ['Aktionen', 'Arbeitsbereiche', 'Art', 'Profile'].includes(e.group))];
     }
@@ -121,10 +121,10 @@ const Palette = (() => {
     ev.preventDefault();
   });
   list.addEventListener('pointermove', ev => { const z = ev.target.closest('.pal-zeile'); if (z && +z.dataset.i !== choice) pick(+z.dataset.i, false); });
-  list.addEventListener('pointerdown', ev => ev.preventDefault()); // Fokus bleibt im Suchfeld
+  list.addEventListener('pointerdown', ev => ev.preventDefault()); // the focus stays in the search field
   list.addEventListener('click', ev => { const z = ev.target.closest('.pal-zeile'); if (z) go(+z.dataset.i); });
   $('#btn-palette').onclick = open;
-  // Vor allen anderen Kürzeln, damit es in jedem Arbeitsbereich gleich geht
+  // Before all other shortcuts, so that it works the same in every area
   window.addEventListener('keydown', ev => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== 'k') return;
     ev.preventDefault();

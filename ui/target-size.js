@@ -1,28 +1,28 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – the area "Wunschgröße" (target size): set a size in MB, compare your own video in several versions, adjust everything, take the best one.
-// Rechnen: src/target_size.rs (Befehle „proben“ und „nachmessen“, Auftrag „groesse“). Einstellungen: target-size.controls.js. Reihenfolge und Zwischenablage: target-size.run.js.
-// Aufbau: Gerüst · Maßband · Datei · Proben · Bühne · Bewegter Vergleich · Player · Rechte Seite · Zeichnen · Los · Bedienen.
+// GPU2Pass Open – the area "Target size": set a size in MB, compare your own video in several versions, adjust everything, take the best one.
+// Calculating: src/target_size.rs (commands "proben" and "nachmessen", job "groesse"). Settings: target-size.controls.js. Order and clipboard: target-size.run.js.
+// Structure: frame · ruler · file · samples · stage · moving comparison · player · right side · drawing · go · controls.
 'use strict';
 (() => {
   const L = SizeList, R = SizeControls, W = R.W, remember = R.remember, box = $('#ansicht-groesse'), call = (b, a) => callModule('groesse', b, a);
-  const { TARGETS, works } = SizeRun, PIECES = [15, 30, 60], BARS = 96, MEASURE_UP_TO = 25000; // so viele Bilder werden am Ende von selbst nachgemessen
+  const { TARGETS, works } = SizeRun, PIECES = [15, 30, 60], BARS = 96, MEASURE_UP_TO = 25000; // up to this many pictures are measured again on their own at the end
   const guess = r => r >= 999500 ? `${fmtNum(r / 1e6, r >= 99.95e6 ? 0 : 1)} Mbit/s` : `${fmtNum(r / 1000, 0)} kbit/s`;
   const mbText = mb => fmtNum(mb, mb % 1 && mb < 100 ? 1 : 0), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const taken = () => state.running || !!extra.current;
-  /** Worte zur gemessenen Güte; die schwächste Sekunde zählt so viel wie der Schnitt */
+  /** Words for the measured quality; the weakest second counts as much as the average */
   const WORDS = [[93, 'Fast wie das Original'], [85, 'Sehr gut'], [75, 'Gut'], [62, 'Etwas weich'], [45, 'Weich'], [0, 'Matschig']];
   const word = g => WORDS.find(([from]) => (g.mittel + g.schwach) / 2 >= from)[1];
   const TABS = [['fassung', 'Fassung'], ['encoder', 'Encoder'], ['bild', 'Bild'], ['ton', 'Ton'], ['datei', 'Ausgabe']];
 
-  // stand: leer → offen → laeuft → fertig
-  let j = null; // der gezeigte Eintrag der Liste (target-size.list.js): { pfad, info, von, bis, stueck, t, … }
-  let plan = null, samples = null, fresh = false, choice = null, spot = 0; // plan = Vorhersage, proben = letzte Messung, frisch = sie gilt genau für das, was eingestellt ist
+  // state: leer (empty) → offen (open) → laeuft (running) → fertig (done)
+  let j = null; // the entry of the list shown here (target-size.list.js): { pfad, info, von, bis, stueck, t, … }
+  let plan = null, samples = null, fresh = false, choice = null, spot = 0; // plan = prediction, samples = last measurement, fresh = it belongs exactly to what is set
   let view = 'film', divider = 50, run = null, result = null, nr = 0, timer1 = 0, timer2 = 0, auto = false;
   let pace = 1, loop = true, moving = false;
 
-  // ───────── Gerüst ─────────
+  // ───────── Frame ─────────
   const icon = (p, full = false) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}" class="${full ? '' : 'strich'}"/></svg>`;
   const button = (act, title, p, full) => `<button type="button" class="icon" data-tu="${act}" title="${title}" aria-label="${title.replace(/ \(.*/, '')}">${icon(p, full)}</button>`;
   const GAME = 'M8 5l11 7-11 7z', HALT = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
@@ -67,21 +67,21 @@
     changed();
   } });
 
-  // ───────── Maßband ─────────
-  /** Größe des gewählten Stücks im Original, in MB */
+  // ───────── Ruler ─────────
+  /** Size of the chosen piece in the original, in MB */
   const before = () => j ? j.info.groesse / 1e6 * (j.bis - j.von) / j.info.dauer : 0;
   const axisMax = () => j ? Math.max(30, j.info.groesse / 1e6) : 1000;
   const place = mb => clamp(Math.log(Math.max(mb, 1)) / Math.log(axisMax()), 0, 1);
   const round = mb => { const s = mb < 10 ? .5 : mb < 100 ? 1 : mb < 1000 ? 5 : 50; return Math.max(1, Math.round(mb / s) * s); };
-  /** kbit/s fürs Bild, die bei dieser Größe übrig bleiben */
+  /** kbit/s left for the picture at this size */
   const space = mb => Math.max(20, mb * 7840 / samples.laenge - samples.ton_k);
-  /** Güte einer Fassung bei anderer Größe, hochgerechnet aus der Messung. Mehr als der Deckel bringt nichts mehr. */
+  /** Quality of a version at another size, extrapolated from the measurement. More than the cap brings nothing. */
   function qualityAt(v, mb) {
     const [exponent, top] = samples.abstand, cap = v.deckel_k || Infinity, k = Math.min(space(mb), cap) / Math.min(v.bild_k, cap);
     const by = q => clamp(top - (top - q) * k ** -exponent, 0, 100);
     return { mittel: by(v.mittel), schwach: by(v.schwach) };
   }
-  /** Höhe der Balken: wie gut dieses Video bei dieser Größe aussieht. Ohne Messung ein ruhiger Anstieg. */
+  /** Height of the bars: how good this video looks at this size. Without a measurement a calm rise. */
   function height(mb) {
     if (!j) return .12 + .88 * (1 - Math.exp(-3.4 * place(mb)));
     if (!samples?.varianten.length) return .24 + .3 * place(mb);
@@ -99,7 +99,7 @@
     $('#gr-statt').textContent = status === 'fertig' ? `Fertig sind es ${fmtBytes(result.bytes)}` : j ? `statt ${fmtBytes(v * 1e6)}` : 'höchstens';
     const marker = $('#gr-marke');
     marker.hidden = !j;
-    // Unter dem Maßband ist nur für eins von beiden Platz
+    // There is only room for one of the two below the ruler
     const wa = box.querySelector('.gr-ziele .unten');
     if (wa) marker.hidden ||= Math.abs(place(v) - place(wa.dataset.mb)) < .24;
     if (j) { marker.style.left = `${place(v) * 100}%`; marker.textContent = j.bis - j.von < j.info.dauer - .06 ? 'dieses Stück im Original' : 'Original'; marker.dataset.rand = place(v) > .85 ? 'r' : place(v) < .1 ? 'l' : ''; }
@@ -116,7 +116,7 @@
     remember();
     changed();
   }
-  /** Ziehen mit der Maus: `fn(ev)` bei jeder Bewegung, bis losgelassen wird. */
+  /** Dragging with the mouse: `fn(ev)` on every movement until it is released. */
   function drag(n, ev, fn, end = () => {}) {
     n.setPointerCapture(ev.pointerId);
     const release = () => { n.removeEventListener('pointermove', fn); n.removeEventListener('pointerup', release); n.removeEventListener('pointercancel', release); end(); };
@@ -141,8 +141,8 @@
     if (next) setMb(next);
   });
 
-  // ───────── Datei ─────────
-  /** Von außen (Menüs, Mediathek): Video in die Liste legen und zeigen. War es schon fertig, geht es von vorn los. */
+  // ───────── File ─────────
+  /** From outside (menus, library): put a video into the list and show it. If it was finished already, it starts over. */
   async function open(path, { von: from, bis: to, mb } = {}) {
     if (!path) return;
     if (!works(path)) return toast('Dafür braucht es ein Video und eine NVIDIA-Karte mit H.264.', true);
@@ -154,7 +154,7 @@
     show(e);
     if (mb) setMb(mb);
   }
-  /** Eintrag der Liste auf die Bühne holen, null = Bühne leeren. */
+  /** Bring an entry of the list onto the stage, null = clear the stage. */
   async function show(e) {
     if (!e) { L.take(null); close(); return L.paint(); }
     const n = ++nr, info = e.info;
@@ -187,11 +187,11 @@
   function close() { nr++; clearTimeout(timer1); clearTimeout(timer2); call('proben_ab').catch(() => {}); setMoving(false); film.pause(); for (const x of [film, va, vb]) { x.removeAttribute('src'); x.load(); } j = plan = samples = result = null; gr.dataset.stand = 'leer'; paintTargets(); paint(); }
   const pick = () => L.addFiles();
 
-  // ───────── Proben ─────────
+  // ───────── Samples ─────────
   const request = (measure = true) => L.request(j, measure), jobKey = () => L.jobKey(j);
-  /** Etwas ist anders eingestellt: sofort neu zeichnen, die Vorhersage gleich holen, neu messen erst, wenn die Hand ruht. */
+  /** Something is set differently: redraw at once, get the prediction right away, measure again only once the hand rests. */
   function changed() {
-    if (j?.ersetzt) { L.save(); L.predict(); return paint(); } // sein Original gibt es nicht mehr, noch einmal rechnen machte es nur schlechter
+    if (j?.ersetzt) { L.save(); L.predict(); return paint(); } // its original no longer exists, calculating it again would only make it worse
     if (j && gr.dataset.stand === 'fertig') { gr.dataset.stand = 'offen'; result = null; Object.assign(j, { stand: 'offen', ergebnis: null }); loadFilm(j.pfad); seekTo(j.von); }
     L.save(); L.predict();
     if (j && fresh && samples?.kenn === jobKey()) return paint();
@@ -214,7 +214,7 @@
     if (!j || currentArea !== 'groesse' || run || fresh) return;
     if (taken()) return paint();
     const n = nr, w = request(), k = JSON.stringify(w);
-    if (measureNow.on === k) return; // läuft schon
+    if (measureNow.on === k) return; // already running
     const same = () => n === nr && j && jobKey() === k;
     measureNow.on = k;
     paint();
@@ -226,7 +226,7 @@
     if (!r?.varianten.length) { if (r) plan = r; fresh = !!r; samples = null; return paint(); }
     const first = !samples, old = choice !== null && samples?.varianten[choice], wasMoving = moving;
     plan = samples = { ...r, mb: w.mb, kenn: k }; fresh = true;
-    // Eine selbst gewählte Fassung bleibt gewählt, solange es sie noch gibt
+    // A version chosen by hand stays chosen as long as it still exists
     const sameAgain = old ? r.varianten.findIndex(v => v.seite === old.seite && v.fps === old.fps) : -1;
     choice = sameAgain >= 0 && auto ? sameAgain : r.beste;
     if (sameAgain < 0) auto = false;
@@ -236,15 +236,15 @@
     if (wasMoving) setMoving(true);
     if (first && film.paused && !result) { showView('bild'); sweepIn(); }
   }
-  /** Die gewählte Fassung gehört zum Video: So nimmt sie auch „Alle auf … bringen“, ohne noch einmal zu messen. */
+  /** The chosen version belongs to the video: that way "Bring all to …" uses it too, without measuring again. */
   function saveChoice(e = j) { const v = currentVersion(); if (v && fresh) e.wahl = { kenn: L.jobKey(e), seite: v.seite, fps: v.fps, stufe: v.stufe }; }
   listen('queue-done', () => setTimeout(() => { if (j && !fresh && !run && gr.dataset.stand !== 'fertig') measureNow(); }, 400));
 
-  // ───────── Bühne ─────────
+  // ───────── Stage ─────────
   function fallback() { const b = strip.pictureAt(j?.t || 0); $('#gr-ersatz').hidden = !b; if (b) $('#gr-ersatz').src = b; }
-  /** Zeit im Original zu einer Zeit im fertigen Video und zurück */
+  /** Time in the original for a time in the finished video, and back */
   const inOriginal = t => j.von + t * R.picture.speed, inResult = t => clamp((t - j.von) / R.picture.speed, 0, film.duration || 0);
-  /** `s` = Zeit im Original */
+  /** `s` = time in the original */
   function seekTo(s) {
     if (!j) return;
     j.t = clamp(s, 0, j.info.dauer);
@@ -300,18 +300,18 @@
   }
   function toSpot(n) { spot = (n + samples.stellen.length) % samples.stellen.length; const wasMoving = moving; setMoving(false); paint(); if (wasMoving) setMoving(true); }
   function parts(x) { divider = clamp(x, 0, 100); compareBox.style.setProperty('--split', `${divider}%`); $('#gr-linie').setAttribute('aria-valuenow', Math.round(divider)); }
-  /** Beim ersten Mal fährt die Linie von rechts in die Mitte: So sieht man, dass zwei Bilder da sind. */
+  /** The first time, the line travels from the right to the middle: that shows that there are two pictures. */
   function sweepIn() {
     if (calm()) return parts(50);
     const t0 = performance.now(), n = sweepIn.nr = (sweepIn.nr || 0) + 1;
     (function advance(t) { if (n !== sweepIn.nr) return; const k = clamp((t - t0) / 900, 0, 1); parts(100 - 50 * (1 - (1 - k) ** 4)); if (k < 1) requestAnimationFrame(advance); })(t0);
   }
-  // Lupe: x, y = Punkt der Bühne (0 bis 1), der beim Vergrößern stehen bleibt
+  // Magnifier: x, y = point of the stage (0 to 1) that stays put while zooming
   const lens = { z: 1, x: .5, y: .5 };
   function lensOpen(z, ev) {
     z = clamp(z, 1, 12);
     if (z < 1.04) z = 1;
-    if (ev && z > 1) { // die Stelle unter der Maus bleibt unter der Maus
+    if (ev && z > 1) { // the spot under the mouse stays under the mouse
       const r = compareBox.getBoundingClientRect(), s = [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
       ['x', 'y'].forEach((k, i) => { const p = lens[k] + (s[i] - lens[k]) / lens.z; lens[k] = clamp((s[i] - p * z) / (1 - z), 0, 1); });
     }
@@ -325,7 +325,7 @@
     b.setAttribute('aria-pressed', lens.z > 1); b.classList.toggle('an', lens.z > 1);
     b.textContent = lens.z > 1 ? `${fmtNum(lens.z, lens.z % 1 ? 1 : 0)}×` : 'Lupe';
   }
-  /** Ein Bildpunkt des Ergebnisses in voller Größe wäre ein Bildpunkt auf dem Schirm */
+  /** One pixel of the result in full size would be one pixel on the screen */
   const fullSize = () => { const v = $('#gr-orig'), r = compareBox.getBoundingClientRect(); return Math.max(2, v.naturalWidth / Math.max(1, Math.min(r.width, r.height * v.naturalWidth / v.naturalHeight)) / (window.devicePixelRatio || 1)); };
   {
     const line = $('#gr-linie');
@@ -333,7 +333,7 @@
       if (ev.button) return;
       sweepIn.nr = (sweepIn.nr || 0) + 1;
       const r = compareBox.getBoundingClientRect(), grip = ev.clientX - r.left - divider / 100 * r.width;
-      if (lens.z > 1 && Math.abs(grip) > 22) { // vergrößert: neben der Linie wird das Bild verschoben, die Linie bleibt stehen
+      if (lens.z > 1 && Math.abs(grip) > 22) { // zoomed in: beside the line the picture is moved, the line stays
         const x0 = ev.clientX, y0 = ev.clientY, from = { ...lens };
         compareBox.classList.add('schiebt');
         return drag(compareBox, ev, e => { lens.x = clamp(from.x - (e.clientX - x0) / r.width / (lens.z - 1), 0, 1); lens.y = clamp(from.y - (e.clientY - y0) / r.height / (lens.z - 1), 0, 1); paintLens(); }, () => compareBox.classList.remove('schiebt'));
@@ -346,8 +346,8 @@
     line.addEventListener('keydown', ev => { const by = { ArrowLeft: -2, ArrowRight: 2, Home: -100, End: 100 }[ev.key]; if (by) { ev.preventDefault(); ev.stopPropagation(); sweepIn.nr = (sweepIn.nr || 0) + 1; parts(divider + by); } });
   }
 
-  // ───────── Bewegter Vergleich ─────────
-  // Links läuft das Original an derselben Stelle mit, rechts die Probe. Beide sind nur eine Sekunde lang und laufen im Kreis.
+  // ───────── Moving comparison ─────────
+  // On the left the original runs along at the same spot, on the right the sample. Both are only a second long and loop.
   const canMove = () => !!samples?.orte && !!currentVersion()?.film && !result && !R.altered;
   const ready = v => new Promise((ok, bad) => {
     if (v.error) return bad();
@@ -366,7 +366,7 @@
     paintPlay();
     setPicture(va, fileUrl(j.pfad)); setPicture(vb, fileUrl(currentVersion().film));
     let firstOne = true;
-    /** Eine Runde: beide an den Anfang der Stelle, erst loslaufen, wenn beide bereit sind. Sonst hinkt eins die ganze Runde hinterher. */
+    /** One round: both to the start of the spot, and only off once both are ready. Otherwise one lags behind the whole round. */
     (async function round() {
       va.pause(); vb.pause();
       va.currentTime = from; vb.currentTime = im;
@@ -379,7 +379,7 @@
         if (n !== setMoving.nr || !moving) return;
         const t = vb.currentTime - im;
         if (vb.ended || va.ended || t >= long - .03) { if (loop) return void round(); return setMoving(false); }
-        const shiftS = t - (va.currentTime - from); // kleine Unterschiede über das Tempo ausgleichen, ein Sprung würde ruckeln
+        const shiftS = t - (va.currentTime - from); // even out small differences with the speed, a jump would stutter
         va.playbackRate = pace * (1 + clamp(shiftS * 3, -.4, .4));
         j.t = from + clamp(t, 0, long);
         paintTime();
@@ -397,7 +397,7 @@
     $('#gr-tc').textContent = fmtTime(result ? film.currentTime || 0 : t);
     $('#gr-tcd').textContent = fmtTime(result ? film.duration || 0 : j.info.dauer);
   }
-  /** `n` Bilder weiter; im Vergleich zur nächsten Stelle */
+  /** `n` frames on; in the comparison to the next spot */
   function nextFrame(n) {
     if (view === 'bild' && samples && !result) return toSpot(spot + Math.sign(n));
     film.pause();
@@ -410,14 +410,14 @@
   function photo() { if (j) snapshot(result ? { path: result.pfad, t: film.currentTime, fps: fps() } : { path: j.pfad, t: j.t, fps: fps() }); }
   const stage = $('#gr-buehne'), isFull = () => document.fullscreenElement === stage;
   async function full() { if (document.fullscreenElement) return document.exitFullscreen(); if (j) try { await stage.requestFullscreen(); } catch { toast('Vollbild ging gerade nicht. Bitte noch einmal versuchen.'); } }
-  { // im Vollbild verschwindet die Leiste beim Abspielen nach kurzer Zeit
+  { // in full screen the bar disappears shortly after playback starts
     let timer = 0;
     const wake = () => { clearTimeout(timer); stage.classList.remove('ruhig'); if (isFull()) timer = setTimeout(() => { if (isFull() && (moving || !film.paused) && !stage.querySelector('input:active')) stage.classList.add('ruhig'); }, 2500); };
     stage.addEventListener('pointermove', wake); document.addEventListener('fullscreenchange', wake); film.addEventListener('play', wake);
     box.querySelector('.gr-schau').addEventListener('dblclick', ev => { if (j && !ev.target.closest('.gr-leer, .cmp-div')) full(); });
   }
 
-  // ───────── Rechte Seite ─────────
+  // ───────── Right side ─────────
   const PAGES = [2160, 1440, 1080, 900, 720, 540, 480, 360], GUESSES = [240, 144, 120, 90, 60, 50, 30, 25, 24, 15];
   const picturesText = v => `${v.seite}p · ${Math.round(v.fps)} Bilder/s`;
   function fixedHtml() {
@@ -434,7 +434,7 @@
         <span><b>${picturesText(v)}</b><small>${word(g)}${i === samples.beste && l.length > 1 && v.fps > 45 && highest > g.mittel + 2 ? ', dafür flüssig' : ''}${i === samples.beste && l.length > 1 ? '<em>Empfohlen</em>' : ''}</small></span><output title="Gemessen am Original, 100 ist nicht zu unterscheiden. Schwächste Stelle: ${Math.round(g.schwach)}">${Math.round(g.mittel)}</output></button>`;
     }).join('')}</div>`;
   }
-  /** Die nackten Zahlen zur gewählten Fassung */
+  /** The bare numbers of the chosen version */
   function numbersHtml() {
     const v = currentVersion(), g = qualityAt(v, W.mb), k = Math.min(space(W.mb), v.deckel_k || Infinity), total = (k + samples.ton_k) * 125 * samples.laenge;
     const l = [['Bitrate Bild', guess(k * 1000)], ['Bitrate Ton', samples.ton_k ? `${samples.ton_k} kbit/s` : 'kein Ton'], ['Bits je Bildpunkt', fmtNum(k * 1000 / (v.breite * v.hoehe * v.fps), 3)], ['Qualitätsstufe', fresh ? `etwa CQ ${Math.round(v.stufe)}` : '…'],
@@ -478,7 +478,7 @@
     const tab = paintTabs();
     if (!tab) return;
     const focused = n.contains(document.activeElement) && document.activeElement.dataset;
-    if (focused?.fest && document.activeElement.matches(':open')) return; // eine offene Auswahl nicht wegzeichnen
+    if (focused?.fest && document.activeElement.matches(':open')) return; // do not draw over an open select
     let html;
     if (tab === 'fertig') html = doneHtml();
     else {
@@ -492,7 +492,7 @@
     if (focused) n.querySelector(focused.v !== undefined ? '[role=radio][aria-checked=true]' : focused.fest ? `[data-fest=${focused.fest}]` : focused.tu ? `[data-tu=${focused.tu}]` : 'button, select')?.focus();
   }
 
-  // ───────── Alles zeichnen ─────────
+  // ───────── Draw everything ─────────
   function paint() {
     const status = gr.dataset.stand, l = j?.info.dauer || 0;
     if (j) {
@@ -508,7 +508,7 @@
     if (on) measuring.lastElementChild.textContent = 'Wird ausprobiert …';
     const go = $('#gr-los'), sentence = $('#gr-los-text'), fits = plan && (plan.art === 'original' || plan.art === 'umpacken'), copied = W.datei.kopieren, st = L.batch, pending = L.pending(), several = st ? st.n > 1 : pending.length > 1, where = copied ? 'landet in der Zwischenablage' : W.datei.ort === 'ordner' ? 'wird gespeichert' : 'landet neben dem Original';
     const computing = status === 'laeuft' && run.anteil !== null, percent = $('#gr-prozent');
-    percent.hidden = !computing; go.hidden = computing; // Pause und Abbrechen stehen dann unten in der Leiste
+    percent.hidden = !computing; go.hidden = computing; // pause and cancel are in the bar at the bottom then
     if (computing) percent.textContent = `${Math.round(run.anteil * 100)} %`;
     go.classList.toggle('stop', !!st);
     go.textContent = !j ? 'Videos auswählen' : st ? 'Abbrechen' : several ? pending.some(e => e.eigen) ? `Alle ${pending.length} kleiner machen` : `Alle ${pending.length} auf ${mbText(W.mb)} MB` : status === 'fertig' ? pending.length ? 'Nächstes Video' : 'Weitere Videos' : fits ? 'Kopieren' : `Auf ${mbText(W.mb)} MB bringen`;
@@ -520,7 +520,7 @@
     for (const b of scopeRow.children) { const on = (b.dataset.fuer === 'eins') === !!j?.eigen; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = status === 'laeuft'; }
     gr.classList.toggle('mit-liste', L.all.length > 0);
   }
-  // ───────── Los ─────────
+  // ───────── Go ─────────
   async function go(only = null) {
     if (!j) return pick();
     if (L.batch) return L.halt();
@@ -533,14 +533,14 @@
     if (measureNow.on) call('proben_ab').catch(() => {});
     L.runList(l);
   }
-  /** Angaben zum fertigen Video, wie sie rechts stehen. */
+  /** Details of the finished video, as shown on the right. */
   async function resultOf(e, path, planControls) {
     const info = await call('info', { pfad: path }).catch(() => null), R2 = SizeControls.forFolder({ ...L.settingsFor(e), bild: e.bild });
     R2.info = e.info;
     return { pfad: path, bytes: info?.groesse || 0, fps: info?.fps, kopiert: L.batch?.n === 1 && W.datei.kopieren, messbar: !!info && pathKey(path) !== pathKey(e.pfad) && !R2.altered, plan: planControls,
       text: info ? `${Math.min(info.breite, info.hoehe)}p · ${Math.round(info.fps)} Bilder/s · ${{ h264: 'H.264', av1: 'AV1', hevc: 'HEVC' }[info.codec] || info.codec.toUpperCase()}` : '' };
   }
-  /** Gemerkte Ergebnisse vom letzten Mal kennen nur Pfad und Größe. Ist die Datei weg, steht das Video wieder offen da. */
+  /** Results remembered from last time only know path and size. If the file is gone, the video is open again. */
   async function complete(e) {
     const fits = await invoke('file_exists', { path: e.ergebnis.pfad }).catch(() => true);
     if (!fits) { Object.assign(e, { stand: 'offen', ergebnis: null }); L.paint(); if (j === e) show(e); return; }
@@ -550,8 +550,8 @@
   L.connect({
     show, mbText, only: e => go(e), result: resultOf,
     started(e) { if (j !== e) return paint(); film.pause(); setMoving(false); run = L.batch.jetzt; result = null; gr.dataset.stand = 'laeuft'; showView(samples ? 'bild' : 'film'); paint(); },
-    progressed(x) { if (run === x || !x.gesehen) { x.gesehen = true; paint(); } }, // einmal auch bei einem anderen Video: Der Hinweis rechts ändert sich
-    painted() { if (currentArea === 'groesse' && !L.batch) paint(); }, // „Alle 12 auf 10 MB“ zählt nur, was auch passt
+    progressed(x) { if (run === x || !x.gesehen) { x.gesehen = true; paint(); } }, // once for another video too: the note on the right changes
+    painted() { if (currentArea === 'groesse' && !L.batch) paint(); }, // "Bring all 12 to 10 MB" only counts what fits
     done(e) {
       if (j !== e) return paint();
       run = null;
@@ -568,7 +568,7 @@
     },
     finished() { paint(); if (j && !result && !fresh) measureNow(); },
   });
-  /** Das fertige Video Bild für Bild mit dem Original vergleichen. */
+  /** Compare the finished video with the original picture by picture. */
   async function measure() {
     const e = result;
     if (!e?.messbar || e.misst || e.messung) return;
@@ -584,7 +584,7 @@
       sekunden: true, scenes: seconds.length ? seconds.map((vmaf, k) => ({ start_s: k * e.messung.dauer, dauer_s: e.messung.dauer, vmaf })) : null });
   }
   async function folder() { const p = await T.dialog.open({ directory: true, defaultPath: W.datei.ordner || (j ? dirname(j.pfad) : undefined), title: 'Ordner auswählen' }); if (!p) return false; W.datei.ordner = p; remember(); paint(); return true; }
-  // ───────── Bedienen ─────────
+  // ───────── Controls ─────────
   function takePiece(s) { const l = j.info.dauer; j.stueck = s && s < l - .5 ? s : 0; j.von = j.stueck ? l - s : 0; j.bis = l; showView('film'); seekTo(j.von); changed(); }
   function take(i) { choice = i; auto = i !== samples.beste; saveChoice(); const wasMoving = moving; paint(); if (view !== 'bild') showView('bild'); if (wasMoving) setMoving(true); }
   function limit(end) { if (!j || result || run) return; const t = j.t; if (end) j.bis = clamp(t, j.von + .5, j.info.dauer); else j.von = clamp(t, 0, j.bis - .5); j.stueck = null; changed(); }
@@ -614,7 +614,7 @@
     if (f) { W[f.dataset.fest] = +f.value; remember(); auto = false; choice = null; changed(); } else if (R.onInput(ev)) changed();
   });
   box.addEventListener('toggle', ev => { if (ev.target.matches?.('.gr-zahlen')) W.zahlen = ev.target.open; }, true);
-  box.addEventListener('keydown', ev => { // Pfeile in Listen und Reitern, wie bei anderen Auswahlen dieser Art
+  box.addEventListener('keydown', ev => { // arrows in lists and tabs, as in other choices of this kind
     const r = ev.target.closest('[role=radio], [role=tab]'), by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
     if (!r || !by) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -626,7 +626,7 @@
   $('#gr-mb').addEventListener('focus', ev => ev.target.select());
   $('#gr-mb').addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.target.blur(); } });
   $('#gr-mb').addEventListener('blur', paintRuler);
-  { // Ergebnis mit der Maus herausziehen
+  { // drag the result out with the mouse
     let drag = null;
     box.addEventListener('pointerdown', ev => { if (ev.button === 0 && ev.target.closest('[data-tu=ziehen]')) drag = [ev.clientX, ev.clientY]; });
     window.addEventListener('pointermove', ev => { if (!drag || Math.hypot(ev.clientX - drag[0], ev.clientY - drag[1]) < 6) return; drag = null; if (ev.buttons & 1 && result) invoke('drag_files', { paths: [result.pfad] }).then(ok => { if (ok) toast('Datei abgelegt.'); }).catch(e => toast(e, true)); });

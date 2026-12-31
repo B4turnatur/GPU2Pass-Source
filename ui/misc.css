@@ -1,9 +1,9 @@
 /* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Kleinteile, die sonst nirgends hingehören */
+/* Small parts that belong nowhere else */
 
-/* Mediathek: Knöpfe im Kopf und Durchlauf */
+/* Library: buttons in the head and playing through */
 .rb-los { display: flex; flex: none; gap: 6px; }
 .rb-los[hidden] { display: none; }
 .mt-kopf h2:has(+ .rb-los) { margin-right: 6px; }
@@ -14,10 +14,10 @@
 .mt-buehne video.wartet { visibility: hidden; }
 .mt-sp-lauf { margin-right: 6px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Vergleich */
+/* Comparison */
 @media (max-width: 1250px) { .cmp-head:has(.ps-stufen:not([hidden])) :is(.cmp-versatz, #cmp-other) { display: none; } }
 
-/* Bilderstreifen */
+/* Filmstrip */
 .tei-play { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; cursor: pointer; }
 .tei-play::before { content: ""; position: absolute; inset: 0; width: 52px; height: 52px; margin: auto; border-radius: 50%; background: rgba(0, 0, 0, .62); transition: transform .18s var(--ease), opacity .18s; }
 .tei-play::after { content: ""; position: absolute; inset: 0; left: 4px; width: 16px; height: 19px; margin: auto; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: opacity .18s; }
@@ -46,7 +46,7 @@
 .tei-punkte button:focus-visible { outline-offset: 0; border-radius: 50%; }
 .tei-zeile { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 
-/* Originale ersetzen */
+/* Replace originals */
 .pr-lauf { display: grid; gap: 14px; margin: auto 0; text-align: center; }
 #dlg-ersetzen[open] { height: min(720px, calc(100vh - 60px)); }
 #dlg-ersetzen > * { flex: none; }
@@ -70,5 +70,5 @@ label.er-zeile:hover { background: var(--raise); }
 .er-rot .uw-haken { margin-bottom: 14px; }
 #dlg-ersetzen .btn.primary:disabled { opacity: .45; }
 
-/* Startbild: drei statt vier Kacheln */
+/* Start page: three instead of four tiles */
 .start-wahl { grid-template-columns: repeat(3, 1fr); }

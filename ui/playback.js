@@ -1,22 +1,22 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Abspielen in Vorschau und Vergleich: Lautstärke, Vollbild, Stelle wiederholen; im Vergleich dazu Tempo, Tonquelle und A/B.
-// Beide teilen sich Lautstärke und Stumm. Die Bedienelemente stehen in index.html, der Gleichlauf der zwei Videos in app.js (cmpTick).
+// GPU2Pass Open – playing in preview and comparison: volume, full screen, repeating a part; in the comparison also speed, audio source and A/B.
+// Both share volume and mute. The controls are in index.html, keeping the two videos in step happens in app.js (cmpTick).
 'use strict';
 const Playback = (() => {
-  const KEY = 'gpu2pass.wiedergabe.v1', SPEEDS_CMP = [0.25, 0.5, 1, 1.5, 2], AROUND_S = 2; // RUND: so viele Sekunden vor und nach der Stelle wiederholen
+  const KEY = 'gpu2pass.wiedergabe.v1', SPEEDS_CMP = [0.25, 0.5, 1, 1.5, 2], AROUND_S = 2; // AROUND_S: repeat so many seconds before and after the spot
   const W = merge({ laut: 100, stumm: false }, load(KEY));
   W.laut = clamp(+W.laut || 0, 0, 100);
   let speed_ = 1, source = 'b', previewLoop = false, piece = null, idleTimer = 0;
   const fullscreen = () => document.fullscreenElement;
 
-  // ───────── Lautstärke ─────────
+  // ───────── Volume ─────────
   function applyVolume() {
-    const v = (W.laut / 100) ** 2, still = W.stumm || !W.laut; // Gehör: halber Regler klingt etwa halb so laut
+    const v = (W.laut / 100) ** 2, still = W.stumm || !W.laut; // hearing: half the slider sounds about half as loud
     for (const x of [video, cva, cvb]) x.volume = v;
     video.muted = still;
-    $$('video.mit-laut').forEach(x => { x.volume = v; x.muted = still; }); // Player anderer Bereiche, zum Beispiel „Wunschgröße“
+    $$('video.mit-laut').forEach(x => { x.volume = v; x.muted = still; }); // players of other areas, for example "Target size"
     cva.muted = still || source !== 'a';
     cvb.muted = still || source !== 'b';
     const value = W.stumm ? 0 : W.laut, picture = still ? 'M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5' : value < 50 ? 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6' : 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11';
@@ -33,14 +33,14 @@ const Playback = (() => {
   });
   $$('.stumm').forEach(b => { b.onclick = muted; });
 
-  // ───────── Vollbild ─────────
-  /** Vergleich, wenn er offen ist, sonst die Vorschau. */
+  // ───────── Full screen ─────────
+  /** The comparison if it is open, otherwise the preview. */
   async function toggleFull() {
     if (fullscreen()) return document.exitFullscreen();
     const target = cmp.open ? $('#cmp') : cur() && currentArea === 'video' && !crop.on ? $('#viewer') : null;
     if (target) try { await target.requestFullscreen(); } catch { toast('Vollbild ging gerade nicht. Bitte noch einmal versuchen.'); }
   }
-  /** Bedienung zeigen und nach kurzer Zeit ohne Bewegung wieder ausblenden, aber nur beim Abspielen. */
+  /** Show the controls and hide them again after a short time without movement, but only while playing. */
   function wake() {
     clearTimeout(idleTimer);
     const n = fullscreen();
@@ -57,7 +57,7 @@ const Playback = (() => {
   $('#viewer').addEventListener('dblclick', ev => { if (!ev.target.closest('.crop, button, .voll-leiste')) toggleFull(); });
   cmpView.addEventListener('dblclick', toggleFull);
 
-  // Leiste im Vollbild der Vorschau
+  // bar in the full screen of the preview
   const toolbar = $('#voll-leiste');
   for (const x of ['click', 'dblclick']) toolbar.addEventListener(x, ev => ev.stopPropagation());
   $('#voll-play').onclick = togglePlay;
@@ -74,12 +74,12 @@ const Playback = (() => {
   for (const x of ['play', 'pause', 'seeked', 'timeupdate']) video.addEventListener(x, paintToolbar);
   document.addEventListener('fullscreenchange', paintToolbar);
 
-  // ───────── Wiederholen ─────────
+  // ───────── Repeating ─────────
   const paintLoop = () => {
     $$('.schleife').forEach(b => b.setAttribute('aria-pressed', previewLoop));
     $('#cmp-schleife').setAttribute('aria-pressed', !!piece);
   };
-  /** Vorschau: der gewählte Bereich, ohne Schnitt das ganze Video. */
+  /** Preview: the chosen range, without cuts the whole video. */
   function loop() { previewLoop = !previewLoop; paintLoop(); toast(previewLoop ? 'Der gewählte Bereich wird wiederholt.' : 'Wiederholen ist aus.'); }
   $$('.schleife').forEach(b => { b.onclick = loop; });
   const grenzen = () => { const f = cur(), s = f?.segs[f.act]; return s && [s.start, Math.min(s.end, video.duration || s.end)]; };
@@ -92,11 +92,11 @@ const Playback = (() => {
   video.addEventListener('play', check);
   video.addEventListener('ended', () => { const g = previewLoop && grenzen(); if (g) { video.currentTime = g[0]; video.play().catch(() => {}); } });
 
-  /** Vergleich: ein paar Sekunden um die jetzige Stelle. */
+  /** Comparison: a few seconds around the current spot. */
   const by = t => [Math.max(0, t - AROUND_S), Math.min(cmp.dur, t + AROUND_S)];
   function cmpLoop() { piece = piece ? null : by(cmp.t); paintLoop(); toast(piece ? `Diese ${fmtNum(piece[1] - piece[0], 0)} Sekunden werden wiederholt.` : 'Wiederholen ist aus.'); }
   $('#cmp-schleife').onclick = cmpLoop;
-  /** Aus cmpTick: am Ende des Stücks zurückspringen. true = es geht weiter. */
+  /** From cmpTick: jump back at the end of the piece. true = it goes on. */
   function loopBack() {
     if (!piece || !(cvb.ended || cmp.t >= Math.min(piece[1], cmp.dur) - 0.5 / cmp.fpsB || cmp.t < piece[0] - 0.5)) return false;
     cvb.currentTime = piece[0];
@@ -107,14 +107,14 @@ const Playback = (() => {
     return true;
   }
 
-  // ───────── Nur im Vergleich: Tempo, Tonquelle, A/B ─────────
+  // ───────── Only in the comparison: speed, audio source, A/B ─────────
   $('#cmp-tempo').innerHTML = SPEEDS_CMP.map(x => `<option value="${x}">${String(x).replace('.', ',')}×</option>`).join('');
   function setSpeed(x) { speed_ = x; $('#cmp-tempo').value = x; if (cmp.playing) cvb.playbackRate = x; }
   $('#cmp-tempo').onchange = ev => setSpeed(+ev.target.value);
   const faster = d => setSpeed(SPEEDS_CMP[clamp(SPEEDS_CMP.indexOf(speed_) + d, 0, SPEEDS_CMP.length - 1)]);
   function audio(q = source === 'a' ? 'b' : 'a') { source = q; $$('#cmp-ton button').forEach(b => { b.classList.toggle('on', b.dataset.v === q); b.setAttribute('aria-pressed', b.dataset.v === q); }); applyVolume(); }
   $('#cmp-ton').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) audio(b.dataset.v); });
-  /** Ganz Original oder ganz Ergebnis zeigen: beim Hin- und Herschalten fallen Unterschiede am ehesten auf. */
+  /** Show the whole original or the whole result: switching back and forth is the best way to notice differences. */
   function toggleAB() { if (cmp.mode !== 'split') cmpMode('split'); cmp.split = cmp.split > 0.5 ? 0 : 1; cmpLayout(); }
   $('#cmp-ab').onclick = toggleAB;
   openCompare = (old => o => { piece = null; paintLoop(); setSpeed(1); audio('b'); return old(o); })(openCompare);

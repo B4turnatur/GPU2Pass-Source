@@ -1,13 +1,13 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – the area "Überwachen" (watching): folders from which new videos arrive on their own, each folder with its own settings and log.
-// Gefunden werden die Dateien in src/watch.rs, erst wenn sie fertig geschrieben sind. Eingereiht werden sie in app.js → addNow(), gestartet in extras.js → autoStart().
+// GPU2Pass Open – the area "Watch": folders from which new videos arrive on their own, each folder with its own settings and log.
+// The files are found in src/watch.rs, only once they have been written completely. They are queued in app.js → addNow() and started in extras.js → autoStart().
 'use strict';
 const Watch = (() => {
   const KEY = 'gpu2pass.watch.v1', MAX = 1000;
   const number = (v, max) => Number.isFinite(v) && v > 0 ? Math.min(v, max) : 0, text = v => typeof v === 'string' ? v : '', oneOf = (v, l) => l.includes(v) ? v : l[0];
-  /** Einträge prüfen: Unbekanntes und Doppeltes fällt weg. */
+  /** Check entries: unknown and double ones are dropped. */
   function sanitize(l) {
     const have = new Set();
     return (Array.isArray(l) ? l : []).filter(x => isObj(x) && typeof x.pfad === 'string' && x.pfad && !have.has(pathKey(x.pfad)) && have.add(pathKey(x.pfad)))
@@ -16,13 +16,13 @@ const Watch = (() => {
         pfad: x.pfad, an: x.an !== false, unter: x.unter !== false, mb: number(x.mb, 1e6), sek: number(x.sek, 86400), mit: text(x.mit), ohne: text(x.ohne),
         start: oneOf(x.start, ['sofort', 'liste']), warte: Math.round(number(x.warte, 86400)), nach: x.nach !== false, profil: text(x.profil), ziel: text(x.ziel), orig: oneOf(x.orig, ['', 'behalten', 'korb', 'weg', 'loeschen']), weg: text(x.weg), ausser: sanitizeList(x.ausser) }));
   }
-  /** Ausgeschlossene Unterordner, vom überwachten Ordner aus („Spiel\\Alt“). Was unter einem anderen liegt, ist schon mit draußen. */
+  /** Excluded subfolders, seen from the watched folder ("Game\\Old"). What lies below another one is left out already. */
   function sanitizeList(l) {
     const have = new Map();
     for (const x of Array.isArray(l) ? l : []) { const r = text(x).replace(/\//g, '\\').split('\\').filter(Boolean); if (r.length && !r.some(y => y === '.' || y === '..' || y.includes(':'))) have.set(pathKey(r.join('\\')), r.join('\\')); }
     return [...have].filter(([k]) => ![...have.keys()].some(o => o !== k && k.startsWith(`${o}\\`))).map(x => x[1]).slice(0, 500);
   }
-  /** Eigene Einstellungen für Smart 2-Pass. Wohin das Ergebnis kommt und was mit dem Original passiert, steht beim Ordner; Spuren und Untertitel gehören zu einer einzelnen Datei. */
+  /** Own settings for Smart 2-Pass. Where the result goes and what happens to the original is set for the folder; tracks and subtitles belong to a single file. */
   function ownJob(j) {
     const C = dropSmartSize(merge(JOB_DEFAULTS, j));
     C.mode = 'smart';
@@ -33,20 +33,20 @@ const Watch = (() => {
   }
   const all = () => S.app.watch_dirs;
   function loadDirs() { S.app.watch_dirs = sanitize(S.app.watch_dirs); }
-  /** Was watch.rs wissen muss. */
+  /** What watch.rs needs to know. */
   const job = () => S.app.watch_on ? all().filter(o => o.an).map(({ pfad: path, unter: subfolders, warte: waitS, nach: to, ausser: excluded }) => ({ pfad: path, unter: subfolders, warte: waitS, nach: to, ausser: excluded })) : [];
 
-  // ───────── Rechnen ─────────
+  // ───────── Calculating ─────────
   const noSlash = p => pathKey(p).replace(/\\+$/, ''), inside = (p, folder) => pathKey(p).startsWith(`${noSlash(folder)}\\`);
-  /** Zu welchem Ordner gehört die Datei? Der genaueste zählt (wie in watch.rs). */
+  /** Which folder does the file belong to? The most exact one counts (as in watch.rs). */
   const ownerFor = path => all().filter(o => o.an && (o.unter ? inside(path, o.pfad) : noSlash(dirname(path)) === noSlash(o.pfad))).sort((a, b) => b.pfad.length - a.pfad.length)[0] || null;
-  /** Liegt die Datei im Ordner für verschobene Originale? Damit ist sie erledigt und zählt hier nicht mehr. */
+  /** Does the file lie in the folder for moved originals? Then it is done and no longer counts here. */
   const setAside = (o, p) => !!o.weg && inside(p, o.weg) && !inside(`${o.pfad}\\x`, o.weg);
-  /** Liegt die Datei in einem ausgeschlossenen Unterordner von `o`? */
+  /** Does the file lie in an excluded subfolder of `o`? */
   const excluded = (o, p) => !!o?.ausser?.length && o.ausser.some(a => inside(p, `${o.pfad.replace(/[\\/]+$/, '')}\\${a}`));
-  /** Dasselbe für den Ordner, der für die Datei zuständig ist. Letzte Prüfung vor dem Einreihen und vor dem Start: Hier wird sonst womöglich ein Original gelöscht. */
+  /** The same for the folder in charge of the file. Last check before queueing and before the start: otherwise an original might be deleted here. */
   const locked = p => { const o = ownerFor(p); return !!o && excluded(o, p); };
-  /** Unterordner ausschließen oder wieder einschließen (`an`). Was daraus noch in der Liste wartet, kommt heraus. */
+  /** Exclude subfolders or include them again (`on`). What is still waiting in the list from there comes out. */
   function exclude(o, rel, on = false) {
     const k = pathKey(rel), name = basename(rel);
     o.ausser = sanitizeList(on ? o.ausser.filter(a => pathKey(a) !== k) : [...o.ausser, rel]);
@@ -67,7 +67,7 @@ const Watch = (() => {
   }
   const knows = path => all().some(o => o.pfad === path);
   const words = t => t.toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
-  /** '' = passt, sonst der Grund fürs Auslassen. Ohne `info` zählt nur der Name. */
+  /** '' = fits, otherwise the reason for skipping it. Without `info` only the name counts. */
   function matches(o, name, info = null) {
     const n = name.toLowerCase(), along = words(o.mit), disturbs = words(o.ohne).find(x => n.includes(x));
     if (along.length && !along.some(x => n.includes(x))) return 'Name passt nicht';
@@ -76,19 +76,19 @@ const Watch = (() => {
     if (info && info.duration < o.sek) return `nur ${fmtNum(info.duration)} s lang`;
     return '';
   }
-  /** Wunschgröße in den Worten der Warteschlange: fürs Anzeigen, und falls jemand die Datei dort in mehrere Stücke schneidet. */
+  /** Target size in the words of the queue: for showing it, and in case somebody cuts the file into several pieces there. */
   const asFixedSize = g => ({ video: { codec: g.codec, rc: 'size', size_mb: g.mb, scale_h: g.seite, fps: g.fps, speed: g.bild.speed, preset: +g.enc.preset.slice(1) || 4 }, audio: { mode: g.ton.art || 'aac' }, out: { container: g.datei.huelle } });
-  /** Einstellungen des Ordners auf eine neue Datei anwenden. Endgültig gelöscht wird nur, wenn der Ordner selbst darauf steht, ein Profil schaltet das nie ein. */
+  /** Apply the settings of the folder to a new file. It only deletes for good if the folder itself is set to that, a profile never switches it on. */
   function apply(f, o) {
     f.wo = o.pfad;
-    f.root = o.pfad; // damit Unterordner im Zielordner nachgebaut werden
+    f.root = o.pfad; // so that subfolders are rebuilt in the target folder
     const set = o.wie === 'profil' && profileOf(o.profil), own = o.wie === 'smart' && o.job || o.wie === 'groesse' && o.gross;
     let C = f.custom && !set && !own ? f.custom : pickJob(S);
     if (set) assign(C, merge(pickJobPart(set), set));
     if (o.wie === 'smart' && own) C = ownJob(o.job);
     if (o.wie === 'groesse' && own) { C.mode = 'simple'; assign(C, asFixedSize(o.gross)); C.groesse = clone(o.gross); }
     const before = JSON.stringify(C);
-    // Ein eigenes Ziel geht vor: Beim Ersetzen läge das Ergebnis sonst doch wieder beim Original
+    // A target of its own goes first: when replacing, the result would lie next to the original again
     const orig = o.orig || (own ? 'behalten' : o.ziel && C.out.replace ? 'korb' : ''), removes = ['korb', 'weg', 'loeschen'].includes(orig), deletes = orig === 'loeschen';
     f.danach = orig === 'weg' ? o.weg : !o.ziel ? '' : deletes ? 'loeschen' : orig === 'korb' ? 'papierkorb' : '';
     if (o.ziel) Object.assign(C.out, { dir_mode: 'fixed', dir: o.ziel, keep_tree: true });
@@ -96,19 +96,19 @@ const Watch = (() => {
     if (removes) Object.assign(C.out, { replace_min: o.ab, replace_vmaf: o.abVmaf });
     if (o.behalte) Object.assign(C.out, { only_smaller: o.behalte !== 'immer', min_save: o.behalte === 'ab' ? o.behalteAb : 0 });
     if (o.gibts) C.out.on_exists = o.gibts;
-    if (!set && !own && JSON.stringify(C) === before) return; // nichts Eigenes: es gelten die normalen Einstellungen
-    f.custom = deletes ? C : withoutDeleting(C); // „Direkt löschen“ gilt nur, wenn es für diesen Ordner nach der Warnung eingeschaltet wurde
+    if (!set && !own && JSON.stringify(C) === before) return; // nothing of its own: the normal settings apply
+    f.custom = deletes ? C : withoutDeleting(C); // "Delete directly" only applies if it was switched on for this folder after the warning
   }
-  /** Löscht dieser Ordner Originale endgültig? Auch, wenn das nur bei „Verkleinern“ eingeschaltet ist und hier mitgilt. */
+  /** Does this folder delete originals for good? Also if that is only switched on in "Shrink" and applies here as well. */
   function deletesOriginals(o) { const f = { path: `${o.pfad}\\x.mp4`, custom: null }; apply(f, o); return f.danach === 'loeschen' || deletes(f.custom || S); }
-  /** Was nach dem Umwandeln mit dem Original passiert, für buildJob(): '' = bleibt, „papierkorb“, „loeschen“ oder ein Ordner (Unterordner werden nachgebaut). */
+  /** What happens to the original after converting, for buildJob(): '' = stays, "papierkorb" (recycle bin), "loeschen" (delete) or a folder (subfolders are rebuilt). */
   const originalTarget = f => !f.danach || ['papierkorb', 'loeschen'].includes(f.danach) ? f.danach || '' : targetDir(f, { out: { dir_mode: 'fixed', dir: f.danach, keep_tree: true } });
 
-  // ───────── Protokoll ─────────
-  // { t: Zeit, o: Ordner, n: Name, w: was, x: Text, p: Quelle, z: Ergebnis, i/a: Größe vorher und nachher }.
+  // ───────── Log ─────────
+  // { t: time, o: folder, n: name, w: what, x: text, p: source, z: result, i/a: size before and after }.
   let journal = (Array.isArray(load(KEY)) ? load(KEY) : []).filter(isObj).slice(0, MAX);
   const WHAT = { neu: 'gefunden', fertig: 'fertig', fehler: 'Fehler', aus: 'ausgelassen' };
-  /** Je Datei bleibt eine Zeile: „gefunden“ wird später zu „fertig“. */
+  /** One line stays per file: "found" turns into "done" later. */
   function jot(o, path, name, what, x = '', more = {}) {
     const i = what === 'neu' ? -1 : journal.findIndex(b => b.w === 'neu' && b.p === path);
     if (i >= 0) journal.splice(i, 1);
@@ -118,22 +118,22 @@ const Watch = (() => {
     FolderVideos.stale(o);
     if (isOpen()) { paintList(); paintJournal(); }
   }
-  /** Ein Ergebnis hat den Platz seines Originals bekommen: Das Protokoll zeigt ab jetzt dorthin. */
+  /** A result has taken the place of its original: from now on the log points there. */
   function replaced(old, next) { let n = 0; for (const b of journal) if (b.z && pathKey(b.z) === pathKey(old)) { b.z = next; n++; } if (n) store(KEY, journal); FolderVideos.stale(); }
-  /** Nach jedem Auftrag: Dateien aus überwachten Ordnern eintragen. */
+  /** After every job: enter files from watched folders. */
   function done(f, r, error, cancelled) {
     if (!f?.wo || cancelled) return;
     const skipped = !error && (r.discarded || r.skipped);
     jot(f.wo, f.path, f.info.name, error ? 'fehler' : skipped ? 'aus' : 'fertig', error ? firstLine(error) : skipped ? r.note : `${fmtBytes(r.in_bytes)} → ${fmtBytes(r.out_bytes)}`,
       error || skipped ? {} : { z: r.outputs?.[0], i: r.in_bytes, a: r.out_bytes });
   }
-  /** Heute gefunden und gespart, für einen Ordner oder alle. */
+  /** Found and saved today, for one folder or all of them. */
   function today(o = null, currentPath = new Date()) {
     const from = new Date(currentPath.getFullYear(), currentPath.getMonth(), currentPath.getDate()).getTime(), l = journal.filter(b => b.t >= from && b.w !== 'aus' && (!o || b.o === o.pfad));
     return { n: l.length, spart: l.reduce((n, b) => n + Math.max(0, (b.i || 0) - (b.a || 0)), 0) };
   }
 
-  // ───────── Bereich ─────────
+  // ───────── Area ─────────
   const m = Object.assign(document.createElement('main'), { className: 'ansicht', id: 'ansicht-ueberwachen', hidden: true });
   $('#ansicht-mediathek').after(m);
   m.innerHTML = `<div class="uw"><aside class="uw-links">
@@ -144,14 +144,14 @@ const Watch = (() => {
   const TABS_RIGHT = [['videos', 'Videos'], ['einstellungen', 'Einstellungen'], ['protokoll', 'Protokoll']];
   let currentPath = '', tab = 'videos', errorsOnly = false, removes = new Set(), timer = 0;
   const isOpen = () => currentArea === 'ueberwachen', current = () => all().find(o => o.pfad === currentPath) || all()[0] || null;
-  const set = (n, html, next = false) => { if (next || n.stand !== html) n.innerHTML = n.stand = html; }; // nur bei Änderung, sonst flackert es und der Fokus geht verloren
+  const set = (n, html, next = false) => { if (next || n.stand !== html) n.innerHTML = n.stand = html; }; // only on change, otherwise it flickers and the focus gets lost
   const stateText = o => !S.app.watch_on || !o.an ? 'ausgeschaltet' : removes.has(pathKey(o.pfad)) ? 'gerade nicht erreichbar' : 'wird überwacht';
   const nameOf = p => basename(p.replace(/[\\/]+$/, '')) || p;
 
-  // ───────── Unterordner aufklappen ─────────
+  // ───────── Unfold subfolders ─────────
   const KEY_EXPANDED = 'gpu2pass.watch.open', openBranches = new Set((Array.isArray(load(KEY_EXPANDED)) ? load(KEY_EXPANDED) : []).filter(x => typeof x === 'string').slice(0, 200));
   const branch = (o, k) => `${pathKey(o.pfad)}|${k}`;
-  /** Zeilen der Unterordner, wie in jeder Liste (norm.js): grüner Haken mit den fertigen, daneben die offenen. */
+  /** Rows of the subfolders, as in every list (list-kit.js): green tick with the finished ones, next to it the open ones. */
   function branchRows(o, l, depth, selected) {
     return l.map(a => {
       const st = `style="--tiefe:${Math.min(4, depth + 1)}"`;
@@ -160,7 +160,7 @@ const Watch = (() => {
       return `<div class="q-kopf no-kopf no-unter" ${st} data-ast="${esc(o.pfad)}" data-rel="${esc(a.rel || '')}" data-z="${esc(a.k)}">${ListKit.folderRow({ name: a.hier ? 'Direkt im Ordner' : a.name, eigen: !a.hier, pfad: a.rel ? `${o.pfad}\\${a.rel}` : o.pfad, klapp: a.children.length > 0, auf: open, an: selected && FolderVideos.branch === a.k, z, tab: 0, attr: `data-zweig="${esc(o.pfad)}" data-z="${esc(a.k)}"` })}${a.hier ? '' : ListKit.moreButton('data-astmenue="1"')}</div>` + (open ? branchRows(o, a.children, depth + 1, selected) : '');
     }).join('');
   }
-  /** Alles in einem überwachten Ordner zusammen, null = noch nicht gelesen. */
+  /** Everything in a watched folder together, null = not read yet. */
   function sum(o) {
     const l = FolderVideos.folder.get(o.pfad);
     if (!l?.r) return null;
@@ -198,11 +198,11 @@ const Watch = (() => {
     return `<select data-f="profil" aria-label="Profil"><button><selectedcontent></selectedcontent></button>${option('', 'Bitte wählen', o.profil)}${o.profil && !profileOf(o.profil) ? `<option value="${esc(o.profil)}" selected translate="no">${esc(o.profil)}</option>` : ''}${Profiles.groups().map(g => `<optgroup label="${esc(g.name)}">${g.namen.map(n => `<option value="${esc(n)}"${n === o.profil ? ' selected' : ''}${Object.hasOwn(profiles, n) ? ' translate="no"' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select>`;
   }
 
-  // ───────── Wie: vier Wege ─────────
+  // ───────── How: four ways ─────────
   const MODES = [['smart', 'Smart 2-Pass', 'viel kleiner, ohne dass man es sieht', AREA_ICONS.video], ['groesse', 'Wunschgröße', 'höchstens so viele MB', AREA_ICONS.groesse],
     ['profil', 'Profil', 'eins aus deiner Sammlung', 'M5 5h14v14H5zM9 5v14M13 9h3M13 13h3'], ['', 'Wie eingestellt', 'wie bei „Verkleinern“', 'M5 7h14M5 12h14M5 17h14M9 5v4M15 10v4M8 15v4']];
   const FORMATS = [['av1', 'AV1'], ['hevc', 'HEVC'], ['h264', 'H.264']], PAGES = [2160, 1440, 1080, 900, 720, 540, 480, 360], GUESSES = [120, 60, 50, 30, 25, 24];
-  /** Umschalter für ein Feld in den eigenen Einstellungen (`job.` oder `gross.`). */
+  /** Switcher for a field in the folder's own settings (`job.` or `gross.`). */
   const formats = (k, v) => `<div class="seg tight" role="group" aria-label="Format">${FORMATS.map(([c, t]) => `<button data-tief="${k}" data-v="${c}" class="${v === c ? 'on' : ''}" aria-pressed="${v === c}"${codecAvailable(c) ? '' : ' disabled title="Das kann deine Grafikkarte nicht."'}>${t}</button>`).join('')}</div>`;
   const depth = (k, l, v, name) => `<select data-tief="${k}" aria-label="${name}">${option2(l, v)}</select>`;
   const quality = v => v >= 97 ? 'Archiv' : v >= 94 ? 'Sehr hoch' : v >= 90 ? 'Hoch' : v >= 85 ? 'Mittel' : 'Niedrig';
@@ -224,13 +224,13 @@ const Watch = (() => {
     if (o.wie === 'profil') return `<div class="uw-felder">${row('Profil', '', profileChoice(o))}</div>${o.profil && !profileOf(o.profil) ? '<p class="hint">Dieses Profil gibt es nicht mehr. Bis du ein anderes wählst, gelten die normalen Einstellungen.</p>' : ''}`;
     return '';
   }
-  /** Einen Weg wählen. Beim ersten Mal starten die Werte mit dem, was in „Verkleinern“ bzw. „Wunschgröße“ gerade eingestellt ist. */
+  /** Choose a way. The first time the values start with what is set in "Shrink" or "Target size" right now. */
   function takeMode(o, mode) {
     o.wie = mode;
     if (mode === 'smart') o.job ||= ownJob(pickJob(S));
     if (mode === 'groesse') o.gross ||= SizeControls.sanitize(clone(SizeControls.W));
   }
-  /** Ein Feld in `job` oder `gross` setzen, z. B. „job.video.codec“. */
+  /** Set a field in `job` or `gross`, for example "job.video.codec". */
   function setDeep(o, k, v) {
     const parts = k.split('.'), last = parts.pop(), target = parts.reduce((x, t) => x[t], o);
     target[last] = typeof target[last] === 'number' ? +v : v;
@@ -246,7 +246,7 @@ const Watch = (() => {
   }
   function showTab(k) { tab = k; m.querySelector('.uw-rechts').scrollTop = 0; paint(); }
 
-  /** `still`: Das Feld zeigt den neuen Wert schon, nur merken. Neu gezeichnet ginge beim Weiterspringen mit Tab der Fokus verloren. */
+  /** `still`: the field shows the new value already, only save it. Redrawing would lose the focus when moving on with Tab. */
   function paintFolders(still = false) {
     const o = current(), box = $('#uw-ordner'), focused = box.contains(document.activeElement) ? document.activeElement : null, target = focused?.dataset.f ? `[data-f="${focused.dataset.f}"]` : focused?.dataset.ziel ? `[data-ziel="${focused.dataset.ziel}"]` : focused?.dataset.wie !== undefined ? `[data-wie="${focused.dataset.wie}"]` : focused?.dataset.mb ? `[data-mb="${focused.dataset.mb}"]`
       : focused?.dataset.tief ? `[data-tief="${focused.dataset.tief}"]${focused.dataset.v ? `[data-v="${focused.dataset.v}"]` : ''}` : null;
@@ -283,7 +283,7 @@ const Watch = (() => {
           ${o.wie !== 'groesse' && o.behalte === 'ab' ? row('Mindestens sparen', 'sonst wird das Ergebnis verworfen', numberField('behalteAb', o.behalteAb, '%', 'Mindestens sparen', 99)) : ''}
           ${['korb', 'loeschen'].includes(o.orig) && !o.ziel ? '' : row('Gibt es die Datei schon', '', choiceField('gibts', [['', 'Wie eingestellt'], ['rename', 'Durchnummerieren'], ['skip', 'Überspringen'], ['overwrite', 'Überschreiben'], ['error', 'Fehler melden']], o.gibts, 'Gibt es die Datei schon'))}</div></section></div>`;
     if (still && box.querySelector('.uw-karten')) { box.stand = html; box.querySelector('.uw-karten').classList.toggle('aus', !o.an); return; }
-    set(box, html, paintFolders.next); // `neu`: die Auswahl steht noch auf „Direkt löschen“, obwohl jemand abgebrochen hat
+    set(box, html, paintFolders.next); // `next`: the select still says "delete directly" although somebody cancelled
     paintFolders.next = false;
     if (target && !focused.isConnected) box.querySelector(target)?.focus();
   }
@@ -302,15 +302,15 @@ const Watch = (() => {
   }
   function paint() { paintList(); paintFolders(); paintJournal(); const o = current(); if (o && tab === 'videos') FolderVideos.show($('#uw-videos'), o); }
 
-  // ───────── Bedienen ─────────
-  /** Nach einer Änderung merken. `neu` = watch.rs muss davon wissen. */
+  // ───────── Controls ─────────
+  /** Save after a change. `next` = watch.rs has to know about it. */
   function savedAt(next = true) { if (next) watchSync(); settingsChanged('app.watch_dirs'); }
   function add(paths) {
     const before = all().length;
     S.app.watch_dirs = sanitize([...all(), ...paths.map(path => ({ pfad: path }))]);
     if (all().length === before) return toast('Dieser Ordner wird schon überwacht.');
     currentPath = all()[before].pfad;
-    tab = 'einstellungen'; // ein neuer Ordner will erst eingerichtet werden
+    tab = 'einstellungen'; // a new folder wants to be set up first
     S.app.watch_on = true;
     savedAt();
   }
@@ -342,7 +342,7 @@ const Watch = (() => {
     if (n.tagName === 'INPUT') paintFolders(true);
     savedAt(['an', 'unter', 'warte', 'nach'].includes(f));
   });
-  // Regler: beim Ziehen nur die Anzeige, gemerkt wird beim Loslassen
+  // sliders: while dragging only the display, saved when released
   m.addEventListener('input', ev => {
     const n = ev.target;
     if (n.type !== 'range') return;
@@ -352,7 +352,7 @@ const Watch = (() => {
     skipped.querySelector('b').textContent = n.dataset.tief.endsWith('ssimu2') ? '' : cv ? cvvdpWord(+n.value) : quality(+n.value);
     skipped.querySelector('output').textContent = fmtNum(+n.value, cv ? 2 : n.value % 1 ? 1 : 0);
   });
-  m.addEventListener('keydown', ev => { // Pfeiltasten wechseln zwischen den Reitern und den vier Wegen
+  m.addEventListener('keydown', ev => { // arrow keys switch between the tabs and the four ways
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key], l = [...m.querySelectorAll(ev.target.dataset.blatt ? '[data-blatt]' : '[data-wie]')], i = l.indexOf(ev.target);
     if (!by || i < 0) return;
     ev.preventDefault();
@@ -378,7 +378,7 @@ const Watch = (() => {
     if (act === 'alle-pruefen') return FolderCheck.open(all());
     if (!o) return;
     if (b.dataset.wie !== undefined) {
-      const next = b.dataset.wie === 'groesse' && o.wie !== 'groesse' && o.orig === 'loeschen'; // dort wird die Qualität nicht geprüft, das war beim Einschalten noch anders
+      const next = b.dataset.wie === 'groesse' && o.wie !== 'groesse' && o.orig === 'loeschen'; // the quality is not checked there, that was different when it was switched on
       takeMode(o, b.dataset.wie);
       if (next) { o.orig = 'korb'; savedAt(false); return askDelete(current()); }
       return savedAt(false);
@@ -397,7 +397,7 @@ const Watch = (() => {
     if (act === 'buch-weg') { journal = journal.filter(x => x.o !== o.pfad); store(KEY, journal); paint(); }
   });
 
-  /** Unterordner zeigen oder verstecken. Gelesen wird nur der Ordner, den man gerade sieht. */
+  /** Show or hide subfolders. Only the folder you are looking at is read. */
   function toggleFold(path, z, wanted = null) {
     const x = all().find(y => y.pfad === path), k = x && branch(x, z);
     if (!x || wanted !== null && openBranches.has(k) === wanted) return;
@@ -406,7 +406,7 @@ const Watch = (() => {
     if (openBranches.has(k) && !FolderVideos.subfolders(x)) { currentPath = x.pfad; tab = 'videos'; FolderVideos.showBranch(''); return paint(); }
     paintList();
   }
-  /** Menü eines überwachten Ordners oder Unterordners: dieselbe Reihenfolge wie überall (norm.js). */
+  /** Menu of a watched folder or subfolder: the same order as everywhere (list-kit.js). */
   function branchMenu(n, x, y, viaKey) {
     const o = all().find(y => y.pfad === n?.dataset.ast), rel = n?.dataset.rel || '', root = !rel, z = n?.dataset.z || '';
     if (!o) return;
@@ -425,7 +425,7 @@ const Watch = (() => {
     const r = n.getBoundingClientRect(), viaKey = ev.button !== 2;
     branchMenu(n, viaKey ? r.left + 20 : ev.clientX, viaKey ? r.top + 20 : ev.clientY, viaKey);
   });
-  $('#uw-liste').addEventListener('keydown', ev => { // Tasten auf einer Ordnerzeile, wie in jeder Liste
+  $('#uw-liste').addEventListener('keydown', ev => { // keys on a folder row, as in every list
     const b = ev.target.closest('.q-falt'), n = b?.closest('[data-ast]'), rows = [...m.querySelectorAll('#uw-liste .q-falt')], i = rows.indexOf(b), o = n && all().find(y => y.pfad === n.dataset.ast);
     if (!o || ev.ctrlKey || ev.altKey || ev.metaKey) return;
     const rel = n.dataset.rel, fn = { ArrowDown: () => rows[i + 1]?.focus(), ArrowUp: () => rows[i - 1]?.focus(), Home: () => rows[0].focus(), End: () => rows.at(-1).focus(), ArrowRight: () => toggleFold(o.pfad, n.dataset.z || '', true), ArrowLeft: () => toggleFold(o.pfad, n.dataset.z || '', false),
@@ -435,7 +435,7 @@ const Watch = (() => {
     fn();
   });
 
-  // ───────── Endgültig löschen: erst nach dieser Warnung ─────────
+  // ───────── Deleting for good: only after this warning ─────────
   const dl = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-uw-weg' });
   dl.setAttribute('aria-labelledby', 'uw-weg-titel');
   dl.setAttribute('role', 'alertdialog');
@@ -464,7 +464,7 @@ const Watch = (() => {
     dl.querySelector('[data-weg=korb]').focus();
   }
 
-  // ───────── Alle Einstellungen: das Formular von „Verkleinern“ bzw. die Regler von „Wunschgröße“, nur für diesen Ordner ─────────
+  // ───────── All settings: the form of "Shrink" or the controls of "Target size", only for this folder ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-uw' });
   d.setAttribute('aria-labelledby', 'uw-dlg-titel');
   document.body.append(d);
@@ -527,7 +527,7 @@ const Watch = (() => {
   });
   function open(path = '') { if (path) currentPath = path; showArea('ueberwachen'); if (path) paint(); }
 
-  /** Läuft bei jedem Zeichnen der Einstellungen mit. */
+  /** Runs along with every redraw of the settings. */
   const draw = () => { if (isOpen()) paint(); };
   listen('watch-weg', l => { removes = new Set(l.map(pathKey)); FolderVideos.stale(); if (isOpen()) paintList(); });
   window.addEventListener('profile-renamed', ev => { all().forEach(o => { if (o.profil === ev.detail.old) o.profil = ev.detail.next; }); saveSettings(); });

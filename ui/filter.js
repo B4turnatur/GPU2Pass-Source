@@ -1,8 +1,8 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Liste filtern und das Menü dazu. Ein Filter betrifft nur die Anzeige: verarbeitet wird immer die ganze Liste.
-// Gruppen, Reihenfolge und was gerade zu sehen ist: gruppen.js.
+// GPU2Pass Open – filter the list, and the menu for it. A filter only affects the display: the whole list is always processed.
+// Groups, order and what is visible right now: groups.js.
 'use strict';
 const Filter = (() => {
   const F = { text: '', status: '', format: '', ordner: '', farbe: '' };
@@ -21,18 +21,18 @@ const Filter = (() => {
   }
   const emptyHint = Object.assign(document.createElement('p'), { className: 'q-empty', textContent: 'Dazu passt keine Datei.' });
 
-  // ───────── Umschalter Alle / Offen / Fertig / Fehler ─────────
+  // ───────── Switcher All / Open / Done / Errors ─────────
   const CHOICES = { '': 'Alle', offen: 'Offen', fertig: 'Fertig', fehler: 'Fehler' }, choice = $('#q-wahl');
   choice.innerHTML = Object.entries(CHOICES).map(([k, t]) => `<button type="button" data-v="${k}"><span>${t}</span><b></b></button>`).join('');
   choice.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) set({ status: b.dataset.v }); });
   function countStatus() {
     const z = { laeuft: 0, offen: 0, fertig: 0, fehler: 0, aus: 0 };
-    const h = Groups.here(), l = h.k ? Groups.files(h) : state.files; // im geöffneten Ordner zählt nur, was darin liegt
+    const h = Groups.here(), l = h.k ? Groups.files(h) : state.files; // in an opened folder only what lies inside counts
     for (const f of l) z[status(f)]++;
     return { ...z, '': l.length, offen: z.offen + z.laeuft };
   }
   function paint() {
-    // Bei wenigen Dateien nähme die Zeile nur Platz weg; Strg+L holt sie trotzdem
+    // With few files the row would only take away space; Ctrl+L brings it all the same
     const few = state.files.length < 5 && !on() && !S.app.gruppe, z = few ? null : countStatus(), grp = Groups.kind();
     $('#q-filter').hidden = few && !$('#q-filter').contains(document.activeElement);
     $('#q-filter-btn').classList.toggle('on', !!(F.status === 'aus' || F.format || F.ordner || F.farbe || S.app.gruppe));
@@ -61,7 +61,7 @@ const Filter = (() => {
   });
   $('#queue-foot').addEventListener('click', ev => { if (ev.target.closest('[data-filter-weg]')) clear(); });
   $('#q-falten').onclick = () => Groups.foldAll(!Groups.nodesOf().every(n => Groups.istZu(n.k)));
-  /** `menue` = ohne das, was der Umschalter schon zeigt. */
+  /** `asMenu` = without what the switcher already shows. */
   function entries(asMenu = false) {
     const tally = fn => { const m = new Map(); for (const f of state.files) { const k = fn(f); m.set(k, (m.get(k) || 0) + 1); } return m; };
     const st = tally(status), co = tally(codec), or = tally(f => dirname(f.path)), fa = tally(f => f.farbe || ''), tick = (on, t) => `${on ? '✓ ' : ''}${t}`;

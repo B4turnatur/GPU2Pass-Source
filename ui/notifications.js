@@ -1,36 +1,36 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Meldungen je Datei oder am Ende, eigener Ton, Symbol neben der Uhr, eigenes Programm nach der Arbeit und Aufträge als Batch-Datei.
-// Gegenstück in Rust: src/liste/symbol.rs, befehlszeile.rs, liste.rs → eigenes_programm()
+// GPU2Pass Open – notifications per file or at the end, a sound of one's own, icon next to the clock, a program of one's own after the work, and jobs as a batch file.
+// Counterpart in Rust: src/liste/symbol.rs, befehlszeile.rs, liste.rs
 'use strict';
 const Notifications = (() => {
-  // ───────── Ton ─────────
+  // ───────── Sound ─────────
   let player = null;
   function playSound() {
     if (!S.app.ton_datei) return beep();
     player?.pause();
     player = new Audio(fileUrl(S.app.ton_datei));
     player.play().catch(() => { beep(); log('', `Der eigene Ton ließ sich nicht abspielen: ${S.app.ton_datei}`); });
-    setTimeout(() => player?.pause(), 15e3); // ein ganzes Lied soll es nicht werden
+    setTimeout(() => player?.pause(), 15e3); // it should not turn into a whole song
   }
   function paintSound() { $('#ton-name').textContent = S.app.ton_datei ? basename(S.app.ton_datei) : 'Zweiklang'; $('#ton-name').translate = !S.app.ton_datei; $('#btn-ton-weg').hidden = !S.app.ton_datei; }
   $('#btn-ton').onclick = async () => { const p = await T.dialog.open({ multiple: false, filters: [{ name: 'Tondateien', extensions: ['wav', 'mp3', 'm4a', 'ogg', 'flac', 'opus'] }] }); if (p) { S.app.ton_datei = p; settingsChanged('app.ton_datei'); paintSound(); playSound(); } };
   $('#btn-ton-weg').onclick = () => { S.app.ton_datei = ''; settingsChanged('app.ton_datei'); paintSound(); playSound(); };
   $('#btn-ton-probe').onclick = playSound;
 
-  // ───────── Windows-Meldung ─────────
+  // ───────── Windows notification ─────────
   const inFront = () => document.hasFocus() && !hidden;
   const windows = (title, text) => { if (S.app.notify && has('notify') && !inFront()) invoke('notify', { title: Language.t(title), body: Language.t(text) }).catch(() => {}); };
-  /** Nach jeder Datei; die letzte meldet schon das Ende der Liste. */
+  /** After every file; the last one already announces the end of the list. */
   function fileDone(f, r, error) {
     if (S.app.melden_je !== 'datei' || !f || !state.files.some(x => x.status === 'queued' && !x.off)) return;
     windows(error ? 'Eine Datei hat nicht geklappt' : 'Eine Datei ist fertig', `${f.info.name}${r && counts(r, f.job?.mode, f.job) ? ` · ${pctChange(r.out_bytes, r.in_bytes)}` : ''}`);
   }
 
-  // ───────── Symbol neben der Uhr ─────────
+  // ───────── Icon next to the clock ─────────
   let hidden = false, lastSent = '';
-  /** Läuft bei jedem Zeichnen der Fußleiste, meldet aber nur Änderungen. */
+  /** Runs with every redraw of the bar at the bottom, but only reports changes. */
   function trayIcon() {
     const on = S.app.symbol, running = state.running || !!extra.current;
     let text = 'GPU2Pass', fraction = -1;
@@ -64,12 +64,12 @@ const Notifications = (() => {
     invoke('notify', { title: Language.t('GPU2Pass läuft weiter'), body: Language.t('Es sitzt jetzt neben der Uhr. Ein Klick darauf holt das Fenster zurück, ein Rechtsklick zeigt „Programm beenden“.') }).catch(() => {});
   });
 
-  // ───────── Eigenes Programm nach der Arbeit ─────────
-  // Steht mit Absicht nicht in den Einstellungen `S`: So kommt es nie über importierte Einstellungen, Profile oder Listen herein.
+  // ───────── A program of one's own after the work ─────────
+  // Not part of the settings `S` on purpose: that way it never comes in with imported settings, profiles or lists.
   const KEY_PROGRAM = 'gpu2pass.eigenes.v1', EMPTY = { an: false, pfad: '', angaben: '', je: 'ende' };
   let prog = { ...EMPTY, ...(isObj(load(KEY_PROGRAM)) ? load(KEY_PROGRAM) : {}) };
   const save = () => { store(KEY_PROGRAM, prog); paint(); };
-  /** „-i {datei} "zwei Wörter"“ → einzelne Angaben. Platzhalter werden erst danach gefüllt, ein Dateiname zerfällt also nie. */
+  /** `-i {datei} "two words"` → single arguments. Placeholders are only filled in after that, so a file name never falls apart. */
   const parts = t => [...String(t).matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
   const fill = (t, x) => parts(t).map(a => a.replace(/\{(datei|original|anzahl|ordner)\}/g, (_, k) => String(x[k] ?? '')));
   function paint() {
@@ -98,10 +98,10 @@ const Notifications = (() => {
   $('#eig-je').onchange = ev => { prog.je = ev.target.value; save(); };
   $('#eig-weg').onclick = () => { prog = { ...EMPTY }; save(); };
 
-  // ───────── Aufträge für die Kommandozeile ─────────
+  // ───────── Jobs for the command line ─────────
   const quote = p => `"${p.replace(/"/g, '')}"`;
   const jobs = files => JSON.stringify({ programm: 'GPU2Pass', art: 'GPU2Pass-Auftraege', fassung: 1, auftraege: files.map(f => ({ ...buildJob(f), delete_original: false })) }, null, 1);
-  /** Batch-Dateien liest Windows in UTF-8 nur nach `chcp 65001`; ein % im Pfad muss doppelt stehen. */
+  /** Windows only reads batch files in UTF-8 after `chcp 65001`; a % in the path has to be doubled. */
   const batch = (exe, list) => ['@echo off', 'chcp 65001 >nul', 'rem Von GPU2Pass erzeugt. Die Aufträge stehen in der .json-Datei daneben.', `start "" /wait /b ${quote(exe.replace(/%/g, '%%'))} --liste "%~dp0${list.replace(/%/g, '%%')}"`, 'if errorlevel 1 echo Es gab Fehler, siehe oben.', 'pause', ''].join('\r\n');
   const pendingFiles = () => many() ? picked() : state.files.filter(f => !f.off && f.status !== 'done');
   async function asBatch() {
@@ -117,7 +117,7 @@ const Notifications = (() => {
       toast(`Gespeichert: ${basename(out)} mit ${nFiles(l.length)}. Ein Doppelklick darauf startet die Arbeit.`, false, { label: 'Zeigen', fn: () => invoke('reveal', { path: out }) });
     } catch (e) { toast(e, true); }
   }
-  /** Eine Datei als kurzer Befehl. Mehr als die Optionen von `verkleinern` lässt sich so nicht sagen, sonst hilft die Batch-Datei. */
+  /** A file as a short command. It cannot say more than the options of `verkleinern`, otherwise the batch file helps. */
   function command(f, exe) {
     const C = cfg(f), v = C.video, part = [quote(exe), 'verkleinern', quote(f.path)];
     const matches = isWhole(f) && isNoGeo(f.geo) && !replaces(C) && (C.mode === 'smart' && C.smart.target === 'vmaf' || C.mode === 'simple' && v.rc === 'size');

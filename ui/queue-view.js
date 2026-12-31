@@ -1,21 +1,21 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – die Warteschlange so zeigen, wie man sie braucht: Karten, kompakt oder Raster, eigene Angaben, Farbe, Notiz, Vorrang,
-// Vorher/Nachher-Bild am Ergebnis und geschätzte Dauer.
+// GPU2Pass Open – show the queue the way you need it: cards, compact or grid, details of your choice, colour, note, priority,
+// before/after picture next to the result and estimated duration.
 'use strict';
 const QueueView = (() => {
   const KINDS = { karten: 'Karten', kompakt: 'Kompakt', raster: 'Raster', details: 'Details' };
-  /** Die große Ansicht merkt sich ihre eigene Art, die schmale Spalte bleibt, wie sie war. */
+  /** The large view remembers its own kind, the narrow column stays the way it was. */
   const kindNow = () => { const a = S.app[document.body.classList.contains('liste-gross') ? 'liste_gross_art' : 'liste_ansicht']; return KINDS[a] ? a : 'karten'; };
-  /** Bei fertigen vorher → nachher, Einheit nur einmal, damit es in die schmale Spalte passt. */
+  /** For finished ones before → after, the unit only once, so that it fits into the narrow column. */
   function sizeOf(f) {
     const r = f.result;
     if (f.status !== 'done' || !counts(r, f.job?.mode, f.job)) return fmtBytes(f.info.size);
     const short = n => { const t = fmtBytes(n), [z, e] = t.split(' '), w = n / 1048576; return e === 'MB' && w >= 10 ? [fmtNum(w, 0), e] : [z, e]; }, [a, ea] = short(r.in_bytes), [b, eb] = short(r.out_bytes);
     return ea === eb ? `${a} → ${b} ${eb}` : `${a} ${ea} → ${b} ${eb}`;
   }
-  /** Angaben unter dem Namen: [Beschriftung, Wert]. '' = hier unbekannt, dann fällt es weg. */
+  /** Details below the name: [label, value]. '' = unknown here, then it is left out. */
   const INFO = {
     aufloesung: ['Auflösung und Bildrate', f => `${f.info.height}p${Math.round(f.info.fps) || ''}`],
     format: ['Format', f => f.info.codec.toUpperCase()],
@@ -27,12 +27,12 @@ const QueueView = (() => {
   };
   const COLORS = { rot: 'Rot', orange: 'Orange', gelb: 'Gelb', gruen: 'Grün', blau: 'Blau', violett: 'Violett' };
   const PRIORITY = { 1: 'Zuerst', 0: 'Normal', '-1': 'Zuletzt' };
-  const FIXED = ['ordner']; // eigene Namen, nicht übersetzen
+  const FIXED = ['ordner']; // names people gave, do not translate
   const meta = f => S.app.liste_spalten.filter(k => INFO[k]).map(k => { const v = INFO[k][1](f); return v && `<span${FIXED.includes(k) ? ' translate="no"' : ''}>${esc(v)}</span>`; }).filter(Boolean).join(' · ');
-  /** Kleine Zeichen in der Zeile: Vorrang und Notiz. */
+  /** Small signs in the row: priority and note. */
   const badge = f => (f.vorrang ? `<span class="q-tag" title="${f.vorrang > 0 ? 'Kommt vor allen anderen dran' : 'Kommt nach allen anderen dran'}">${f.vorrang > 0 ? '↑ zuerst' : '↓ zuletzt'}</span>` : '') +
     (f.notiz ? `<span class="q-tag q-notiz" translate="no" title="${esc(f.notiz)}">✎ ${esc(f.notiz)}</span>` : '');
-  /** Die nächste Datei: höchster Vorrang, bei gleichem die Reihenfolge der Liste. */
+  /** The next file: highest priority, for equal ones the order of the list. */
   const nextOf = l => l.reduce((a, f) => !a || (f.vorrang || 0) > (a.vorrang || 0) ? f : a, null);
   function apply() {
     const box = $('#queue-list');
@@ -40,12 +40,12 @@ const QueueView = (() => {
   }
   function setKind(kind) { S.app[Groups.large() ? 'liste_gross_art' : 'liste_ansicht'] = kind; saveSettings(); apply(); renderQueue(); }
 
-  // ───────── Details: eine Zeile je Datei, Spalten zum Sortieren ─────────
-  /** Schlüssel → [Überschrift, Wert]. Welche Spalten Platz haben, entscheidet style.css. */
+  // ───────── Details: one row per file, columns for sorting ─────────
+  /** Key → [heading, value]. style.css decides which columns have room. */
   const DETAIL = { name: ['Name'], stand: ['Stand'], groesse: ['Größe', sizeOf], spart: ['Gespart', f => { const r = f.result; return f.status === 'done' && counts(r, f.job?.mode, f.job) ? pctChange(r.out_bytes, r.in_bytes) : ''; }], laenge: ['Länge', INFO.dauer[1]],
     format: ['Format', INFO.format[1]], bild: ['Bild', INFO.aufloesung[1]], datum: ['Aufnahme', f => { const t = Groups.time(f); return t ? dayFormat().format(t) : ''; }] };
-  const dayFormat = () => dayFormat[Language.locale] ||= new Intl.DateTimeFormat(Language.locale, { day: '2-digit', month: '2-digit', year: 'numeric' }); // je Zeile neu gebaut kostete es bei 1000 Dateien 40 ms
-  /** „1,3 → 0,4 MB“: das Vorher fällt in schmalen Spalten weg. */
+  const dayFormat = () => dayFormat[Language.locale] ||= new Intl.DateTimeFormat(Language.locale, { day: '2-digit', month: '2-digit', year: 'numeric' }); // building it for every row cost 40 ms with 1000 files
+  /** "1.3 → 0.4 MB": the first one is left out in narrow columns. */
   const value = (k, f) => esc(DETAIL[k][1](f)).replace(/^(.* → )/, '<span class="d-vor">$1</span>');
   const row = (f, name, { st, cls, tag: badge, live }) => (st = cls === 'ok' && DETAIL.spart[1](f) ? [f.result.replaced ? 'Ersetzt' : 'Fertig', f.result.smart && `${scoreText(f.result.smart, f.result.smart.vmaf_mean)}`].filter(Boolean).join(' · ') : st, `${f.farbe && COLORS[f.farbe] ? `<i class="q-farbe" data-farbe="${f.farbe}" title="${COLORS[f.farbe]}"></i>` : ''}<div class="q-bild"></div><div class="q-name" translate="no" title="${esc(f.path)}">${name}</div>` +
     `<div class="q-state d-stand ${live ? 'run' : cls}" title="${live ? '' : esc(st)}">${live ? '' : badge + (st === 'Bereit' && Potential.badge(f) || esc(st))}</div>${Object.keys(DETAIL).slice(2).map(k => `<div class="d-${k}">${value(k, f)}</div>`).join('')}` +
@@ -61,7 +61,7 @@ const QueueView = (() => {
     return columnHead;
   }
 
-  // ───────── Spalten wählen ─────────
+  // ───────── Choosing columns ─────────
   const ds = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-spalten' });
   ds.setAttribute('aria-labelledby', 'spalten-titel');
   document.body.append(ds);
@@ -81,7 +81,7 @@ const QueueView = (() => {
   });
   const columnsNow = () => { if ($('dialog[open]')) return; paintColumns(); ds.showModal(); };
 
-  // ───────── Notiz, Farbe, Vorrang ─────────
+  // ───────── Note, colour, priority ─────────
   const dm = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-merk' });
   dm.setAttribute('aria-labelledby', 'merk-titel');
   document.body.append(dm);
@@ -112,8 +112,8 @@ const QueueView = (() => {
   });
   const chosen = () => many() ? picked() : cur() ? [cur()] : [];
 
-  // ───────── Wie lange dauert es? ─────────
-  /** Schätzung in Sekunden aus dem Verlauf: Bildpunkte je Sekunde bei gleicher Art und gleichem Format. null = noch keine Erfahrung. */
+  // ───────── How long will it take? ─────────
+  /** Estimate in seconds from the history: pixels per second for the same mode and format. null = no experience yet. */
   function estimate(files, entries = hist) {
     let sum = 0;
     for (const f of files) {
@@ -124,9 +124,9 @@ const QueueView = (() => {
     return sum;
   }
 
-  // ───────── Vorher/Nachher am Ergebnis ─────────
+  // ───────── Before/after next to the result ─────────
   let pictureFor = '', timer = 0;
-  const pictures = new Map(); // Ergebnis → [vorher, nachher]
+  const pictures = new Map(); // result → [before, after]
   function comparisonPicture(f) {
     const box = $('#res-bild');
     clearTimeout(timer);
@@ -134,17 +134,17 @@ const QueueView = (() => {
     const k = `${f.result.outputs[0]}|${f.result.out_bytes}`, show = l => { box.innerHTML = '<i></i><i></i><b>vorher</b><b>nachher</b>'; l.forEach((x, i) => { box.children[i].style.backgroundImage = `url(${x})`; }); box.hidden = false; };
     pictureFor = k;
     if (pictures.has(k)) return show(pictures.get(k));
-    if (state.running || extra.current) return; // jetzt braucht die Arbeit die Karte
+    if (state.running || extra.current) return; // now the work needs the graphics card
     timer = setTimeout(async () => {
       try {
         const c = compareData(f), i = await invoke('probe', { path: c.b }), t = Math.max(0, i.duration / 2), fps = i.fps || c.fpsA;
         const [a, b] = await Promise.all([invoke('frame', { path: c.a, t: Math.max(0, c.map(t)), fps: c.fpsA }), invoke('frame', { path: c.b, t, fps })]);
-        // Originale mit Zuschnitt oder Drehung gleich mitdrehen, sonst passen die Hälften nicht zusammen
+        // Rotate originals with a crop or rotation right away, otherwise the halves do not match
         const small = async (p, geo) => { const s = await cmpSide(p, geo), n = document.createElement('canvas'); n.width = 320; n.height = Math.round(320 * s.height / s.width); n.getContext('2d').drawImage(s, 0, 0, n.width, n.height); return n.toDataURL('image/jpeg', .85); };
         pictures.set(k, await Promise.all([small(a, c.geo), small(b, null)]));
         if (pictures.size > 40) pictures.delete(pictures.keys().next().value);
         if (pictureFor === k && $('#res-bild') === box) show(pictures.get(k));
-      } catch { /* ohne Bild geht es auch */ }
+      } catch { /* works without a picture too */ }
     }, 500);
   }
   Palette.source(() => [

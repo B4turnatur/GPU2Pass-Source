@@ -1,15 +1,15 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – kleine Helfer rund ums Ergebnis: Vergleichsbild speichern, Verlauf als Tabelle.
-// Gegenstück in Rust: src/mehr.rs
+// GPU2Pass Open – small helpers around the result: save a comparison picture, history as a table.
+// Counterpart in Rust: src/mehr.rs
 'use strict';
-/** Seite von GPU2Pass im Browser öffnen: 'issue' = Fehler melden (mehr.rs kennt nur feste Adressen). */
+/** Open a page of GPU2Pass in the browser: 'issue' = report a bug (mehr.rs only knows fixed addresses). */
 const openPage = what => invoke('open_page', { what: what }).catch(e => toast(e, true));
 const openWebsite = () => openPage('web');
 
-// ───────── Vergleichsbild: das, was der Vergleich gerade zeigt, in voller Auflösung ─────────
-/** Bild einer Seite, beim Original schon zugeschnitten, gedreht und gespiegelt. Über fetch, sonst sperrt das Fenster das Auslesen. */
+// ───────── Comparison picture: what the comparison shows right now, in full resolution ─────────
+/** Picture of one side, the original already cropped, rotated and mirrored. Loaded with fetch, otherwise the window does not allow reading the pixels. */
 async function cmpSide(path, geo) {
   const picture = await createImageBitmap(await (await fetch(fileUrl(path))).blob());
   if (!geo || !geo.crop && !geo.rotate && !geo.flip) return picture;
@@ -21,7 +21,7 @@ async function cmpSide(path, geo) {
   g.drawImage(picture, c.x, c.y, c.w, c.h, -c.w / 2, -c.h / 2, c.w, c.h);
   return n;
 }
-/** Beschriftung auf dunklem Feld, `rechts` = am rechten Rand. */
+/** Label on a dark field, `right` = at the right edge. */
 function cmpLabel(g, text, x, y, height, right) {
   g.font = `600 ${height}px "Segoe UI", sans-serif`;
   const b = g.measureText(text).width + height * 1.2, l = right ? x - b : x;
@@ -33,7 +33,7 @@ function cmpLabel(g, text, x, y, height, right) {
   g.textBaseline = 'middle';
   g.fillText(text, l + height * 0.6, y + height);
 }
-/** Fertiges Bild als Leinwand. Schieber: links Original, rechts Ergebnis; Nebeneinander: beide ganz. */
+/** Finished picture as a canvas. Slider: original on the left, result on the right; side by side: both in full. */
 async function cmpPicture() {
   const a = await cmpSide($('#cmp-a').dataset.p, cmp.geo), b = await cmpSide($('#cmp-b').dataset.p, null);
   const w = b.width, h = b.height, beside = cmp.mode === 'side', gap = beside ? Math.max(2, Math.round(w / 400)) : 0;
@@ -79,11 +79,11 @@ async function cmpSave() {
 }
 $('#cmp-save').onclick = cmpSave;
 
-// ───────── Verlauf als Tabelle ─────────
-/** CSV für Excel: Trennzeichen und Komma nach Sprache, mit Kennung am Anfang, damit Umlaute stimmen. */
+// ───────── History as a table ─────────
+/** CSV for Excel: separator and decimal mark by language, with a byte order mark so that umlauts are right. */
 function historyCsv(list) {
   const en = Language.locale.startsWith('en'), delimiter = en ? ',' : ';', number = (v, n) => v == null || !Number.isFinite(v) ? '' : en ? v.toFixed(n) : v.toFixed(n).replace('.', ',');
-  // Ein Name, der mit = + - @ beginnt, wäre in Excel eine Formel
+  // A name that starts with = + - @ would be a formula in Excel
   const field = v => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = `'${s}`; return /["\r\n;,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const header = ['Datum', 'Dateiname', 'Art', 'Vorher (MB)', 'Nachher (MB)', 'Gespart (%)', 'VMAF', 'SSIMULACRA 2', 'CVVDP', 'Dauer (s)', 'Quelle', 'Ergebnis'].map(x => Language.t(x));
   const tableRows = list.map(h => [new Date(h.t).toLocaleString('sv-SE'), h.n, Language.t(h.x ? 'verworfen' : KIND[h.m] || ''), number(h.i / 1048576, 1), number(h.b / 1048576, 1),

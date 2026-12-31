@@ -1,35 +1,35 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – die Warteschlange in Gruppen: hineingezogene Ordner mit Unterordnern, Format, Status, Aufnahmetag, Monat, Spiel.
-// Baum bauen, Reihenfolge, Ein- und Ausklappen, Überschriften mit Zusammenfassung, Aktionen und Tasten daran.
+// GPU2Pass Open – the queue in groups: dropped folders with subfolders, format, status, day of recording, month, game.
+// Building the tree, order, folding, headings with a summary, actions and keys on them.
 //
-// Verarbeitet wird, was die Anzeige zeigt, von oben nach unten: `folge()` ist die ganze Liste in dieser Reihenfolge (auch Eingeklapptes und
-// Gefiltertes), `liste()` nur, was gerade zu sehen ist. Ausgewählt und damit von Sammelaktionen getroffen wird nie etwas außerhalb von `liste()`.
-// Die Reihenfolge der Ordner selbst steckt in `state.files`: Es gilt, welcher zuerst vorkommt. So gelten Rückgängig und gemerkte Listen ohne Zutun mit.
+// What the display shows is processed from top to bottom: `order()` is the whole list in this order (also what is folded away or
+// filtered out), `visibleFiles()` only what is visible right now. Nothing outside `visibleFiles()` is ever selected or hit by actions for many files.
+// The order of the folders themselves is part of `state.files`: the one that occurs first counts. That way undo and saved lists work without further effort.
 'use strict';
 const Groups = (() => {
-  /** Wert von S.app.gruppe → Beschriftung. '' ist die Vorgabe: Ordner, sobald einer hineingezogen wurde, sonst eine einfache Liste. */
+  /** Value of S.app.gruppe → label. '' is the default: folders as soon as one was dropped in, otherwise a plain list. */
   const KINDS = { '': 'Automatisch gruppieren', ordner: 'Nach Ordner gruppieren', format: 'Nach Format gruppieren', status: 'Nach Status gruppieren', tag: 'Nach Aufnahmetag gruppieren',
     monat: 'Nach Aufnahmemonat gruppieren', spiel: 'Nach Spiel gruppieren', keine: 'Nicht gruppieren' };
   const kind = () => { const a = S.app.gruppe; return a === '' ? empty.size || state.files.some(f => f.root) ? 'auto' : '' : a === 'keine' || !Object.hasOwn(KINDS, a) ? '' : a; };
   const byFolder = () => ['auto', 'ordner'].includes(kind());
   const SINGLE = 'einzeln';
-  /** Ordner, die auch ohne Videos zu sehen sind: gerade angelegt oder leer geworden. Schlüssel → Platzhalter wie eine Datei darin. */
+  /** Folders that are visible even without videos: created just now or emptied. Key → placeholder like a file inside. */
   const empty = new Map();
 
-  // ───────── Aufnahmezeit: aus dem Namen, sonst aus der Datei ─────────
+  // ───────── Time of recording: from the name, otherwise from the file ─────────
   const TIME = /(?:^|\D)((?:19|20)\d\d)([-._ ]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?:[-._ T]+(?:at )?([01]\d|2[0-3])([-._: ]?)([0-5]\d)(?:\6([0-5]\d))?)?(?!\d)/;
   function timeFromName(name) {
     const m = TIME.exec(name);
     if (!m) return null;
     const d = new Date(+m[1], m[3] - 1, +m[4], +(m[5] || 0), +(m[7] || 0), +(m[8] || 0));
-    return d.getDate() === +m[4] ? d.getTime() : null; // den 31. Februar gibt es nicht
+    return d.getDate() === +m[4] ? d.getTime() : null; // there is no 31 February
   }
-  /** Millisekunden, null = unbekannt, undefined = noch nicht nachgesehen. Bleibt auch nach dem Ersetzen die Zeit der Aufnahme. */
+  /** Milliseconds, null = unknown, undefined = not looked up yet. Stays the time of the recording even after replacing. */
   const time = f => f.zeit !== undefined ? f.zeit : (f.zeit = timeFromName(stem(f.path)) ?? undefined);
   let reading = null;
-  /** Fehlende Aufnahmezeiten nachlesen, vier auf einmal. */
+  /** Look up missing times of recording, four at a time. */
   function readTimes() {
     return reading ||= (async () => {
       const pending = state.files.filter(f => time(f) === undefined);
@@ -46,11 +46,11 @@ const Groups = (() => {
     })().finally(() => { reading = null; render(); });
   }
 
-  // ───────── Baum ─────────
+  // ───────── Tree ─────────
   const noSlash = p => p.replace(/[\\/]+$/, '');
   const display = p => /^[a-z]:$/i.test(p) ? `${p}\\` : p;
   const inside = (k, topNode) => k === topNode || k.startsWith(`${topNode}\\`);
-  /** Hineingezogene Ordner; liegt einer in einem anderen, gilt der äußere: Schlüssel → [Schlüssel, Pfad]. */
+  /** Dropped folders; if one lies inside another, the outer one counts: key → [key, path]. */
   function roots(files) {
     const raw = new Set(files.map(f => f.root)), have = new Map();
     for (const r of raw) if (r) { const p = noSlash(r); if (!have.has(pathKey(p))) have.set(pathKey(p), p); }
@@ -58,7 +58,7 @@ const Groups = (() => {
     for (const e of have) { let a = e; for (const b of have) if (a[0] !== b[0] && inside(a[0], b[0])) a = b; outer.set(e[0], a); }
     return outer;
   }
-  const memo = new WeakMap(); // Datei → { sig, l }: Ordner und Spiel hängen nur am Pfad, bei 1000 Dateien lohnt das Merken
+  const memo = new WeakMap(); // file → { sig, l }: folder and game only depend on the path, with 1000 files remembering them pays off
   function chain(f, a, w, sig) {
     if (a === 'format') { const c = Filter.codec(f); return [{ k: `f|${c}`, titel: c.toUpperCase() || '–', fest: true }]; }
     if (a === 'status') { const s = Filter.status(f); return [{ k: `s|${s}`, titel: Filter.STATUS[s], ordnung: Object.keys(Filter.STATUS).indexOf(s) }]; }
@@ -83,7 +83,7 @@ const Groups = (() => {
   function folderChain(f, a, w) {
     const o = dirname(f.path), ok = pathKey(o);
     let topNode = f.root ? w.get(pathKey(noSlash(f.root))) : null;
-    if (!topNode || !inside(ok, topNode[0])) topNode = [...w.values()].find(x => inside(ok, x[0])); // auch einzeln Dazugelegtes und Verschobenes zeigt sich dort, wo es liegt
+    if (!topNode || !inside(ok, topNode[0])) topNode = [...w.values()].find(x => inside(ok, x[0])); // files added one by one or moved show up where they lie too
     if (!topNode || !inside(ok, topNode[0])) return a === 'auto' ? [{ k: SINGLE, titel: 'Einzelne Dateien' }] : [{ k: `o|${ok}`, titel: basename(display(o)) || display(o), pfad: display(o), fest: true }];
     const l = [{ k: `o|${topNode[0]}`, titel: basename(topNode[1]), pfad: display(topNode[1]), fest: true }];
     if (!l[0].titel || l[0].titel === topNode[1]) l[0].titel = display(topNode[1]);
@@ -91,7 +91,7 @@ const Groups = (() => {
     for (const t of o.slice(topNode[1].length).split(/[\\/]/).filter(Boolean)) { p += `\\${t}`; l.push({ k: `o|${pathKey(p)}`, titel: t, pfad: p, fest: true }); }
     return l;
   }
-  /** Die ganze Liste als Baum: { files, kinder: [{ k, titel, pfad, files, kinder, tiefe, eltern }] }. Ohne Gruppen liegen alle Dateien oben. */
+  /** The whole list as a tree: { files, children: [{ k, titel (title), pfad (path), files, children, tiefe (depth), parent }] }. Without groups all files are at the top. */
   function tree(files = state.files) {
     const a = kind(), topNode = { k: '', files: [], children: [], tiefe: -1 };
     if (!a) { topNode.files = files; return topNode; }
@@ -106,13 +106,13 @@ const Groups = (() => {
       if (f.platz) n.leer = true; else n.files.push(f);
     }
     if (!w || a === 'spiel') topNode.children.sort((x, y) => (x.ordnung || 0) - (y.ordnung || 0) || x.titel.localeCompare(y.titel, 'de', { numeric: true }));
-    // Zwei Ordner gleichen Namens: der Ordner darüber gehört dazu
+    // Two folders with the same name: the folder above belongs to it
     const names = new Map();
     for (const n of topNode.children) names.set(n.titel.toLowerCase(), (names.get(n.titel.toLowerCase()) || 0) + 1);
     for (const n of topNode.children) if (n.pfad && names.get(n.titel.toLowerCase()) > 1) n.titel = n.pfad.split('\\').slice(-2).join('\\');
     const deeper = (n, t) => {
       n.tiefe = t;
-      // Ordner, in denen nur ein einziger Unterordner liegt, stehen zusammen in einer Zeile
+      // Folders that contain nothing but a single subfolder share one row
       n.children = n.children.map(c => { while (!c.files.length && !c.leer && c.children.length === 1 && t >= 0) { const x = c.children[0]; x.titel = `${c.titel}\\${x.titel}`; x.parent = n; c = x; } return c; });
       n.children.forEach(c => deeper(c, t + 1));
     };
@@ -122,12 +122,12 @@ const Groups = (() => {
   const flatten = n => n.children.length ? [...n.files, ...n.children.flatMap(flatten)] : n.files;
   const nodesOf = (n = tree()) => n.children.flatMap(c => [c, ...nodesOf(c)]);
   const find = k => nodesOf().find(n => n.k === k);
-  /** Alle Dateien in der Reihenfolge, in der sie angezeigt und verarbeitet werden. */
+  /** All files in the order in which they are shown and processed. */
   const order = () => flatten(tree());
 
-  // ───────── In einen Ordner hineingehen ─────────
-  let place = ''; // Schlüssel der Gruppe, deren Inhalt die Liste zeigt; '' = alles
-  /** Was die Liste gerade zeigt. Gibt es den Ordner nicht mehr, gilt der nächste darüber. */
+  // ───────── Going into a folder ─────────
+  let place = ''; // key of the group whose content the list shows; '' = everything
+  /** What the list shows right now. If the folder no longer exists, the next one above applies. */
   function here(b = tree()) {
     if (!place) return b;
     const l = nodesOf(b);
@@ -145,7 +145,7 @@ const Groups = (() => {
     else if (focused) sections.get(focused)?.in.firstElementChild.focus();
     if (typeof focused === 'string' && focused) sections.get(focused)?.el.scrollIntoView({ block: 'nearest' });
   }
-  /** Eine Ebene hinauf; der verlassene Ordner bekommt den Fokus. false = war schon oben. */
+  /** One level up; the folder that was left gets the focus. false = was at the top already. */
   function goUp() {
     const n = here();
     if (!n.k) return false;
@@ -153,10 +153,10 @@ const Groups = (() => {
     return true;
   }
   const rootOf = p => { const k = pathKey(noSlash(p)); return [...roots([...state.files, ...empty.values()]).values()].find(x => inside(k, x[0]))?.[1] || ''; };
-  /** Diese Ordner bleiben zu sehen, auch wenn nichts (mehr) darin liegt. Nur innerhalb hineingezogener Ordner. */
+  /** These folders stay visible even if nothing is in them (any more). Only inside dropped folders. */
   function keepFolders(l) { for (const p of new Set(l.map(noSlash))) { const w = rootOf(p); if (w) empty.set(pathKey(p), { platz: true, path: `${p}\\-`, root: w }); } }
   const forgetFolders = p => empty.delete(pathKey(noSlash(p)));
-  /** Ein Ordner heißt jetzt anders oder liegt woanders: Leeres, Eingeklapptes und der geöffnete Ordner ziehen mit. */
+  /** A folder has a different name now or lies somewhere else: what is empty, folded, and the opened folder move along. */
   function relocated(by) {
     for (const [k, f] of [...empty]) { empty.delete(k); const p = by(dirname(f.path)); empty.set(pathKey(p), { ...f, path: `${p}\\-`, root: by(f.root) }); }
     const next = k => k.startsWith('o|') ? `o|${pathKey(by(k.slice(2)))}` : k;
@@ -165,16 +165,16 @@ const Groups = (() => {
     saveFolded();
   }
   const wereHere = new Set(), pathWas = new WeakMap();
-  /** War diese Datei in dieser Sitzung schon in der Liste? */
+  /** Was this file in the list before during this session? */
   const seen = p => wereHere.has(pathKey(p));
-  /** Dasselbe für Vorschautexte, die es in einem Rutsch hundertmal brauchen: gilt nur bis zum Ende des laufenden Durchgangs. */
+  /** The same for preview texts that need it a hundred times in one go: only valid until the end of the current pass. */
   const orderCached = () => orderCached.l ||= (queueMicrotask(() => { orderCached.l = null; }), order());
 
-  // ───────── Ein- und Ausklappen ─────────
+  // ───────── Folding ─────────
   const KEY = 'gpu2pass.liste_zu.v1';
   let closed = new Set((x => Array.isArray(x) ? x.filter(k => typeof k === 'string') : [])(load(KEY)));
   const saveFolded = () => { closed = new Set([...closed].slice(-400)); store(KEY, [...closed]); };
-  /** Alles Eingeklappte öffnen, was diese Datei verdeckt. */
+  /** Unfold everything that hides this file. */
   function expandTo(f) {
     let open = false;
     if (place && !flatten(here()).includes(f)) { place = ''; open = true; }
@@ -182,18 +182,18 @@ const Groups = (() => {
     if (open) saveFolded();
     return open;
   }
-  /** Was zu sehen ist: ohne Gefiltertes, ohne den Inhalt eingeklappter Gruppen, im geöffneten Ordner nur dessen Inhalt. */
+  /** What is visible: without what is filtered out, without the content of folded groups, in an opened folder only its content. */
   function visibleFiles() {
     const filter = Filter.on(), walk = n => [...filter ? n.files.filter(f => Filter.matches(f)) : n.files, ...n.children.flatMap(c => closed.has(c.k) ? [] : walk(c))], b = here();
     return !filter && !b.k && !b.children.length ? b.files : walk(b);
   }
-  /** Zeilen und Überschriften von oben nach unten, wie die Pfeiltasten sie ablaufen: [{ f }] oder [{ n }]. */
+  /** Rows and headings from top to bottom, the way the arrow keys pass them: [{ f }] or [{ n }]. */
   function visibleRows() {
     const walk = n => [...n.files.filter(f => Filter.matches(f)).map(f => ({ f })), ...n.children.filter(showing).flatMap(c => [{ n: c }, ...closed.has(c.k) ? [] : walk(c)])];
     return walk(here());
   }
   const showing = n => n.files.some(f => Filter.matches(f)) || n.leer && !Filter.on() || n.children.some(showing);
-  /** Dateien einer Gruppe samt Untergruppen, die der Filter durchlässt. */
+  /** Files of a group with its subgroups that get through the filter. */
   const content = n => flatten(n).filter(f => Filter.matches(f));
   function fold(k, on, deep = false) {
     const n = find(k);
@@ -201,7 +201,7 @@ const Groups = (() => {
     for (const x of deep ? [n, ...nodesOf(n)] : [n]) if (on) closed.add(x.k); else closed.delete(x.k);
     saveFolded();
     pruneHidden();
-    sections.get(k)?.el.scrollIntoView({ block: 'nearest' }); // war die Überschrift oben angeheftet, bliebe man sonst irgendwo weiter unten stehen
+    sections.get(k)?.el.scrollIntoView({ block: 'nearest' }); // if the heading was pinned at the top, you would end up somewhere further down otherwise
   }
   function foldAll(on) {
     for (const n of nodesOf()) if (on) closed.add(n.k); else closed.delete(n.k);
@@ -209,7 +209,7 @@ const Groups = (() => {
     pruneHidden();
     if (!on) rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' });
   }
-  /** Es ist etwas verschwunden (Filter, Einklappen): Unsichtbares ist nicht mehr gewählt, sonst träfe „Entfernen“ Dateien, die niemand sieht. */
+  /** Something has disappeared (filter, folding): what is invisible is no longer selected, otherwise "Remove" would hit files nobody sees. */
   function pruneHidden() {
     if (many()) {
       const v = new Set(visibleFiles().map(f => f.id)), ids = [...picks.ids].filter(id => v.has(id));
@@ -220,7 +220,7 @@ const Groups = (() => {
     Filter.paint();
     renderQueue();
   }
-  // Ganz fertige Gruppen klappen auf Wunsch von selbst ein, einmal beim Fertigwerden. Wer sie wieder öffnet, behält sie offen.
+  // Completely finished groups fold on their own if wanted, once when they finish. Whoever opens them again keeps them open.
   const wereDone = new Map();
   const allDone = n => { const l = flatten(n).filter(f => !f.off); return l.length > 0 && l.every(f => f.status === 'done'); };
   function foldFinished(immediately = false) {
@@ -229,7 +229,7 @@ const Groups = (() => {
       const done = allDone(n), next = done && (immediately || wereDone.get(n.k) === false);
       if (next && !closed.has(n.k)) {
         const el = sections.get(n.k)?.el;
-        if (!immediately && (many() && flatten(n).some(f => picks.ids.has(f.id)) || el?.querySelector('.q-inhalt')?.contains(document.activeElement))) continue; // hier arbeitet gerade jemand, später
+        if (!immediately && (many() && flatten(n).some(f => picks.ids.has(f.id)) || el?.querySelector('.q-inhalt')?.contains(document.activeElement))) continue; // somebody is working here right now, later
         closed.add(n.k);
         saveFolded();
       }
@@ -238,14 +238,14 @@ const Groups = (() => {
   }
   function toggleFinished() { S.app.fertig_zu = !S.app.fertig_zu; saveSettings(); wereDone.clear(); foldFinished(true); pruneHidden(); }
 
-  // ───────── Reihenfolge ändern ─────────
-  /** Dateien einer Gruppe untereinander neu ordnen; sie teilen sich weiter dieselben Plätze in der ganzen Liste. */
+  // ───────── Changing the order ─────────
+  /** Rearrange files of a group among each other; they still share the same places in the whole list. */
   function fill(files, old, next) {
     const space = new Map(old.map((f, i) => [f, next[i]]));
     return files.map(f => space.get(f) || f);
   }
   const leafNodes = (n = tree()) => [n, ...nodesOf(n)].filter(x => x.files.length);
-  /** Auswahl nach oben (-1), nach unten (1) oder an den Anfang ('top') ihrer Gruppe. Was der Filter versteckt, zählt nicht mit. */
+  /** Move the selection up (-1), down (1) or to the start ('top') of its group. What the filter hides does not count. */
   function shift(sel, where) {
     let l = [...state.files];
     for (const b of leafNodes()) {
@@ -257,7 +257,7 @@ const Groups = (() => {
     }
     return l;
   }
-  /** Sortieren: innerhalb jeder Gruppe, die Gruppen selbst bleiben, wo sie sind. `in` = nur diese Gruppe. */
+  /** Sort: within every group, the groups themselves stay where they are. `n` = only this group. */
   function sortBy(fn, n = tree()) {
     let l = [...state.files];
     for (const b of leafNodes(n)) l = fill(l, b.files, [...b.files].sort(fn));
@@ -271,14 +271,14 @@ const Groups = (() => {
     if (state.files.some(f => time(f) === undefined)) { toast('Aufnahmezeiten werden gelesen …'); await readTimes(); }
     sortBy((a, b) => !time(a) - !time(b) || dir * ((time(a) || 0) - (time(b) || 0)) || byName(a, b), k ? find(k) : undefined);
   }
-  /** Gespartes: bei fertigen gemessen, sonst geschätzt. */
+  /** What was saved: measured for finished ones, otherwise estimated. */
   const savedBytes = f => f.status === 'done' && counts(f.result, f.job?.mode, f.job) ? f.result.in_bytes - f.result.out_bytes : Potential.gain(f);
-  // Spalten der Ansicht „Details“: Vergleich aufsteigend, danach entscheidet der Name
+  // Columns of the view "Details": ascending comparison, then the name decides
   const ORDER = { name: byName, stand: (a, b) => Object.keys(Filter.STATUS).indexOf(Filter.status(a)) - Object.keys(Filter.STATUS).indexOf(Filter.status(b)), groesse: (a, b) => a.info.size - b.info.size, spart: (a, b) => (a.status === 'done' ? savedBytes(a) : -1) - (b.status === 'done' ? savedBytes(b) : -1),
     laenge: (a, b) => a.info.duration - b.info.duration, format: (a, b) => a.info.codec.localeCompare(b.info.codec), bild: (a, b) => a.info.height - b.info.height || a.info.fps - b.info.fps, datum: (a, b) => (time(a) || 0) - (time(b) || 0) };
   const comparator = (k, dir) => (a, b) => dir * ORDER[k](a, b) || byName(a, b);
   let sorted = null; // { k, dir }
-  /** Nach welcher Spalte die gezeigten Dateien wirklich stehen; wer danach etwas verschiebt, sieht keinen Pfeil mehr. */
+  /** By which column the files shown are really sorted; whoever moves something afterwards no longer sees an arrow. */
   function sortState() {
     if (!sorted) return null;
     const v = comparator(sorted.k, sorted.dir);
@@ -293,7 +293,7 @@ const Groups = (() => {
     if (l.some((f, i) => f !== state.files[i])) { mark('Liste sortiert'); state.files = l; }
     render();
   }
-  /** Einträge zum Sortieren, für die ganze Liste oder eine Gruppe. */
+  /** Entries for sorting, for the whole list or one group. */
   function sortEntries(k) {
     const go = fn => () => sortBy(fn, k ? find(k) : undefined), l = k ? flatten(find(k)) : state.files;
     return [
@@ -306,7 +306,7 @@ const Groups = (() => {
       { label: l.some(f => f.status !== 'done') ? 'Sortieren: größte Ersparnis zuerst (Schätzung)' : 'Sortieren: größte Ersparnis zuerst', off: !l.some(f => savedBytes(f) > 0), fn: () => { const g = new Map(state.files.map(f => [f, savedBytes(f)])); go((a, b) => g.get(b) - g.get(a))(); } },
     ];
   }
-  /** Ordner unter seinen Nachbarn verschieben: -1, 1, 'top' oder `vor` = Schlüssel der Gruppe, vor die er soll (null = ans Ende). */
+  /** Move a folder among its neighbours: -1, 1, 'top' or `beforeKey` = key of the group it should go in front of (null = to the end). */
   function shiftGroup(k, where, beforeKey) {
     if (!byFolder()) return;
     const b = tree(), n = nodesOf(b).find(x => x.k === k);
@@ -322,7 +322,7 @@ const Groups = (() => {
     render();
   }
 
-  // ───────── Aktionen für eine ganze Gruppe ─────────
+  // ───────── Actions for a whole group ─────────
   async function begin(k) {
     if (state.running || !state.tools) return toast(state.running ? 'Erst wenn der laufende Durchgang fertig ist.' : 'ffmpeg fehlt.');
     const n = find(k), l = n ? content(n).filter(f => !f.off) : [], todo = S.mode === 'join' ? l : l.filter(f => f.status !== 'done');
@@ -332,7 +332,7 @@ const Groups = (() => {
   function pick(k, adding = false) {
     const n = find(k);
     if (!n) return;
-    for (const x of [n, ...nodesOf(n)]) closed.delete(x.k); // gewählt wird nur, was man sieht
+    for (const x of [n, ...nodesOf(n)]) closed.delete(x.k); // only what is visible gets selected
     saveFolded();
     const ids = content(n).map(f => f.id);
     if (ids.length) setPicks(adding ? [...picks.ids, ...ids] : ids, ids[0]);
@@ -393,9 +393,9 @@ const Groups = (() => {
       { label: `${S.app.fertig_zu ? '✓ ' : ''}Fertige von selbst einklappen`, fn: toggleFinished }] : [];
   };
 
-  // ───────── Lange Namen: gleicher Anfang darf schrumpfen, der Unterschied bleibt lesbar ─────────
+  // ───────── Long names: a common start may shrink, the difference stays readable ─────────
   const DATE = /(?:19|20)\d\d[-._ ]?(?:0[1-9]|1[0-2])[-._ ]?(?:0[1-9]|[12]\d|3[01])/;
-  /** Wie viele Zeichen am Anfang mehrere dieser Namen gemeinsam haben. Geschnitten wird an einer Wortgrenze, nie mitten in einer Zahl, immer vor dem Datum. */
+  /** How many characters several of these names share at the start. It is cut at a word boundary, never inside a number, always before the date. */
   function commonStart(names) {
     const groups = new Map(), out = new Map();
     for (const n of names) { const s = n.replace(/\.[^.]+$/, ''), k = (/^\D+(?=\d)/.exec(s)?.[0] || s.slice(0, 10)).toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
@@ -404,17 +404,17 @@ const Groups = (() => {
       let p = l[0];
       for (const s of l) { let i = 0; while (i < p.length && p[i] === s[i]) i++; p = p.slice(0, i); }
       const d = DATE.exec(l[0]);
-      if (d && p.length > d.index) p = p.slice(0, d.index); // auch ein gemeinsamer Tag bleibt stehen: ohne ihn wüsste man nicht, von wann der Clip ist
+      if (d && p.length > d.index) p = p.slice(0, d.index); // a common day stays as well: without it you would not know when the clip is from
       p = p.replace(/[^\s._\-()[\]]*$/, '');
       if (p.length >= 6) for (const s of l) if (s.length > p.length) out.set(s, p.length);
     }
     return n => out.get(n.replace(/\.[^.]+$/, '')) || 0;
   }
 
-  // ───────── Anzeige ─────────
-  const sections = new Map(); // Schlüssel → { el, kopf, falt, lauf, inhalt, html, z }
+  // ───────── Display ─────────
+  const sections = new Map(); // key → { el, kopf (heading), in, lauf (bar), inhalt (content), html, z }
   const percent = (after, before) => pctChange(after, before);
-  /** Zählt eine Gruppe samt Untergruppen; `n.z` steht danach an jeder. */
+  /** Counts a group with its subgroups; `n.z` is set on each of them afterwards. */
   function count(n) {
     const z = n.z = { n: 0, fertig: 0, fehler: 0, aus: 0, laeuft: 0, wartet: 0, bytes: 0, vorher: 0, nachher: 0, sicht: 0, leer: n.leer && !Filter.on() ? 1 : 0 };
     for (const f of n.files) {
@@ -427,15 +427,15 @@ const Groups = (() => {
     }
     for (const c of n.children) { count(c); for (const k in z) z[k] += c.z[k]; }
   }
-  /** Zusammenfassung in Worten: [Stand, Fehler, Gespart]. */
+  /** Summary in words: [status, errors, saved]. */
   function words(z) {
     const t = Language.t;
     return [!z.n ? t('Leer') : z.aus === z.n ? t(`${nFiles(z.n)} · ausgelassen`) : z.fertig === z.n ? t(z.n === 1 ? '1 Datei fertig' : `Alle ${z.n} fertig`) : z.fertig ? t(`${z.fertig} von ${z.n} fertig`) : t(nFiles(z.n)),
       z.fehler ? t(`${z.fehler} Fehler`) : '', z.vorher > z.nachher ? `−${t(fmtBytes(z.vorher - z.nachher))}` : ''];
   }
-  /** Einzeilige Überschrift: Unterordner und Tage (davon gibt es schnell Hunderte). */
+  /** Heading in one line: subfolders and days (there are quickly hundreds of them). */
   const isSlim = n => n.tiefe > base || n.k.startsWith('tag|');
-  let base = 0; // Tiefe der obersten gezeigten Gruppen
+  let base = 0; // depth of the topmost groups shown
   function headHtml(n) {
     const z = n.z, t = Language.t, [status, error, savings] = words(z), title = n.fest ? n.titel : t(n.titel), p = savings ? t(percent(z.nachher, z.vorher)) : '';
     const long = [t(nFiles(z.n)), z.fertig && t(`${z.fertig} fertig`), z.aus && t(`${z.aus} ausgelassen`), error, t(fmtBytes(z.bytes)), savings && t(`${fmtBytes(z.vorher - z.nachher)} gespart (${percent(z.nachher, z.vorher)})`)].filter(Boolean).join(' · ');
@@ -472,7 +472,7 @@ const Groups = (() => {
     if (open) fillBox(s.inhalt, n, row, buildOnly); else s.inhalt.replaceChildren();
     return s.el;
   }
-  /** Schmaler Balken an der Überschrift, solange darin gearbeitet wird. */
+  /** Narrow bar on the heading while something inside is being processed. */
   function paintRunBar(s) {
     const z = s.n.z, on = state.running && z.laeuft + (s.n.tiefe > base ? 0 : z.wartet) > 0;
     s.lauf.hidden = !on;
@@ -481,7 +481,7 @@ const Groups = (() => {
     s.lauf.firstElementChild.style.width = `${parts ? (z.fertig + z.fehler + live) / parts * 100 : 0}%`;
   }
   const running = () => { for (const s of sections.values()) if (s.el.isConnected && s.n.z.laeuft) paintRunBar(s); };
-  /** Kinder von `box` auf den Stand von `n` bringen. Zeilen und Überschriften bleiben dieselben Elemente, sonst gingen Klicks verloren, die gerade in ein Neuzeichnen fallen. */
+  /** Bring the children of `box` to the state of `n`. Rows and headings stay the same elements, otherwise clicks that fall into a redraw would get lost. */
   function fillBox(box, n, row, used) {
     const l = n.files.filter(f => Filter.matches(f)), here = commonStart(n.files.map(f => f.info.name)), common = x => Math.max(here(x), everywhere(x));
     const wanted = [...l.map(f => row(f, common(f.info.name))), ...n.children.filter(c => c.z.sicht || c.z.leer).map(c => { used.add(c.k); return sectionOf(c, row, used); })];
@@ -492,9 +492,9 @@ const Groups = (() => {
     let at = box.firstElementChild;
     for (const el of wanted) if (at === el) at = at.nextElementSibling; else box.insertBefore(el, at);
   }
-  /** Zeichnet die Liste; `zeile(f, n)` liefert das Element einer Datei, `n` = Länge des gemeinsamen Namensanfangs. Liefert, wie viele der Filter zeigt. */
+  /** Draws the list; `row(f, n)` provides the element of a file, `n` = length of the common start of the names. Returns how many the filter shows. */
   const list$ = $('#queue-list'), nothingHere = Object.assign(document.createElement('p'), { className: 'q-empty', textContent: 'Dieser Ordner ist leer.' });
-  let everywhere = () => 0; // gemeinsamer Anfang in der ganzen Liste: hilft Gruppen, in denen nur eine Datei liegt
+  let everywhere = () => 0; // common start in the whole list: helps groups that contain only one file
   function draw(box, row) {
     const headKey = document.activeElement?.closest?.('.q-kopf')?.parentElement.dataset.k, b = tree(), used = new Set();
     count(b);
@@ -513,7 +513,7 @@ const Groups = (() => {
     return b.z.sicht;
   }
   const emptyFolders = () => { sections.clear(); place = ''; paintPath(null); height(); };
-  // ───────── Pfadleiste ─────────
+  // ───────── Path bar ─────────
   const path$ = $('#q-pfad'), ICONS = { hoch: 'M12 19V6M6 11.5L12 5.5l6 6', neu: 'M12 19H3V5h6l2 3h9v4M18 15v6M15 18h6', lesen: 'M19 12a7 7 0 11-2.2-5.1M19 4.5V8h-3.5' };
   const button = (act, text) => `<button class="icon mini" data-tu="${act}" title="${text}" aria-label="${text}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[act]}" fill="none"/></svg></button>`;
   function paintPath(h) {
@@ -526,7 +526,7 @@ const Groups = (() => {
     if (paintPath.html === html) return;
     const owns = path$.contains(document.activeElement);
     path$.innerHTML = paintPath.html = html;
-    path$.querySelector('ol').scrollLeft = 1e5; // das Ende zählt
+    path$.querySelector('ol').scrollLeft = 1e5; // the end counts
     if (owns) path$.querySelector('button')?.focus();
   }
   path$.addEventListener('click', ev => {
@@ -534,10 +534,10 @@ const Groups = (() => {
     if (!b) return;
     if (act === 'hoch') goUp(); else if (act === 'neu') Files.newFolder(h.pfad); else if (act === 'lesen') Files.refresh(h.k ? h : null); else goTo(b.dataset.k);
   });
-  // ───────── Große Ansicht: die Liste liegt über Vorschau und Zeitleiste ─────────
+  // ───────── Large view: the list covers preview and timeline ─────────
   const large = () => document.body.classList.contains('liste-gross');
   function toggleLarge(on = !S.app.liste_gross) { S.app.liste_gross = on; saveSettings(); if (on) video.pause(); height(); renderQueue(); rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' }); }
-  // ───────── Ganze Höhe: mit vielen Dateien reicht die Liste bis nach unten, die Zeitleiste steht dann nur unter der Vorschau ─────────
+  // ───────── Full height: with many files the list reaches down to the bottom, the timeline is only below the preview then ─────────
   const isTall = () => document.body.classList.contains('liste-hoch');
   function height() {
     const w = S.app.liste_hoch, n = state.files.length, on = w === 'an' || w !== 'aus' && n >= (isTall() ? 5 : 8);
@@ -552,7 +552,7 @@ const Groups = (() => {
 
   $('#btn-gross').onclick = () => toggleLarge();
 
-  // ───────── Maus und Tasten an der Überschrift ─────────
+  // ───────── Mouse and keys on the heading ─────────
   const box = $('#queue-list'), keyOf = el => el?.closest?.('.q-kopf')?.parentElement.dataset.k;
   const open = (k, x, y, keyboard) => menu(x, y, entries(k, x, y, keyboard), keyboard);
   box.addEventListener('click', ev => {
@@ -560,7 +560,7 @@ const Groups = (() => {
     if (k === undefined) return;
     if (ev.target.closest('.q-mehr')) { const r = ev.target.closest('.q-mehr').getBoundingClientRect(); open(k, r.left, r.bottom + 2, !byMouse); }
     else if (ev.ctrlKey || ev.metaKey) pick(k, true);
-    else if (ev.detail === 2 && !ev.shiftKey) { fold(k, !closed.has(k)); goTo(k); } // Doppelklick geht hinein; der erste Klick hatte geklappt, das kommt zurück
+    else if (ev.detail === 2 && !ev.shiftKey) { fold(k, !closed.has(k)); goTo(k); } // a double-click goes in; the first click had folded it, that is taken back
     else if (ev.detail < 2) fold(k, !closed.has(k), ev.shiftKey);
   });
   box.addEventListener('contextmenu', ev => {
@@ -569,9 +569,9 @@ const Groups = (() => {
     const r = ev.target.getBoundingClientRect(), key = !ev.clientX && !ev.clientY || ev.button !== 2;
     open(k, ...key ? [r.left + 20, r.bottom, true] : [ev.clientX, ev.clientY]);
   });
-  /** Mit den Pfeilen dorthin. Auf einer Überschrift gilt keine Mehrfachauswahl mehr, sonst wäre unklar, wen Entf trifft. */
+  /** There with the arrows. On a heading a multiple selection no longer applies, otherwise it would be unclear what Del hits. */
   const jumpTo = x => { if (x.n) { if (many()) unpick(); sections.get(x.n.k)?.in.firstElementChild.focus(); } else if (x.f.id === state.sel) { if (many()) unpick(); rows.get(x.f.id)?.el.focus(); } else { select(x.f.id); rows.get(x.f.id)?.el.focus(); } };
-  /** Tasten, solange eine Überschrift den Fokus hat, und ← in einer Zeile; true = erledigt. Die Leertaste klappt (Knopf), Eingabe geht hinein. */
+  /** Keys while a heading has the focus, and ← in a row; true = done. The space bar folds (button), Enter goes in. */
   function onKey(ev) {
     const k = keyOf(ev.target), row = ev.target.closest?.('.q-item');
     if (ev.ctrlKey || ev.metaKey || k === undefined && !row) return false;

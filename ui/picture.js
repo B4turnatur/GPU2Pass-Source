@@ -1,16 +1,16 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Bild und Ton je Datei: Zuschneiden, Drehen, Spiegeln in der Vorschau, Untertitel- und Tonspurwahl.
+// GPU2Pass Open – picture and audio per file: crop, rotate and mirror in the preview, choice of subtitles and audio tracks.
 'use strict';
 
-// Zuschnitt und Drehung gehören zur Datei (wie der Schnitt), nicht zu den Einstellungen: f.geo = { crop, rotate, flip }.
-// `crop` zählt in Bildpunkten der aufrecht angezeigten Quelle, vor dem Drehen. `rotate` im Uhrzeigersinn, `flip` danach.
+// Crop and rotation belong to the file (like the cuts), not to the settings: f.geo = { crop, rotate, flip }.
+// `crop` counts in pixels of the source as shown upright, before rotating. `rotate` is clockwise, `flip` comes after that.
 function noGeo() { return { crop: null, rotate: 0, flip: '' }; }
 function isNoGeo(g) { return !g || !g.crop && !g.rotate && !g.flip; }
 function flipCss(flip) { return flip === 'h' ? 'scaleX(-1)' : flip === 'v' ? 'scaleY(-1)' : ''; }
 
-/** Maße der Quelle, wie man sie sieht. Handyvideos liegen oft quer in der Datei und tragen nur einen Drehvermerk. */
+/** Dimensions of the source as you see it. Phone videos often lie sideways in the file and only carry a rotation flag. */
 function srcDims(f) {
   let { width: w, height: h } = f.info;
   const turned = f.vdim ? (f.vdim[0] > f.vdim[1]) !== (w > h) && f.vdim[0] !== f.vdim[1] : Math.abs(f.info.rotation || 0) % 180 === 90;
@@ -18,26 +18,26 @@ function srcDims(f) {
   return [w || 16, h || 9];
 }
 const even = v => 2 * Math.round(v / 2);
-/** Auf gerade Zahlen und in das Bild hinein; das ganze Bild = kein Zuschnitt. */
+/** To even numbers and into the picture; the whole picture = no crop. */
 function tidyCrop(c, W, H) {
   const w = clamp(even(c.w), 16, W - W % 2), h = clamp(even(c.h), 16, H - H % 2);
   const x = clamp(even(c.x), 0, W - W % 2 - w), y = clamp(even(c.y), 0, H - H % 2 - h);
   return w >= W - 1 && h >= H - 1 ? null : { x, y, w, h };
 }
 const ratioOf = a => { const [x, y] = a.split(':').map(Number); return x / y; };
-/** Größter Ausschnitt mit diesem Seitenverhältnis, mittig um (cx, cy). `turned` = das Bild wird danach um 90° gedreht. */
+/** Largest section with this aspect ratio, centred on (cx, cy). `turned` = the picture is rotated by 90° afterwards. */
 function fitCrop(aspect, W, H, turned, cx = W / 2, cy = H / 2, limW = W, limH = H) {
   const r = turned ? 1 / ratioOf(aspect) : ratioOf(aspect), w = Math.min(limW, limH * r), h = w / r;
   return tidyCrop({ x: clamp(cx - w / 2, 0, W - w), y: clamp(cy - h / 2, 0, H - h), w, h }, W, H);
 }
-/** Was beim Verarbeiten wirklich gilt – abhängig von der Art und davon, was das Programm kann. */
+/** What really applies when processing, depending on the mode and on what the app can do. */
 function geoFor(f, C) {
   const turn = C.mode === 'simple' && has('rotate'), rotate = turn ? f.geo.rotate : 0, flip = turn ? f.geo.flip : '';
   if (!cropOk(C) || !has('crop')) return { crop: null, rotate, flip };
   const [W, H] = srcDims(f);
   return { crop: f.geo.crop ? tidyCrop(f.geo.crop, W, H) : C.video.aspect ? fitCrop(C.video.aspect, W, H, rotate % 180 !== 0) : null, rotate, flip };
 }
-/** Fertige Bildmaße nach Zuschnitt und Drehung. */
+/** Final picture dimensions after crop and rotation. */
 function outDims(f, g) {
   let [w, h] = srcDims(f);
   if (g.crop) [w, h] = [g.crop.w, g.crop.h];
@@ -45,7 +45,7 @@ function outDims(f, g) {
   return [w, h];
 }
 
-// ───────── Vorschau: so zeigen, wie es am Ende aussieht ─────────
+// ───────── Preview: show it the way it will look in the end ─────────
 const crop = { on: false, aspect: '', drag: null, scale: 1 };
 function layoutVideo() {
   const f = cur(), st = $('#vstage'), box = $('#viewer');
@@ -98,21 +98,21 @@ function paintGeo() {
   $('#geo-warn').hidden = !text;
   $('#geo-warn span').textContent = text;
 }
-/** Warum Zuschnitt/Drehung bei der gewählten Art nicht (ganz) wirkt; leer = alles gut. */
+/** Why crop or rotation do not (fully) work in the chosen mode; empty = all fine. */
 function geoProblem(f, C) {
   if (isNoGeo(f.geo) || C.mode === 'simple') return '';
   const noCrop = f.geo.crop && !cropOk(C), noTurn = f.geo.rotate || f.geo.flip;
   if (!noCrop && !noTurn) return '';
   return `${noCrop && noTurn ? 'Zuschnitt und Drehung gelten' : noCrop ? 'Der Zuschnitt gilt' : 'Drehen und Spiegeln gelten'} nicht bei „${MODES[C.mode][0].replace(/ \(.*/, '')}“.`;
 }
-/** Kleiner Hinweis unter der Zeitleiste, dass die Datei zugeschnitten oder gedreht wird. */
+/** Small note below the timeline that the file gets cropped or rotated. */
 function geoChip(f) {
   if (isNoGeo(f.geo) || crop.on) return '';
   const g = f.geo, bad = geoProblem(f, cfg(f));
   const text = [g.crop && `Zuschnitt ${g.crop.w}×${g.crop.h}`, g.rotate && `${g.rotate}° gedreht`, g.flip && 'gespiegelt'].filter(Boolean).join(' · ');
   return `<span class="segchip" data-geo="1" title="Ändern (C)">${text}${bad ? ` <em>${esc(bad)}</em>` : ''}</span>`;
 }
-/** Eine Änderung an Zuschnitt/Drehung, als ein Rückgängig-Schritt. */
+/** One change to crop or rotation, as one undo step. */
 function setGeo(label, change) {
   const f = cur();
   if (!f) return;
@@ -124,14 +124,14 @@ function setGeo(label, change) {
 function turn(by) {
   const f = cur();
   if (!f) return;
-  // Gespiegelt dreht sich das Bild am Schirm andersherum
+  // A mirrored picture turns the other way round on the screen
   const dir = f.geo.flip ? -by : by, rotate = (f.geo.rotate + dir + 360) % 360;
   crop.aspect = '';
   setGeo('Gedreht', { rotate });
 }
 function mirror(axis) {
   const { flip, rotate } = cur().geo;
-  // beide Achsen gespiegelt = um 180° gedreht
+  // both axes mirrored = rotated by 180°
   if (flip && flip !== axis) setGeo('Gespiegelt', { flip: '', rotate: (rotate + 180) % 360 });
   else setGeo('Gespiegelt', { flip: flip ? '' : axis });
 }
@@ -141,7 +141,7 @@ function setAspect(a) {
   crop.aspect = a;
   if (!a) return paintGeo();
   const [W, H] = srcDims(f), c = f.geo.crop || { x: 0, y: 0, w: W, h: H };
-  // so groß wie möglich um die bisherige Mitte
+  // as large as possible around the centre so far
   setGeo('Seitenverhältnis', { crop: fitCrop(a, W, H, f.geo.rotate % 180 !== 0, c.x + c.w / 2, c.y + c.h / 2) });
 }
 async function detectBars() {
@@ -171,7 +171,7 @@ function geoToAll(f) {
   toast(`Auf ${same.length} ${same.length === 1 ? 'Datei' : 'Dateien'} übertragen.`, false, { label: 'Rückgängig', fn: undo });
 }
 
-/** Rahmen an Griff `at` um (dx, dy) ziehen; mit `r` (Breite/Höhe) bleibt das Seitenverhältnis fest. */
+/** Drag the frame at handle `at` by (dx, dy); with `r` (width/height) the aspect ratio stays fixed. */
 function dragCrop(c, at, dx, dy, W, H, r) {
   if (at === 'move') return { ...c, x: clamp(c.x + dx, 0, W - c.w), y: clamp(c.y + dy, 0, H - c.h) };
   const min = 32, west = at.includes('w'), east = at.includes('e'), north = at.includes('n'), south = at.includes('s');
@@ -189,7 +189,7 @@ function dragCrop(c, at, dx, dy, W, H, r) {
   h = w / r;
   return { x: west ? R - w : east ? L : cx - w / 2, y: north ? B - h : south ? T : cy - h / 2, w, h };
 }
-/** Bewegung am Schirm in Bewegung im ungedrehten Bild umrechnen. */
+/** Convert a movement on the screen into a movement in the unrotated picture. */
 function toLocal(dx, dy, g) {
   if (g.flip === 'h') dx = -dx;
   if (g.flip === 'v') dy = -dy;
@@ -224,7 +224,7 @@ const cropDrop = () => {
 };
 cropBox.addEventListener('pointerup', cropDrop);
 cropBox.addEventListener('pointercancel', cropDrop);
-/** Ausschnitt als Zahl. Breite und Höhe wachsen nach rechts und unten; stößt das an, rückt der Ausschnitt nach. */
+/** Section as numbers. Width and height grow to the right and down; where that hits the edge, the section moves along. */
 $('#geo-zahlen').addEventListener('change', ev => {
   const f = cur(), k = ev.target.dataset.g, v = Math.round(Number(ev.target.value));
   if (!f || !k) return;
@@ -234,7 +234,7 @@ $('#geo-zahlen').addEventListener('change', ev => {
   crop.aspect = '';
   setGeo('Zuschnitt', { crop: tidyCrop({ ...c, [k]: v }, W, H) });
 });
-/** Pfeiltasten am Rahmen: verschieben, mit Umschalt Größe ändern. */
+/** Arrow keys on the frame: move it, with Shift change its size. */
 function cropKey(ev) {
   const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key], f = cur();
   if (!way || !f) return false;
@@ -257,10 +257,10 @@ $('#geo-v').onclick = () => mirror('v');
 $('#geo-aspect').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) setAspect(b.dataset.v); });
 $('#geo-switch').onclick = () => { setK('mode', 'simple'); settingsChanged('mode'); };
 
-// ───────── Einstellungen, die von der gewählten Datei abhängen ─────────
+// ───────── Settings that depend on the chosen file ─────────
 const LANG = { ger: 'Deutsch', deu: 'Deutsch', de: 'Deutsch', eng: 'Englisch', en: 'Englisch', fre: 'Französisch', fra: 'Französisch', spa: 'Spanisch', ita: 'Italienisch', jpn: 'Japanisch', tur: 'Türkisch', und: '' };
 const langName = l => LANG[l] ?? l ?? '';
-/** Warum der Ton neu encodet werden muss; leer = Kopieren geht. */
+/** Why the audio has to be encoded again; empty = copying works. */
 function soundNeeds(C) {
   const v = C.video, simple = C.mode === 'simple', multi = !C.audio.first_only;
   const why = [C.audio.normalize && 'Angleichen', C.audio.mix && multi && 'Zusammenmischen', has('gain') && C.audio.gain_db && 'Lauter/leiser',
@@ -269,19 +269,19 @@ function soundNeeds(C) {
 }
 function syncPicture(C, f) {
   paintGeo();
-  // Tonspuren
+  // audio tracks
   const audio = f?.info.audio || [], pick = C.audio.tracks.filter(n => n < audio.length), box = $('#tracks');
   const html = audio.map((a, i) => `<label class="track"><input type="checkbox" data-track="${i}"><span>Spur ${i + 1}<small>${esc([a.title, langName(a.lang), a.codec, a.channels > 2 ? `${a.channels}-Kanal` : a.channels === 1 ? 'Mono' : 'Stereo'].filter(Boolean).join(' · '))}</small></span></label>`).join('');
   if (syncPicture.tracks !== html) box.innerHTML = syncPicture.tracks = html;
   box.querySelectorAll('input').forEach((n, i) => { n.checked = !pick.length || pick.includes(i); });
-  // Untertitel
+  // subtitles
   const subs = f?.info.subs_list || [], sel = $('#burn-subs'), want = C.video.burn_subs;
   const opts = '<option value="">Nein</option>' + subs.map((s, i) => `<option value="${s.index}">${esc([`Spur ${i + 1}`, s.title, langName(s.lang)].filter(Boolean).join(' · '))}</option>`).join('') +
     (want !== null && !subs.some(s => s.index === want) ? `<option value="${want}">Spur ${want + 1} (hier nicht vorhanden)</option>` : '');
   if (syncPicture.subs !== opts) sel.innerHTML = syncPicture.subs = opts;
   sel.value = want ?? '';
   sel.disabled = sel.options.length < 2;
-  // Hinweise
+  // notes
   const notes = [], v = C.video, len = f ? keptLen(f) / (has('speed') ? v.speed : 1) : 0;
   if (f && has('tonemap') && v.tonemap && !f.info.hdr) notes.push('Diese Datei ist kein HDR – das Umrechnen wird hier übersprungen.');
   if (f?.info.hdr && has('tonemap') && !v.tonemap && v.codec === 'h264') notes.push('Diese Datei ist HDR. Für H.264 wird sie von selbst in normales Bild umgerechnet.');
@@ -292,15 +292,15 @@ function syncPicture(C, f) {
   const extra = [has('speed') && v.speed !== 1, has('fade') && (v.fade_in || v.fade_out), has('denoise') && v.denoise, has('sharpen') && v.sharpen, has('deinterlace') && v.deinterlace, has('tonemap') && v.tonemap, has('burn_subs') && want !== null].filter(Boolean).length;
   countBadge('#d-bild', extra);
   countBadge('#d-ton', [C.audio.first_only, C.audio.mix && !C.audio.first_only, has('gain') && C.audio.gain_db, C.audio.normalize, C.audio.stereo && VIRT.recode(C)].filter(Boolean).length);
-  // Zielgröße: reicht das für die Länge?
+  // target size: is it enough for this length?
   const sound = C.audio.mode === 'none' ? 0 : C.audio.mode === 'copy' ? (audio.reduce((a, x) => a + (x.bitrate || 160000), 0)) : C.audio.bitrate_k * 1000;
   const guess = len ? v.size_mb * 8 * 1048576 / len - sound : 0, [, h] = f ? outDims(f, geoFor(f, C)) : [0, 0], height = v.scale_h ? Math.min(v.scale_h, h) : h;
-  const fine = height * height * 16 / 9 * Math.min(v.fps || 60, f?.info.fps || 30) * 0.045; // grob: so viel braucht es für ein ordentliches Bild
+  const fine = height * height * 16 / 9 * Math.min(v.fps || 60, f?.info.fps || 30) * 0.045; // rough: this much is needed for a decent picture
   $('#size-hint').textContent = !f ? 'Passt die Bitrate so an, dass die Datei darunter bleibt.'
     : guess <= 50000 ? `Zu klein für ${fmtDur(len)} – kürzer schneiden oder mehr MB erlauben.`
     : `Ergibt bei ${fmtDur(len)} etwa ${fmtNum(guess / 1e6, guess < 1e6 ? 2 : 1)} Mbit/s fürs Bild${guess < fine ? ` – knapp für ${height}p, eine kleinere Auflösung sieht dann besser aus` : ''}.`;
 }
-/** Zeigt am zugeklappten Bereich, wie viel darin eingeschaltet ist – sonst wirkt etwas, das man nicht sieht. */
+/** Shows on the collapsed section how much is switched on inside, otherwise something you cannot see has an effect. */
 function countBadge(box, n) {
   const s = $(`${box} summary`);
   if (n) s.dataset.n = Language.t(`${n} an`); else delete s.dataset.n;

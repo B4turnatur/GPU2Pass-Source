@@ -1,19 +1,19 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – Profile verwalten (Ordner, Suche, Beschreibung, Symbol, weitergeben, vergleichen), Assistent mit drei Fragen und
-// mehrere Fassungen einer Datei.
+// GPU2Pass Open – manage profiles (folders, search, description, symbol, pass on, compare), assistant with three questions and
+// several versions of one file.
 'use strict';
 const Profiles = (() => {
   const KEY = 'gpu2pass.profilinfo.v1', KIND = 'GPU2Pass-Profil', STATUS = '23.12.2026';
-  /** Angaben zu eigenen Profilen: Name → { ordner, text, symbol }. Getrennt gespeichert, damit das Profil selbst bleibt, wie es ist. */
+  /** Details of one's own profiles: name → { ordner (folder), text, symbol }. Stored separately, so that the profile itself stays the way it is. */
   let info = isObj(load(KEY)) ? load(KEY) : {};
   const ICONS = {
     regler: 'M5 7h14M5 12h14M5 17h14M9 5v4M15 10v4M8 15v4', blatt: 'M6 4h8l4 4v12H6zM14 4v4h4', stern: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z', kiste: 'M4 8h16v12H4zM3 4h18v4H3zM10 12h4', blitz: 'M13 3L5 14h6l-1 7 8-11h-6z',
     chat: 'M4 5h16v11H10l-5 4v-4H4z', handy: 'M8 3h8v18H8zM11 18h2', fernseher: 'M3 5h18v12H3zM8 21h8', server: 'M4 4h16v7H4zM4 13h16v7H4zM7.5 7.5h.01M7.5 16.5h.01', film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.7h4M4 14.3h4M16 9.7h4M16 14.3h4',
     ton: AREA_ICONS.ton, bild: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', schere: 'M6 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 8.5L20 18M8 15.5L20 6', herz: 'M12 20l-7-7a4.5 4.5 0 017-5.5 4.5 4.5 0 017 5.5z',
   };
-  /** Beschreibungen der mitgelieferten. Grenzen und Formate nur mit Quelle und Stand. */
+  /** Descriptions of the built-in ones. Limits and formats only with source and date. */
   const TEXTS = {
     'Turbo – CVVDP 9,55, nur kleiner': ['blitz', 'Schnell und klein. Wird die Datei nicht kleiner, bleibt alles beim Alten.'],
     'Turbo – VMAF 93, nur kleiner': ['blitz', 'Misst mit VMAF statt CVVDP. Etwas schneller.'],
@@ -39,22 +39,22 @@ const Profiles = (() => {
   function setInfo(name, x) { Object.defineProperty(info, name, { value: { ...infoOf(name), ...x }, enumerable: true, configurable: true, writable: true }); store(KEY, info); }
   const write = (name, values) => { Object.defineProperty(profiles, name, { value: values, enumerable: true, configurable: true, writable: true }); store(KEY_PROF, profiles); };
   const shareable = () => Object.keys(SHARE).filter(n => !NEEDS[n] || has(NEEDS[n]));
-  /** Alle Profile in Gruppen: [{ name, eigen, namen: [] }]; eigene nach Ordner, die ohne Ordner zuerst. */
+  /** All profiles in groups: [{ name, eigen (own), namen (names): [] }]; own ones by folder, those without a folder first. */
   function groups() {
     const o = new Map([['', []]]);
     for (const n of Object.keys(profiles).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))) { const k = infoOf(n).ordner; if (!o.has(k)) o.set(k, []); o.get(k).push(n); }
     return [...[...o].sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([k, names]) => ({ name: k || 'Eigene', fest: !!k, namen: names })), { name: 'Mitgeliefert', namen: Object.keys(BUILTIN) }, { name: 'Geräte und Teilen', namen: shareable() }].filter(g => g.namen.length);
   }
-  /** Freier Name: „Name“, „Name 2“ … */
+  /** Free name: "Name", "Name 2" … */
   function freeName(name) {
     let n = name, i = 2;
     while (profileOf(n)) n = `${name} ${i++}`;
     return n;
   }
 
-  // ───────── Weitergeben und einlesen ─────────
+  // ───────── Passing on and importing ─────────
   const asFile = name => JSON.stringify({ programm: 'GPU2Pass', art: KIND, fassung: 1, name, ...infoOf(name), einstellungen: profileOf(name) }, null, 2);
-  /** Profil aus einer Datei prüfen → { name, werte, info, gestrichen }. Was nur auf dem anderen PC gilt oder Schaden anrichten könnte, fällt weg. */
+  /** Check a profile from a file → { name, werte (values), info, dropped }. What only applies on the other PC or could do harm is dropped. */
   function parseProfile(text) {
     let d;
     try { d = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { throw 'Diese Datei ist beschädigt oder kein Profil.'; }
@@ -91,15 +91,15 @@ const Profiles = (() => {
     toast(dropped.size ? `Profil „${last}“ eingelesen. Zur Sicherheit nicht übernommen: ${[...dropped].join(', ')}.` : `Profil „${last}“ eingelesen.`);
   }
 
-  // ───────── Vergleichen ─────────
+  // ───────── Comparing ─────────
   const flatten = (o, prefix = '') => Object.entries(o || {}).flatMap(([k, v]) => isObj(v) ? flatten(v, `${prefix}${k}.`) : [[prefix + k, v]]);
   const ONLY = { smart: ['smart'], video: ['smart', 'simple'] };
-  /** Unterschiede zweier Profile: [Schlüssel, a, b]. undefined = legt das Profil nicht fest. Teile, die zur Art nicht passen, zählen nicht. */
+  /** Differences between two profiles: [key, a, b]. undefined = the profile does not set it. Parts that do not belong to the mode do not count. */
   function differences(x, y) {
     const a = new Map(flatten(profileOf(x))), b = new Map(flatten(profileOf(y))), kinds = [a.get('mode'), b.get('mode')], same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
     return [...new Set([...a.keys(), ...b.keys()])].filter(k => !same(a.get(k), b.get(k)) && (!ONLY[k.split('.')[0]] || kinds.some(m => !m || ONLY[k.split('.')[0]].includes(m)))).map(k => [k, a.get(k), b.get(k)]);
   }
-  /** Beschriftung und Wert so, wie sie in den Einstellungen stehen. */
+  /** Label and value the way they are written in the settings. */
   function describe(k, v) {
     const n = $(`#settings [data-k="${k}"]`), row = n?.closest('.row'), name = k === 'mode' ? 'Art' : Language.raw(row?.querySelector(':scope > span, :scope > .lbl > span')?.firstChild).trim() || Language.raw(n?.closest('.group')?.querySelector('h3')).trim();
     const value = v === undefined ? '–' : k === 'mode' ? MODES[v]?.[0] || v : typeof v === 'boolean' ? (v ? 'an' : 'aus') : OUT[k] ? OUT[k](v)
@@ -115,7 +115,7 @@ const Profiles = (() => {
       (!l.length ? '<p class="hint">Beide Profile stellen genau dasselbe ein.</p>' : `<p class="hint">Nur Unterschiede. „–“ heißt: Das Profil lässt diese Einstellung, wie sie ist.${rest ? ` Dazu ${rest} bei Farbe, Effekten oder Hochrechnen.` : ''}</p>`);
   }
 
-  // ───────── Fenster ─────────
+  // ───────── Window ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-profile' });
   d.setAttribute('aria-labelledby', 'profile-titel');
   d.innerHTML = `<div class="dlg-head"><h2 id="profile-titel">Profile</h2><span class="spacer"></span><button class="btn small" id="pf-assi">Passendes finden …</button><button class="btn small" id="pf-ein">Einlesen …</button><button class="btn small" data-close>Schließen</button></div>
@@ -156,7 +156,7 @@ const Profiles = (() => {
     paint();
     toast(`Profil „${name}“ gelöscht.`, false, { label: 'Rückgängig', fn: () => { write(name, old); if (i) setInfo(name, i); selected = name; render(); paint(); } });
   }
-  /** Regeln, überwachte Ordner und Fassungen nennen Profile beim Namen, deshalb ziehen sie mit um. */
+  /** Rules, watched folders and versions refer to profiles by name, so they move along. */
   function renameEverywhere(old, next) {
     next = next.trim();
     if (!next || next === old) return old;
@@ -202,7 +202,7 @@ const Profiles = (() => {
   return { groups, setInfo, freeName, ICONS, get info() { return info; }, set info(x) { info = isObj(x) ? x : {}; store(KEY, info); } };
 })();
 
-// ───────── Assistent: drei Fragen, daraus Einstellungen mit Begründung ─────────
+// ───────── Assistant: three questions, then settings with reasons ─────────
 const Assistant = (() => {
   const PURPOSES = [
     ['platz', 'Platz sparen', 'auf meinem PC behalten'], ['archiv', 'Aufheben', 'für viele Jahre, möglichst gut'], ['discord', 'Discord', ''], ['whatsapp', 'WhatsApp', ''],
@@ -212,12 +212,12 @@ const Assistant = (() => {
   const LIMIT = [0, 10, 20, 50, 64, 100];
   const MB_FROM = { discord: 20, whatsapp: 64 };
   const answers = { wofuer: 'platz', guete: 'mittel', mb: 0 };
-  /** Größte Bildhöhe, die bei so viel Datenrate noch ordentlich aussieht. Faustregel: Bits je Bildpunkt, sparsame Formate brauchen weniger. */
+  /** Largest picture height that still looks decent at this data rate. Rule of thumb: bits per pixel, efficient formats need fewer. */
   function heightFor(kbit, info, fps, codec, quality) {
     const shortSide = Math.min(info.width, info.height) || 1080, form = Math.max(info.width, info.height) / shortSide || 16 / 9, bpp = { h264: .06, hevc: .04, av1: .032 }[codec] * { hoch: 1.4, mittel: 1, klein: .7 }[quality];
     return [2160, 1440, 1080, 720, 480, 360].find(h => h <= Math.max(360, shortSide) && kbit * 1000 / (h * h * form * fps) >= bpp) || 0;
   }
-  /** Reine Rechnung → { teil: Einstellungen, gruende: [], warnung }. `info` = Eckdaten der längsten Datei oder null. */
+  /** Pure calculation → { teil: settings, reasons: [], warnung (warning) }. `info` = key data of the longest file or null. */
   function recommend({ wofuer: purpose, guete: quality, mb }, info, works = codecFor) {
     const g = [], everywhere = ['discord', 'whatsapp', 'android', 'plex'].includes(purpose), codec = everywhere ? 'h264' : ['fernseher', 'iphone'].includes(purpose) ? works('hevc') : purpose === 'youtube' ? 'h264' : works('av1');
     const mp4 = !['platz', 'archiv'].includes(purpose), CODEC_NAMES = { av1: 'AV1', hevc: 'HEVC', h264: 'H.264' };
@@ -225,7 +225,7 @@ const Assistant = (() => {
       youtube: 'YouTube rechnet selbst noch einmal um. Je besser die Vorlage, desto besser das Ergebnis.', fernseher: 'Samsung und LG nennen HEVC bis 4K als passendes Format.', iphone: 'Apple nennt HEVC als Wiedergabeformat, das spart gegenüber H.264 viel Platz.', android: 'H.264 muss jedes Android-Gerät abspielen können.', plex: 'H.264 mit AAC in MP4 muss Plex auf den meisten Geräten nicht umrechnen.' }[purpose]);
     const settings_ = { video: { codec, ten_bit: purpose === 'archiv' && codec !== 'h264' ? 'an' : 'auto', uhq: false, extra: '', scale_h: 0, fps: 0, preset: 6, speed: 1 }, audio: mp4 ? { mode: 'aac', bitrate_k: 160 } : { mode: 'copy' }, out: { container: mp4 ? 'mp4' : 'mkv', faststart: true, replace: false, only_smaller: purpose === 'platz' } };
     let warning = '';
-    const portrait = !!info && info.height > info.width, lines = h => portrait ? Math.round(h * info.height / info.width / 2) * 2 : h; // scale_h ist die Höhe, „720p“ meint die kurze Seite
+    const portrait = !!info && info.height > info.width, lines = h => portrait ? Math.round(h * info.height / info.width / 2) * 2 : h; // scale_h is the height, "720p" means the short side
     if (mb > 0) {
       const target = Math.max(1, Math.floor(mb * .95 * 10) / 10), audio = ['discord', 'whatsapp'].includes(purpose) && mb <= 20 ? 96 : 128;
       Object.assign(settings_, { mode: 'simple' });
@@ -257,7 +257,7 @@ const Assistant = (() => {
   document.body.append(d);
   const SIGNS = { platz: AREA_ICONS.video, ...Object.fromEntries(Object.entries({ archiv: 'kiste', discord: 'chat', whatsapp: 'chat', youtube: 'film', fernseher: 'fernseher', iphone: 'handy', android: 'handy', plex: 'server' }).map(([k, s]) => [k, Profiles.ICONS[s]])) };
   const button = (k, v, text, small, on = String(answers[k]) === String(v)) => `<button data-k="${k}" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${SIGNS[v] ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGNS[v]}" fill="none"/></svg>` : ''}<b>${text}</b>${small ? `<span>${small}</span>` : ''}</button>`;
-  /** Eckdaten der längsten offenen Datei, Breite und Höhe so, wie das Ergebnis steht (gedreht, zugeschnitten). */
+  /** Key data of the longest open file, width and height the way the result stands (rotated, cropped). */
   const longest = () => state.files.filter(f => !f.off && f.status !== 'done').map(f => { const [width, height] = outDims(f, geoFor(f, S)); return { fps: f.info.fps, width, height, duration: keptLen(f) }; }).sort((a, b) => b.duration - a.duration)[0] || null;
   let advice = null;
   function paint() {
@@ -270,7 +270,7 @@ const Assistant = (() => {
       <div class="assi-rat" role="status"><h3>Mein Vorschlag</h3><p class="assi-kurz">${esc(short(advice.teil))}</p><ul>${advice.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${advice.warnung ? `<p class="hint warnt">${esc(advice.warnung)}</p>` : ''}</div></div>
       <div class="dlg-foot"><button class="btn" data-sichern>Als Profil sichern</button><button class="btn primary" data-nimm>Übernehmen</button></div>`;
   }
-  /** Der Vorschlag in einer Zeile, wie in der Fußleiste. */
+  /** The suggestion in one line, as in the bar at the bottom. */
   function short(t) {
     const v = t.video;
     return [MODES[t.mode][0], { av1: 'AV1', hevc: 'HEVC', h264: 'H.264' }[v.codec], t.mode === 'smart' ? `Qualität CVVDP ${fmtNum(t.smart.cvvdp, 2)}` : v.rc === 'size' ? `höchstens ${fmtNum(v.size_mb, v.size_mb % 1 ? 1 : 0)} MB` : `CQ ${v.cq}`, v.scale_h ? `max. ${v.scale_h}p` : '', v.fps ? `${v.fps} fps` : '', v.ten_bit === 'an' ? '10 Bit' : '', t.out.container.toUpperCase()].filter(Boolean).join(' · ');
@@ -311,17 +311,17 @@ const Assistant = (() => {
   return { open };
 })();
 
-// ───────── Mehrere Fassungen einer Datei, z. B. Archiv und Discord ─────────
-// Jede Fassung ist eine eigene Zeile der Liste mit eigenen Einstellungen. Solange es mehrere gibt, wird das Original nie ersetzt (app.js → buildJob).
+// ───────── Several versions of one file, for example archive and Discord ─────────
+// Every version is a row of its own in the list with its own settings. As long as there are several, the original is never replaced (app.js → buildJob).
 const Versions = (() => {
   const KEY = 'gpu2pass.fassungen.v1', siblings = f => state.files.filter(x => x !== f && pathKey(x.path) === pathKey(f.path));
   let recent = (Array.isArray(load(KEY)) ? load(KEY) : []).filter(x => typeof x === 'string'), target = [];
-  /** Kurzer Zusatz für den Dateinamen: „Discord – bis 20 MB“ → „.discord-20mb“. */
+  /** Short suffix for the file name: "Discord – up to 20 MB" → ".discord-20mb". */
   const tagOf = n => `.${OutputName.clean(n.replace(/\([^)]*\)/g, '').replace(/ [–-] bis (\d+) MB/, ' $1mb').replace(/ [–-] .*/, '')).trim().toLowerCase().replace(/[\s_.,]+/g, '-').slice(0, 40)}`;
-  /** Verschiedene Zusätze, auch wenn zwei Profile gleich anfangen. */
+  /** Different suffixes even if two profiles start alike. */
   function tagsOf(names) { const have = new Set(); return names.map(n => { let k = tagOf(n), i = 2; while (have.has(k)) k = `${tagOf(n)}-${i++}`; have.add(k); return k; }); }
   function settingsOf(name, suffix) {
-    // Mitgelieferte Profile nennen nur einen Teil. Der Rest kommt aus den Vorgaben, sonst bekäme „Archiv“ den Ton der gerade eingestellten Discord-Fassung
+    // Built-in profiles only name a part. The rest comes from the defaults, otherwise "Archive" would get the audio of the Discord version that is set right now
     const set = profileOf(name), C = clone(JOB_DEFAULTS);
     for (const k of ['dir_mode', 'dir', 'keep_tree', 'on_exists', 'keep_time']) C.out[k] = S.out[k];
     assign(C, merge(pickJobPart(set), set));
@@ -329,7 +329,7 @@ const Versions = (() => {
     if (C.mode === 'join') C.mode = 'smart';
     return C;
   }
-  /** Erste Fassung kommt in die vorhandene Zeile, die übrigen direkt darunter. Ein Schritt für Rückgängig. */
+  /** The first version goes into the existing row, the others right below. One step for undo. */
   function place(files, names) {
     const tags = tagsOf(names), next = [];
     markJobs('Mehrere Fassungen angelegt', files, f => {
@@ -378,7 +378,7 @@ const Versions = (() => {
     const l = target.filter(f => state.files.includes(f)), n = place(l, recent).length;
     if (n) toast(`${recent.length} Fassungen je Datei angelegt.`, false, { label: 'Rückgängig', fn: undo });
   });
-  /** Schnitt, Zuschnitt und Drehung dieser Zeile auf die anderen Fassungen derselben Datei übertragen. */
+  /** Transfer cuts, crop and rotation of this row to the other versions of the same file. */
   function cutAlike(f) {
     const l = siblings(f).filter(x => x.status !== 'running');
     mark('Schnitt auf alle Fassungen übertragen');

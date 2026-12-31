@@ -1,23 +1,23 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – „Lohnt sich das?“: grobe Einschätzung je Datei, ob das Verkleinern viel, wenig oder kaum etwas bringt.
-// Regel: Wie viele Daten braucht so ein Bild (Fläche, Bildrate, Format, Zielqualität), und wie viele hat die Datei?
-// Genau misst es nur die Probe.
+// GPU2Pass Open – "Is it worth it?": rough estimate per file whether shrinking brings much, little or hardly anything.
+// Rule: how much data does such a picture need (area, frame rate, format, target quality), and how much does the file have?
+// Only a sample measures it exactly.
 'use strict';
 const Potential = (() => {
-  /** Bits je Bildpunkt für AV1 bei VMAF 93 in 1440p60, gemessen an Spielaufnahmen (0,042 bis 0,080). Ruhige Bilder brauchen viel weniger, Rauschen bis zum 2,6-Fachen. */
+  /** Bits per pixel for AV1 at VMAF 93 in 1440p60, measured with game recordings (0.042 to 0.080). Calm pictures need much less, noise up to 2.6 times as much. */
   const BITS_PER_PIXEL = 0.055, FORMAT = { av1: 1, hevc: 1.3, h264: 1.55 };
-  /** Bitrate, die das Bild mit diesen Einstellungen etwa braucht (Bit/s). */
+  /** Bitrate the picture needs roughly with these settings (bit/s). */
   function need(pixels, fps, codec, vmaf) {
-    const surface = (3686400 / pixels) ** 0.4, rateFactor = (60 / Math.min(60, fps)) ** 0.3; // größere und dichtere Bilder brauchen je Punkt weniger
+    const surface = (3686400 / pixels) ** 0.4, rateFactor = (60 / Math.min(60, fps)) ** 0.3; // larger and denser pictures need less per pixel
     return BITS_PER_PIXEL * surface * rateFactor * pixels * fps * (FORMAT[codec] || 1) * Math.exp(0.105 * (vmaf - 93));
   }
-  /** `q` = erwartete Größe gegenüber vorher. Eine Schätzung aus der Regel streut stark, deshalb gibt es dort „unklar“. */
+  /** `q` = expected size compared to before. An estimate from the rule varies a lot, so there is "unclear" too. */
   const level = (q, measured) => !(q > 0) ? 'unklar' : q <= (measured ? 0.5 : 0.4) ? 'viel' : measured ? q <= 0.9 ? 'wenig' : 'kaum' : q < 1 ? 'wenig' : q < 1.5 ? 'unklar' : 'kaum';
 
-  // ───────── Erfahrung aus dem Verlauf ─────────
-  // Seit 4.3 merkt sich jeder Eintrag in `hist` unter `q`, was für ein Video es war: { c Format, a Bildpunkte, r Bildrate, b Bit/s } und womit: { z Format, p Bildpunkte, g Ziel }.
+  // ───────── Experience from the history ─────────
+  // Every entry in `hist` remembers under `q` what kind of video it was: { c format, a pixels, r frame rate, b bit/s } and with what: { z format, p pixels, g target }.
   let known = null, version = 0;
   function experience() {
     const state0 = `${version}|${hist.length}|${hist[0]?.t}`;
@@ -35,10 +35,10 @@ const Potential = (() => {
   }
   const near = (a, b, f) => a > 0 && b > 0 && a / b < f && b / a < f;
 
-  /** CVVDP → ungefähr gleich große Datei mit VMAF: 9,55 entspricht 93, ein VMAF-Punkt sind rund 0,042 (gemessen an fünf Clips). */
+  /** CVVDP → file of about the same size with VMAF: 9.55 equals 93, one VMAF point is about 0.042 (measured with five clips). */
   const vmafFor = v => Math.round(Math.min(99, Math.max(80, 93 + (v - 9.55) / 0.042)) * 2) / 2;
 
-  /** Was die Schätzung über Datei und Einstellungen wissen muss. null = diese Art verkleinert nicht. */
+  /** What the estimate needs to know about file and settings. null = this mode does not shrink. */
   function situation(f) {
     const C = cfg(f), i = f.info, simple = C.mode === 'simple';
     if (!simple && C.mode !== 'smart') return null;
@@ -50,7 +50,7 @@ const Potential = (() => {
   }
   const traits = l => JSON.stringify([l.art, l.wert, l.codec, Math.round(l.punkte), Math.round(l.tonNeu)]);
 
-  /** → { q, stufe, grund } oder null. `q` nur zum Sortieren, angezeigt werden nie Prozente. */
+  /** → { q, stufe (level), grund (reason) } or null. `q` is only for sorting, percentages are never shown. */
   function compute(f, l) {
     if (f.probeValue?.fuer === traits(l)) return { q: f.probeValue.q, stufe: level(f.probeValue.q, true), grund: 'Nach deiner Probe. Andere Stellen im Video können abweichen.' };
     if (l.art === 'percent') return { q: l.wert / 100, stufe: level(l.wert / 100, true), grund: 'Ergibt sich aus deinem Ziel in Prozent.' };
@@ -64,7 +64,7 @@ const Potential = (() => {
     if (already && already.i === f.info.size && Math.abs((already.v ?? l.wert) - l.wert) <= 2) return { q: already.q, stufe: level(already.q, true), grund: 'Diese Datei steht schon im Verlauf, mit ähnlicher Qualität.' };
     const similar = v.art.filter(x => x.c === f.info.codec && x.z === l.codec && Math.abs(x.g - l.wert) <= 1 && near(x.a, f.info.width * f.info.height, 1.15) && near(x.p, l.punkte, 1.15) && near(x.r, l.fps, 1.15) && near(x.b, l.alles, 1.35)).map(x => x.q).sort((a, b) => a - b);
     if (similar.length > 1 && similar.at(-1) - similar[0] <= 0.3) { const q = similar[similar.length >> 1]; return { q, stufe: level(q, true), grund: `Nach ${similar.length} ähnlichen Dateien aus deinem Verlauf.` }; }
-    const q = (need(l.punkte, l.fps, l.codec, l.wert + (l.hdr ? 3 : 0)) + l.tonNeu) / l.alles, s = level(q); // HDR: das Programm zielt dort rund 3 Punkte höher
+    const q = (need(l.punkte, l.fps, l.codec, l.wert + (l.hdr ? 3 : 0)) + l.tonNeu) / l.alles, s = level(q); // HDR: the app aims about 3 points higher there
     return { q, stufe: s, grund: {
       viel: 'Die Datei hat viel mehr Daten, als so ein Bild braucht. Oft wird sie weniger als halb so groß.',
       wenig: 'Die Datei ist schon recht sparsam. Meist spart es 10 bis 50 %.',
@@ -82,7 +82,7 @@ const Potential = (() => {
     return value;
   }
 
-  // ───────── Dazulernen: Was kam bei Aufträgen und Proben wirklich heraus? ─────────
+  // ───────── Learning: what really came out of jobs and samples? ─────────
   let run = null;
   listen('job-start', id => {
     const f = id === 'probe' ? state.probe?.f : byId(id), l = f && situation(f);
@@ -93,13 +93,13 @@ const Potential = (() => {
     if (!x || x.id !== d.id || !d.ok || !r) return;
     run = null;
     if (d.id === 'probe') {
-      // Smart nennt, wie groß dasselbe Stück vorher war; sonst zählt der Schnitt der ganzen Datei
+      // Smart states how large the same piece was before; otherwise the average of the whole file counts
       const q = r.smart?.video_in_bytes > 0 ? r.smart.video_out_bytes / r.smart.video_in_bytes : r.out_bytes * 8 / x.len / x.l.alles;
       if (q > 0) { x.f.probeValue = { q, fuer: traits(x.l) }; setTimeout(render, 0); }
       return;
     }
     if (x.l.art !== 'vmaf' || r.trimmed || r.skipped) return;
-    setTimeout(() => { // erst trägt app.js den Lauf in den Verlauf ein
+    setTimeout(() => { // app.js enters the run into the history first
       const h = hist.slice(0, 3).find(e => e.p === x.pfad && !e.q && Date.now() - e.t < 5000);
       if (!h) return;
       h.q = { c: x.info.codec, a: x.info.width * x.info.height, r: Math.round(x.l.fps * 100) / 100, b: Math.round(x.l.alles), z: x.l.codec, p: Math.round(x.l.punkte), g: x.l.wert };
@@ -109,15 +109,15 @@ const Potential = (() => {
     }, 60);
   });
 
-  // ───────── Anzeige und Menü (eingehängt in app.js: rowHtml, listItems) ─────────
+  // ───────── Display and menu (hooked into app.js: rowHtml, listItems) ─────────
   const WORDS = { viel: 'viel kleiner', wenig: 'etwas kleiner', kaum: 'lohnt kaum', unklar: 'unklar' };
   const pending = f => ['ready', 'queued', 'cancelled'].includes(f.status);
-  /** Text für die Zeile der Datei; leer, wenn es nichts zu schätzen gibt. */
+  /** Text for the row of the file; empty if there is nothing to estimate. */
   function badge(f) {
     const s = pending(f) && !f.off && isWhole(f) ? estimate(f) : null;
     return s ? `<span class="pot" data-pot="${s.stufe}" title="${esc(`Grobe Schätzung. ${s.grund}`)}">Schätzung: ${WORDS[s.stufe]}</span>` : '';
   }
-  /** Wie viele Bytes es wohl spart; Unbekanntes und Erledigtes ans Ende. */
+  /** How many bytes it will probably save; unknown and finished ones go to the end. */
   const gain = f => { const s = pending(f) ? estimate(f) : null; return s && s.q > 0 ? f.info.size * (1 - Math.min(1, s.q)) : -1; };
   const hardly = () => state.files.filter(f => pending(f) && !f.off && estimate(f)?.stufe === 'kaum');
   function skipHardly() {

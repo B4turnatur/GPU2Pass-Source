@@ -1,20 +1,20 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass – doppelte Videos in der Liste finden: gleicher Inhalt trotz anderem Namen, Format oder anderer Größe.
-// Erst zählt die Länge, dann werden Bilder an denselben Stellen verglichen (16 × 16 Graustufen aus src/liste.rs). Gelöscht wird nichts.
+// GPU2Pass Open – find duplicate videos in the list: same content in spite of another name, format or size.
+// First the length counts, then pictures at the same spots are compared (16 × 16 greyscale from src/liste.rs). Nothing is deleted.
 //
 'use strict';
 const Duplicates = (() => {
-  // ───────── Rechnen ─────────
-  /** Stellen in Sekunden, anfangs dicht und später weit auseinander. Sie hängen nicht an der genauen Länge, sonst lägen sie bei zwei Fassungen versetzt. */
+  // ───────── Calculating ─────────
+  /** Spots in seconds, dense at the start and far apart later. They do not depend on the exact length, otherwise they would be shifted between two versions. */
   function spots(duration) {
     const l = [];
     for (let t = 0.5; t < duration - 0.3 && l.length < 20; t *= 1.6) l.push(Math.round(t * 1000) / 1000);
     return l;
   }
-  const tolerance = d => Math.max(0.5, d * 0.003); // so weit dürfen zwei Fassungen in der Länge abweichen
-  /** Dateien, die der Länge nach zusammengehören könnten: [[f, f, …], …] */
+  const tolerance = d => Math.max(0.5, d * 0.003); // two versions may differ in length by this much
+  /** Files that could belong together by their length: [[f, f, …], …] */
   function byLength(l) {
     const s = [...l].filter(f => f.info.duration > 1).sort((a, b) => a.info.duration - b.info.duration), out = [];
     let g = [];
@@ -22,8 +22,8 @@ const Duplicates = (() => {
     if (g.length > 1) out.push(g);
     return out;
   }
-  const read = new Map(); // jedes Bild wird mit vielen verglichen, aber nur einmal umgerechnet
-  /** Bild als Vektor der Länge 1 ohne Mittelwert: Helligkeit und Kontrast zählen dann nicht mehr. null = einfarbig, leer = kein Bild. */
+  const read = new Map(); // every picture is compared with many others but only converted once
+  /** Picture as a vector of length 1 without its mean: brightness and contrast no longer count then. null = one single colour, empty = no picture. */
   function parsePicture(h) {
     let b = read.get(h);
     if (b !== undefined) return b;
@@ -38,7 +38,7 @@ const Duplicates = (() => {
     read.set(h, b);
     return b;
   }
-  /** Wie ähnlich sind zwei Bilder (1 = gleich)? Unabhängig von Helligkeit und Kontrast. null = beide einfarbig, das sagt nichts. */
+  /** How similar are two pictures (1 = equal)? Independent of brightness and contrast. null = both a single colour, that says nothing. */
   function similarity(x, y) {
     if (!x || !y) return null;
     const a = parsePicture(x), b = parsePicture(y);
@@ -47,23 +47,23 @@ const Duplicates = (() => {
     for (let i = 0; i < a.length; i++) from += a[i] * b[i];
     return from;
   }
-  /** Abdrücke { Stelle: Bild } vergleichen. `mindestens` = so viele aussagekräftige Bilder braucht es. */
+  /** Compare fingerprints { spot: picture }. `atLeast` = so many meaningful pictures are needed. */
   function same(a, b, atLeast = 3) {
     let n = 0, sum = 0;
     for (const t in a) {
       const v = t in b ? similarity(a[t], b[t]) : null;
       if (v === null) continue;
-      if (v < 0.88) return false; // ein klar anderes Bild genügt, bei Tausenden Paaren spart das fast alles
+      if (v < 0.88) return false; // one clearly different picture is enough, with thousands of pairs that saves almost everything
       n++; sum += v;
     }
     return n >= atLeast && sum / n >= 0.965;
   }
-  /** Gleiche zusammenfassen: [[f, f], …], die beste Fassung vorn (größtes Bild, dann größte Datei). */
+  /** Put equal ones together: [[f, f], …], the best version first (largest picture, then largest file). */
   function groups(l, fingerprint, atLeast) {
     l = [...l].sort((a, b) => a.info.duration - b.info.duration);
     const groupOfFile = new Map(l.map(f => [f, [f]]));
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
-      if (l[j].info.duration - l[i].info.duration > tolerance(l[j].info.duration)) break; // ab hier sind alle zu lang
+      if (l[j].info.duration - l[i].info.duration > tolerance(l[j].info.duration)) break; // from here on all of them are too long
       const a = groupOfFile.get(l[i]), b = groupOfFile.get(l[j]);
       if (a === b || !same(fingerprint(l[i]), fingerprint(l[j]), atLeast)) continue;
       a.push(...b);
@@ -73,7 +73,7 @@ const Duplicates = (() => {
     return [...new Set(groupOfFile.values())].filter(g => g.length > 1).map(g => g.sort((a, b) => pixels(b) - pixels(a) || b.info.size - a.info.size));
   }
 
-  // ───────── Suchen ─────────
+  // ───────── Searching ─────────
   let run = 0;
   const jobKey = f => `${f.path}|${f.info.size}|${f.rev || 0}`;
   async function getFingerprint(f, times) {
@@ -83,13 +83,13 @@ const Duplicates = (() => {
   }
   async function search() {
     if ($('dialog[open]')) return;
-    const mine = ++run, chains = byLength(state.files.filter((f, i, l) => l.findIndex(x => x.path === f.path) === i)); // mehrere Fassungen derselben Datei sind Absicht
+    const mine = ++run, chains = byLength(state.files.filter((f, i, l) => l.findIndex(x => x.path === f.path) === i)); // several versions of the same file are intended
     state.files.forEach(f => { f.doppelt = null; });
     if (!chains.length) { render(); return toast('Keine doppelten Videos gefunden. Dafür müssten sie gleich lang sein.'); }
     showRun();
     let out = [];
     try {
-      // Erst zwei Stellen je Datei. Nur was da gleich aussieht, wird genau verglichen
+      // Only two spots per file at first. Only what looks the same there is compared in detail
       const all = chains.flatMap(g => g.map(f => ({ f, z: spots(Math.min(...g.map(x => x.info.duration))) })));
       const rough = z => z.length < 5 ? z : [z[z.length >> 1], z[Math.floor(z.length * 0.8)]];
       let done = 0;
@@ -106,8 +106,10 @@ const Duplicates = (() => {
     if (!out.length) { d.close(); return toast('Keine doppelten Videos gefunden.'); }
     showGroups(out);
   }
-  /** Für die Mediathek: Tausende Dateien statt der Liste, ohne Fenster. Bei so vielen gibt es fast zu jeder Länge Nachbarn, darum zählt je Datei
-   *  ihre eigene Länge, und zuerst werden nur drei Bilder geholt. `balken(0…1)`, `lebt()` = false hört auf. → [[f, f], …] */
+  /**
+   * For the library: thousands of files instead of the list, without a window. With that many there are neighbours for almost every length, so for each file
+   * its own length counts, and only three pictures are fetched at first. `bar(0…1)`, `alive()` = false stops it. → [[f, f], …]
+   */
   async function compare(l, bar, alive) {
     const s = l.filter(f => f.info.duration > 1).sort((a, b) => a.info.duration - b.info.duration), near = (a, b) => a && b && Math.abs(a.info.duration - b.info.duration) <= tolerance(Math.max(a.info.duration, b.info.duration));
     const along = s.filter((f, i) => near(f, s[i - 1]) || near(f, s[i + 1])), z = f => spots(f.info.duration);
@@ -117,7 +119,7 @@ const Duplicates = (() => {
         while (next < files.length && alive()) { const f = files[next++]; await getFingerprint(f, times(f)).catch(e => unreadable(f, e)); bar(from + ++done / files.length * (to - from)); }
       }));
     };
-    await load(along, f => z(f).slice(-4, -1), 0, 0.7); // zwei fast gleich lange Fassungen haben davon mindestens zwei gemeinsam
+    await load(along, f => z(f).slice(-4, -1), 0, 0.7); // two versions of almost the same length share at least two of them
     if (!alive()) return [];
     const narrower = groups(along, f => f.abdruck.bild, 1);
     await load(narrower.flat(), z, 0.7, 1);
@@ -125,7 +127,7 @@ const Duplicates = (() => {
   }
   function unreadable(f, e) { if (/Abgebrochen/.test(e)) return; f.abdruck = { fuer: jobKey(f), bild: {} }; log(f.info.name, String(e)); }
 
-  // ───────── Fenster ─────────
+  // ───────── Window ─────────
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-doppelt' });
   d.setAttribute('aria-labelledby', 'doppelt-titel');
   document.body.append(d);
@@ -151,7 +153,7 @@ const Duplicates = (() => {
     go.focus();
     return n;
   }
-  /** Markierung in der Zeile der Datei. */
+  /** Tag in the row of the file. */
   function badge(f) {
     const x = f.doppelt;
     if (!x || !state.files.includes(x.mit)) return '';
