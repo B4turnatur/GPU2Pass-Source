@@ -14,7 +14,8 @@ $out = Join-Path $PSScriptRoot "dist\$name"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force "$out\Licenses" | Out-Null
 $crt = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT' | Select-Object -Last 1 -ExpandProperty FullName
-Copy-Item target\release\gpu2pass.exe, native\build\g2pnv.exe, native\build\*.dll, "$Ffmpeg\ffmpeg.exe", "$Ffmpeg\ffprobe.exe" $out
+Copy-Item target\release\gpu2pass.exe "$out\GPU2Pass.exe"
+Copy-Item native\build\g2pnv.exe, native\build\*.dll, "$Ffmpeg\ffmpeg.exe", "$Ffmpeg\ffprobe.exe" $out
 Copy-Item "$crt\msvcp140.dll", "$crt\vcruntime140.dll", "$crt\vcruntime140_1.dll" $out
 Copy-Item licenses\* "$out\Licenses"
 Copy-Item LICENSE "$out\LICENSE.txt"
