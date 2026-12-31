@@ -1,0 +1,11 @@
+Build order (Windows, folder C:\ffmpeg-frei-build). Tools: Visual Studio Build Tools 2022, MSYS2 with make, nasm, pkgconf, diffutils
+and mingw-w64-clang-x86_64-clang, Python with meson and ninja, xxd, bin2c from the NVIDIA CUDA Toolkit 12.8 (nvcc only for "g2p").
+Adjust the tool paths in env.bat.
+
+1. nv-codec-headers: copy src\nv-codec-headers\include\ffnvcodec to deps\include, ffnvcodec.pc to deps\lib\pkgconfig
+2. scripts\dav1d.bat
+   scripts\zlib.bat         zlib (src\zlib) for both builds
+3. scripts\vmaf.bat frei     libvmaf for ffmpeg.exe, CUDA kernels built with clang (sources in src\vmaf are already adapted by vmaf-anpassen.py)
+   scripts\vmaf.bat g2p      libvmaf for g2pnv.exe (src\vmaf-g2p)
+4. scripts\ffmpeg.bat exe    ffmpeg.exe, ffprobe.exe (GPL) -> C:\ffmpeg-frei
+   scripts\ffmpeg.bat dll    FFmpeg DLLs (LGPL)            -> C:\ffmpeg-frei-lgpl

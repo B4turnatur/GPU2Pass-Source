@@ -1,0 +1,560 @@
+--- vmaf/libvmaf/src/cuda/common.c
++++ vmaf-g2p/libvmaf/src/cuda/common.c
+@@ -126,6 +126,30 @@
+         return init_with_primary_context(c);
+ }
+ 
++CUresult vmaf_cuda_module(VmafCudaState *cu_state, CUmodule *module, const void *data)
++{
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static struct { CUcontext ctx; const void *data; CUmodule module; } known[32];
++    static int n;
++    CUresult r = CUDA_SUCCESS;
++    pthread_mutex_lock(&lock);
++    for (int k = 0; k < n; k++) {
++        if (known[k].ctx == cu_state->ctx && known[k].data == data) {
++            *module = known[k].module;
++            pthread_mutex_unlock(&lock);
++            return r;
++        }
++    }
++    r = cu_state->f->cuModuleLoadData(module, data);
++    if (r == CUDA_SUCCESS && n < 32) {
++        known[n].ctx = cu_state->ctx;
++        known[n].data = data;
++        known[n++].module = *module;
++    }
++    pthread_mutex_unlock(&lock);
++    return r;
++}
++
+ int vmaf_cuda_sync(VmafCudaState *cu_state)
+ {
+     if (is_cudastate_empty(cu_state)) return -EINVAL;
+--- vmaf/libvmaf/src/cuda/common.h
++++ vmaf-g2p/libvmaf/src/cuda/common.h
+@@ -56,6 +56,9 @@
+  */
+ int vmaf_cuda_sync(VmafCudaState *cu_state);
+ 
++/* g2p: loads the kernels only once per CUDA context. Loading takes about 100 ms and used to happen for every VmafContext. */
++CUresult vmaf_cuda_module(VmafCudaState *cu_state, CUmodule *module, const void *data);
++
+ /**
+  * Destroys a VmafCudaState object by destroying all of its members.
+  * If rel_ctx is true, it will release the GPU driver context and also
+--- vmaf/libvmaf/src/cuda/picture_cuda.c
++++ vmaf-g2p/libvmaf/src/cuda/picture_cuda.c
+@@ -189,7 +189,7 @@
+     priv->cuda.state = cuda_cookie->state;
+     priv->cuda.ctx = cuda_cookie->state->ctx;
+     CudaFunctions *cu_f = priv->cuda.state->f;
+-    CHECK_CUDA(cu_f ,cuStreamCreate(&priv->cuda.str, CU_STREAM_DEFAULT));
++    priv->cuda.str = cuda_cookie->state->str; // g2p: one ordered stream per context
+     CHECK_CUDA(cu_f ,cuEventCreate(&priv->cuda.ready, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f ,cuEventCreate(&priv->cuda.finished, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f ,cuEventRecord(priv->cuda.finished, priv->cuda.str));
+@@ -229,13 +229,12 @@
+ 
+     for (int i = 0; i < 3; i++) {
+ 	    if (pic->data[i]) {
+-	        CHECK_CUDA(cu_f ,cuMemFreeAsync((CUdeviceptr)pic->data[i], priv->cuda.str));
++	        CHECK_CUDA(cu_f ,cuMemFree((CUdeviceptr)pic->data[i])); // g2p: the stream is idle here and goes away next, a deferred free leaked 8 MB per context in 1440p
+ 	    }
+     }
+ 
+     CHECK_CUDA(cu_f ,cuEventDestroy(priv->cuda.finished));
+     CHECK_CUDA(cu_f ,cuEventDestroy(priv->cuda.ready));
+-    CHECK_CUDA(cu_f ,cuStreamDestroy(priv->cuda.str));
+     CHECK_CUDA(cu_f ,cuCtxPopCurrent(NULL));
+     vmaf_ref_close(pic->ref);
+     free(priv);
+--- vmaf/libvmaf/src/feature/cuda/integer_adm_cuda.c
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_adm_cuda.c
+@@ -1000,8 +1000,8 @@
+     int ret = 0;
+     CudaFunctions* cu_f = fex->cu_state->f;
+     CHECK_CUDA(cu_f, cuCtxPushCurrent(fex->cu_state->ctx));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->str, CU_STREAM_NON_BLOCKING, 0));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->host_stream, CU_STREAM_NON_BLOCKING, 0));
++    s->str = fex->cu_state->str; // g2p: one ordered stream per context
++    s->host_stream = fex->cu_state->str; // g2p: one ordered stream per context
+     CHECK_CUDA(cu_f, cuEventCreate(&s->finished, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f, cuEventCreate(&s->ref_event, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f, cuEventCreate(&s->dis_event, CU_EVENT_DEFAULT));
+@@ -1010,11 +1010,11 @@
+     CUmodule adm_cm_module, adm_csf_den_module, adm_csf_module, adm_decouple_module, adm_dwt_module;
+ 
+ 
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&adm_dwt_module, adm_dwt2_ptx));
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&adm_csf_module, adm_csf_ptx));
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&adm_decouple_module, adm_decouple_ptx));
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&adm_csf_den_module, adm_csf_den_ptx));
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&adm_cm_module, adm_cm_ptx));
++    if (vmaf_cuda_module(fex->cu_state, &adm_dwt_module, adm_dwt2_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
++    if (vmaf_cuda_module(fex->cu_state, &adm_csf_module, adm_csf_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
++    if (vmaf_cuda_module(fex->cu_state, &adm_decouple_module, adm_decouple_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
++    if (vmaf_cuda_module(fex->cu_state, &adm_csf_den_module, adm_csf_den_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
++    if (vmaf_cuda_module(fex->cu_state, &adm_cm_module, adm_cm_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
+ 
+     // Get DWT kernel function pointers check adm_dwt2.cu for __global__ templated kernels
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_dwt_s123_combined_vert_kernel_0_0_int32_t,  adm_dwt_module, "dwt_s123_combined_vert_kernel_0_0_int32_t"));
+@@ -1053,11 +1053,11 @@
+ 
+     ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.data_buf, buf_sz_one * NUM_BUFS_ADM);
+     if (ret) goto free_ref;
+-    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_ref, (s->integer_stride * 4 * ((h + 1) / 2)));
++    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_ref, sizeof(int32_t) * ((w + 1) / 2) * ((h + 1) / 2 + 2) + 4096); // g2p: scales 1..3 only
+     if (ret) goto free_ref;
+-    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_dis, (s->integer_stride * 4 * ((h + 1) / 2)));
++    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_dis, sizeof(int32_t) * ((w + 1) / 2) * ((h + 1) / 2 + 2) + 4096);
+     if (ret) goto free_ref;
+-    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_accum, sizeof(uint64_t) * 3 * w * h);
++    ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_accum, sizeof(int32_t) * 3 * ((w + 1) / 2) * ((h + 1) / 2) + 4096); // g2p: int32 per band and coefficient, half size
+     if (ret) goto free_ref;
+     ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.tmp_accum_h, sizeof(uint64_t) * 3 * h);
+     if (ret) goto free_ref;
+--- vmaf/libvmaf/src/feature/cuda/integer_motion/motion_score.cu
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_motion/motion_score.cu
+@@ -39,44 +39,61 @@
+         const VmafCudaBuffer prev_blurred, VmafCudaBuffer sad,
+         unsigned width, unsigned height,
+         ptrdiff_t src_stride, ptrdiff_t blurred_stride) {
+-
+-    constexpr unsigned shift_var_y = 8u;
+-    constexpr unsigned add_before_shift_y = 128u;
+-    constexpr unsigned shift_var_x = 16u;
+-    constexpr unsigned add_before_shift_x = 32768u;
+-
+-    const int x = blockIdx.x*blockDim.x+threadIdx.x;
+-    const int y = blockIdx.y*blockDim.y+threadIdx.y;
+-
+-    uint32_t abs_dist = 0u;
+-    if ( x < width && y < height) {
+-        // Blur src
+-        uint32_t blurred = 0u;
++    // g2p: vertical pass once per column into shared memory, 4 pixels per thread; same integers as before.
++    // Block 32 x 8 threads = 128 x 8 pixels
++    __shared__ uint16_t col[8][128 + 8];
++    const int bx = blockIdx.x * 128;
++    const int y = blockIdx.y * 8 + threadIdx.y;
++    const uint8_t *base = reinterpret_cast<const uint8_t*>(src.data[0]);
++    const ptrdiff_t st = src.stride[0];
++    uint32_t dist = 0u;
++    const bool ok = y < (int)height;
++    const int x0 = bx + threadIdx.x * 4;
++    const uint8_t *row[5];
+ #pragma unroll
+-        for (int xf=0; xf < filter_width_d; ++xf) {
+-            uint32_t blurred_y = 0u;
++    for (int i = 0; i < 5; ++i) row[i] = base + mirror(min(y, (int)height - 1) - 2 + i, height) * st;
++    if (ok && x0 < (int)width) {
++        uint32_t v[5];
+ #pragma unroll
+-            for (int yf=0; yf < filter_width_d; ++yf) {
+-                blurred_y += filter_d[yf] * (reinterpret_cast<const uint8_t*>(src.data[0]) + mirror(y-radius+yf, height) * src.stride[0])[mirror(x-radius+xf, width)];
++        for (int i = 0; i < 5; ++i) v[i] = *reinterpret_cast<const uint32_t*>(row[i] + x0);
++#pragma unroll
++        for (int k = 0; k < 4; ++k) {
++            const int s = 8 * k;
++            const uint32_t a = 3571u * (((v[0] >> s) & 255u) + ((v[4] >> s) & 255u))
++                             + 16004u * (((v[1] >> s) & 255u) + ((v[3] >> s) & 255u))
++                             + 26386u * ((v[2] >> s) & 255u);
++            col[threadIdx.y][2 + threadIdx.x * 4 + k] = (uint16_t)((a + 128u) >> 8);
++        }
++    }
++    __syncthreads();
++    // two border columns left and right of the block (threads 0..3), picture edges are mirrored
++    if (ok && threadIdx.x < 4) {
++        const int k = threadIdx.x;
++        const int e = min(bx + 128, (int)width);
++        const int dst = k < 2 ? k : e - bx + k;
++        const int xs = mirror(k < 2 ? bx - 2 + k : e + (k - 2), width);
++        const uint32_t a = 3571u * (row[0][xs] + row[4][xs]) + 16004u * (row[1][xs] + row[3][xs]) + 26386u * row[2][xs];
++        col[threadIdx.y][dst] = (uint16_t)((a + 128u) >> 8);
++    }
++    __syncthreads();
++    if (ok && x0 < (int)width) {
++        uint16_t *out = reinterpret_cast<uint16_t*>(src_blurred.data + y * blurred_stride);
++        const uint16_t *prev = reinterpret_cast<const uint16_t*>(prev_blurred.data + y * blurred_stride);
++#pragma unroll
++        for (int k = 0; k < 4; ++k) {
++            const int x = x0 + k;
++            if (x < (int)width) {
++                const uint16_t *c = &col[threadIdx.y][threadIdx.x * 4 + k];
++                const uint32_t b = (3571u * ((uint32_t)c[0] + c[4]) + 16004u * ((uint32_t)c[1] + c[3]) + 26386u * c[2] + 32768u) >> 16;
++                out[x] = (uint16_t)b;
++                dist += abs((int)b - (int)prev[x]);
+             }
+-            blurred += filter_d[xf]*((blurred_y + add_before_shift_y) >> shift_var_y);
+         }
+-
+-        blurred = (blurred + add_before_shift_x) >> shift_var_x;
+-        reinterpret_cast<uint16_t*>(src_blurred.data + y*blurred_stride)[x] = static_cast<uint16_t>(blurred);
+-        abs_dist = abs(static_cast<int>(blurred)-static_cast<int>(reinterpret_cast<uint16_t*>(prev_blurred.data + y*blurred_stride)[x]));
+     }
+-
+-    // Warp-reduce abs_dist
+-    abs_dist += __shfl_down_sync(0xffffffff, abs_dist, 16);
+-    abs_dist += __shfl_down_sync(0xffffffff, abs_dist, 8);
+-    abs_dist += __shfl_down_sync(0xffffffff, abs_dist, 4);
+-    abs_dist += __shfl_down_sync(0xffffffff, abs_dist, 2);
+-    abs_dist += __shfl_down_sync(0xffffffff, abs_dist, 1);
+-    // Let threads in lane zero add warp-reduced abs_dist atomically to global sad
+-    const int lane = (threadIdx.y * blockDim.x + threadIdx.x) % 32;
+-    if (lane == 0)
+-        atomicAdd(reinterpret_cast<unsigned long long*>(sad.data), static_cast<unsigned long long>(abs_dist));
++#pragma unroll
++    for (int i = 16; i > 0; i >>= 1) dist += __shfl_down_sync(0xffffffff, dist, i);
++    if (threadIdx.x == 0)
++        atomicAdd(reinterpret_cast<unsigned long long*>(sad.data), static_cast<unsigned long long>(dist));
+ }
+ 
+ __global__ void calculate_motion_score_kernel_16bpc(const VmafPicture src, VmafCudaBuffer src_blurred,
+--- vmaf/libvmaf/src/feature/cuda/integer_motion_cuda.c
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_motion_cuda.c
+@@ -120,8 +120,8 @@
+     if (src_bpc == 8){
+         void *kernelParams[] = {(void*)src,   (void*) src_blurred, (void*)prev_blurred, (void*)sad,
+             &width, &height,     &src_stride,  &blurred_stride};
+-        CHECK_CUDA(cu_f, cuLaunchKernel(funcbpc8, grid_dim_x,
+-                    grid_dim_y, 1, block_dim_x, block_dim_y, 1, 0,
++        CHECK_CUDA(cu_f, cuLaunchKernel(funcbpc8, DIV_ROUND_UP(width, 128),
++                    DIV_ROUND_UP(height, 8), 1, 32, 8, 1, 0,
+                     stream, kernelParams, NULL));
+     } else {
+         void *kernelParams[] = {(void*)src,   (void*) src_blurred, (void*)prev_blurred, (void*)sad,
+@@ -139,13 +139,13 @@
+     CudaFunctions *cu_f = fex->cu_state->f;
+ 
+     CHECK_CUDA(cu_f, cuCtxPushCurrent(fex->cu_state->ctx));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->str, CU_STREAM_NON_BLOCKING, 0));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->host_stream, CU_STREAM_NON_BLOCKING, 0));
++    s->str = fex->cu_state->str; // g2p: one ordered stream per context
++    s->host_stream = fex->cu_state->str; // g2p: one ordered stream per context
+     CHECK_CUDA(cu_f, cuEventCreate(&s->event, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f, cuEventCreate(&s->finished, CU_EVENT_DEFAULT));
+ 
+     CUmodule module;
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&module, motion_score_ptx));
++    if (vmaf_cuda_module(fex->cu_state, &module, motion_score_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
+ 
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->funcbpc16, module, "calculate_motion_score_kernel_16bpc"));
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->funcbpc8, module, "calculate_motion_score_kernel_8bpc"));
+--- vmaf/libvmaf/src/feature/cuda/integer_vif/filter1d.cu
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_vif/filter1d.cu
+@@ -23,6 +23,7 @@
+ #include "common.h"
+ 
+ #include "vif_statistics.cuh"
++#include <type_traits>
+ 
+ template <typename alignment_type = uint2, int fwidth_0 = 17, int fwidth_1 = 9>
+ __device__ __forceinline__ void filter1d_8_vertical_kernel(VifBufferCuda buf, uint8_t* ref_in, uint8_t* dis_in,
+@@ -498,3 +499,154 @@
+     FILTER1D_16_HORI(2, 5, 3, 2);       // filter1d_16_horizontal_kernel_2_5_3_2
+     FILTER1D_16_HORI(2, 3, 0, 3);       // filter1d_16_horizontal_kernel_2_3_0_3
+ }
++
++// ---- g2p: both filter passes of one scale in one kernel -------------------------------------------
++// Tile 128 x 8 pixels, 32 x 8 threads, 4 pixels per thread. The vertical results stay in shared memory
++// instead of 7 full-size uint32 planes in video memory. Same integers as the two original kernels.
++template <typename T> struct tile_load;
++template <> struct tile_load<uint8_t> { using vec = uint32_t; };
++template <> struct tile_load<uint16_t> { using vec = uint2; };
++
++template <typename T, int FW, int RW, int SCALE>
++struct VertAcc {
++    uint32_t m1, m2, rr, rd;
++    typename std::conditional<sizeof(T) == 1, uint32_t, uint64_t>::type xx, yy, xy;
++    __device__ __forceinline__ VertAcc() : m1(0), m2(0), rr(0), rd(0), xx(0), yy(0), xy(0) {}
++    __device__ __forceinline__ void add(uint32_t a, uint32_t b, uint32_t c, uint32_t c2) {
++        using A = decltype(xx);
++        const uint32_t ca = c * a, cb = c * b;
++        m1 += ca; m2 += cb;
++        xx += ca * (A)a; yy += cb * (A)b; xy += ca * (A)b;
++        if (RW > 0) { rr += c2 * a; rd += c2 * b; }
++    }
++};
++
++template <int COLS>
++struct TileMem {
++    uint16_t m1[8][COLS], m2[8][COLS], rr[8][COLS], rd[8][COLS];
++    uint32_t xx[8][COLS], yy[8][COLS], xy[8][COLS];
++};
++
++template <typename T, int FW, int RW, int SCALE>
++__device__ __forceinline__ void vif_tile(VifBufferCuda buf, const uint8_t *ref_in, const uint8_t *dis_in,
++        uint16_t *ref_out, uint16_t *dis_out, int w, int h, const filter_table_stuct &ft, vif_accums *accum, ptrdiff_t out_stride) {
++    constexpr int HW = FW / 2, RO = (FW - RW) / 2, COLS = 128 + 2 * HW;
++    constexpr bool b8 = sizeof(T) == 1;
++    __shared__ TileMem<COLS> S;
++    __shared__ int64_t sums[8][7];
++    const int bx = blockIdx.x * 128, ty = threadIdx.y, tx = threadIdx.x;
++    const int y = blockIdx.y * 8 + ty, x0 = bx + tx * 4;
++    const bool ok = y < h;
++
++    auto store = [&](int c, const VertAcc<T, FW, RW, SCALE> &a) {
++        if (b8) {
++            S.m1[ty][c] = (uint16_t)((a.m1 + 128) >> 8); S.m2[ty][c] = (uint16_t)((a.m2 + 128) >> 8);
++            S.xx[ty][c] = (uint32_t)a.xx; S.yy[ty][c] = (uint32_t)a.yy; S.xy[ty][c] = (uint32_t)a.xy;
++            if (RW > 0) { S.rr[ty][c] = (uint16_t)((a.rr + 128) >> 8); S.rd[ty][c] = (uint16_t)((a.rd + 128) >> 8); }
++        } else {
++            S.m1[ty][c] = (uint16_t)((a.m1 + 32768) >> 16); S.m2[ty][c] = (uint16_t)((a.m2 + 32768) >> 16);
++            S.xx[ty][c] = (uint32_t)((a.xx + 32768) >> 16); S.yy[ty][c] = (uint32_t)((a.yy + 32768) >> 16);
++            S.xy[ty][c] = (uint32_t)((a.xy + 32768) >> 16);
++            if (RW > 0) { S.rr[ty][c] = (uint16_t)((a.rr + 32768) >> 16); S.rd[ty][c] = (uint16_t)((a.rd + 32768) >> 16); }
++        }
++    };
++    auto rowof = [&](int fi) { int r = abs(y - HW + fi); return r >= h ? 2 * h - r - 2 : r; };
++    auto single = [&](int c) {  // one column with picture edge mirroring
++        int xs = abs(bx - HW + c);
++        if (xs >= w) xs = 2 * w - xs - 2;
++        if (xs < 0) return;
++        VertAcc<T, FW, RW, SCALE> a;
++#pragma unroll
++        for (int fi = 0; fi < FW; ++fi) {
++            const ptrdiff_t o = rowof(fi) * buf.stride;
++            const uint32_t c2 = RW > 0 && fi >= RO && fi < FW - RO ? ft.filter[(SCALE + 1) & 3][fi - RO] : 0;
++            a.add(reinterpret_cast<const T *>(ref_in + o)[xs], reinterpret_cast<const T *>(dis_in + o)[xs], ft.filter[SCALE][fi], c2);
++        }
++        store(c, a);
++    };
++    if (ok) {
++        if (x0 + 4 <= w) {
++            using V = typename tile_load<T>::vec;
++            VertAcc<T, FW, RW, SCALE> a[4];
++#pragma unroll
++            for (int fi = 0; fi < FW; ++fi) {
++                const ptrdiff_t o = rowof(fi) * buf.stride + x0 * (int)sizeof(T);
++                union { V v; T p[4]; } r, d;
++                r.v = *reinterpret_cast<const V *>(ref_in + o);
++                d.v = *reinterpret_cast<const V *>(dis_in + o);
++                const uint32_t c2 = RW > 0 && fi >= RO && fi < FW - RO ? ft.filter[(SCALE + 1) & 3][fi - RO] : 0;
++                const uint32_t c1 = ft.filter[SCALE][fi];
++#pragma unroll
++                for (int k = 0; k < 4; ++k) a[k].add(r.p[k], d.p[k], c1, c2);
++            }
++#pragma unroll
++            for (int k = 0; k < 4; ++k) store(HW + tx * 4 + k, a[k]);
++        } else if (x0 < w + HW) {
++            for (int k = 0; k < 4; ++k) if (x0 + k < w + HW) single(HW + tx * 4 + k);
++        }
++        if (tx < 2 * HW) {
++            const int c = tx < HW ? tx : 128 + tx;
++            if (bx - HW + c < w + HW) single(c);
++        }
++    }
++    __syncthreads();
++    union {
++        vif_accums ta;
++        int64_t t64[7] = {0};
++    };
++    if (ok) {
++#pragma unroll
++        for (int k = 0; k < 4; ++k) {
++            const int x = x0 + k;
++            if (x >= w) break;
++            const int c = tx * 4 + k;
++            uint32_t m1 = 0, m2 = 0, r1 = 0, r2 = 0;
++            uint64_t xx = 0, yy = 0, xy = 0;
++#pragma unroll
++            for (int f = 0; f < FW; ++f) {
++                const uint32_t co = ft.filter[SCALE][f];
++                m1 += co * S.m1[ty][c + f];
++                m2 += co * S.m2[ty][c + f];
++                xx += (uint64_t)S.xx[ty][c + f] * co;
++                yy += (uint64_t)S.yy[ty][c + f] * co;
++                xy += (uint64_t)S.xy[ty][c + f] * co;
++                if (RW > 0 && (k & 1) == 0 && f >= RO && f < FW - RO) {
++                    const uint32_t c2 = ft.filter[(SCALE + 1) & 3][f - RO];
++                    r1 += c2 * S.rr[ty][c + f];
++                    r2 += c2 * S.rd[ty][c + f];
++                }
++            }
++            vif_statistic_calculation<uint32_t>(m1, m2, (uint32_t)((xx + 32768) >> 16), (uint32_t)((yy + 32768) >> 16),
++                    (uint32_t)((xy + 32768) >> 16), x, w, h, 100.0, ta);
++            if (RW > 0 && (k & 1) == 0 && (y & 1) == 0) {
++                const ptrdiff_t rs = out_stride / sizeof(uint16_t);
++                ref_out[(y / 2) * rs + x / 2] = (uint16_t)((r1 + 32768) >> 16);
++                dis_out[(y / 2) * rs + x / 2] = (uint16_t)((r2 + 32768) >> 16);
++            }
++        }
++    }
++#pragma unroll
++    for (int i = 0; i < 7; ++i) {
++        const int64_t v = warp_reduce(t64[i]);
++        if (tx == 0) sums[ty][i] = v;
++    }
++    __syncthreads();
++    if (ty == 0 && tx < 7) {
++        int64_t v = 0;
++#pragma unroll
++        for (int i = 0; i < 8; ++i) v += sums[i][tx];
++        atomicAdd_int64(&reinterpret_cast<int64_t *>(accum)[tx], v);
++    }
++}
++
++#define VIF_TILE(T, FW, RW, SCALE)                                                                       \
++    __global__ void vif_tile_##SCALE(VifBufferCuda buf, const uint8_t *ref_in, const uint8_t *dis_in,    \
++            uint16_t *ref_out, uint16_t *dis_out, int w, int h, filter_table_stuct ft, vif_accums *acc, ptrdiff_t os)  \
++{ vif_tile<T, FW, RW, SCALE>(buf, ref_in, dis_in, ref_out, dis_out, w, h, ft, acc, os); }
++
++extern "C" {
++    VIF_TILE(uint8_t, 17, 9, 0)
++    VIF_TILE(uint16_t, 9, 5, 1)
++    VIF_TILE(uint16_t, 5, 3, 2)
++    VIF_TILE(uint16_t, 3, 0, 3)
++}
+--- vmaf/libvmaf/src/feature/cuda/integer_vif/vif_statistics.cuh
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_vif/vif_statistics.cuh
+@@ -56,6 +56,20 @@
+   return (uint16_t)roundf(log2f(float(i)) * 2048.f);
+ }
+ 
++// ceil(n / d) for n > 0, 2^17 <= d < 2^31: float estimate, two remainder corrections
++__device__ __forceinline__ int64_t ceil_div(uint64_t n, uint32_t d) {
++  const float r = 1.0f / (float)d;
++  int64_t q = (int64_t)((float)n * r);
++  int64_t rem = (int64_t)(n - (uint64_t)q * d);
++  q += (int64_t)floorf((float)rem * r);
++  rem = (int64_t)(n - (uint64_t)q * d);
++  q += (int64_t)floorf((float)rem * r);
++  rem = (int64_t)(n - (uint64_t)q * d);
++  if (rem < 0) { rem += d; q--; }
++  if (rem >= (int64_t)d) { rem -= d; q++; }
++  return q + (rem != 0);
++}
++
+ template <typename aligned_dtype = uint4>
+ __device__ __forceinline__ void vif_statistic_calculation(
+     const aligned_dtype &mu1, const aligned_dtype &mu2,
+@@ -92,24 +106,17 @@
+       sigma1_sq = max(sigma1_sq, 0);
+       sigma2_sq = max(sigma2_sq, 0);
+ 
+-      // eps is zero, an int will not be less then 1.0e-10, it can be
+-      // changed to one
+-      const double eps = 65536 * 1.0e-10;
+-      double g = 0.0;
++      // g2p: exact integer form of the double computation (FP64 runs at 1/64 speed on consumer GPUs).
++      // Only needed for sigma1_sq >= sigma_nsq; the gain limit of 100 cannot be reached there with 8 bit input.
++      // With eps > 0: sigma2 - g*sigma12 truncates to sigma2 - ceil(s12^2/s1), g*g*s1 truncates to ceil(s12^2/s1) - 1.
+       int32_t sv_sq = sigma2_sq;
+-
+-      // if sigma1_sq > 0 then sigma1_sq >= 1 and thus greater eps => only
+-      // the case sigma1_sq == 0 matters
+-
+-      // as g can only be < 0 if sigma12 is < 0 we can also check for that
+-      double tmp = sigma12 / (sigma1_sq + eps);
+-      if (sigma12 > 0 && sigma1_sq != 0 && sigma2_sq != 0) {
+-        g = tmp;
++      int64_t gain = 0;
++      if (sigma12 > 0 && sigma2_sq != 0 && sigma1_sq >= sigma_nsq) {
++        const uint64_t n = (uint64_t)sigma12 * (uint32_t)sigma12;
++        const int64_t q = ceil_div(n, (uint32_t)sigma1_sq);
++        sv_sq = (int32_t)max((int64_t)sigma2_sq - q, (int64_t)0);
++        gain = q - 1;
+       }
+-      sv_sq = sigma2_sq - g * sigma12;
+-      sv_sq = (uint32_t)(max(sv_sq, (int32_t)eps));
+-
+-      g = min(g, vif_enhn_gain_limit);
+ 
+       if (sigma1_sq >= sigma_nsq) {
+         uint32_t log_den_stage1 = (uint32_t)(sigma_nsq + sigma1_sq);
+@@ -143,7 +150,7 @@
+           int x1, x2;
+           uint32_t numer1 = (sv_sq + sigma_nsq);
+           int64_t numer1_tmp =
+-              (int64_t)((g * g * sigma1_sq)) + numer1; // numerator
++              gain + numer1; // numerator
+           uint16_t numlog = get_best16_from64((uint64_t)numer1_tmp, &x1);
+ 
+           // we do not check against numer1 > 0 as sv_sq >= and sigma_nsq >
+--- vmaf/libvmaf/src/feature/cuda/integer_vif_cuda.c
++++ vmaf-g2p/libvmaf/src/feature/cuda/integer_vif_cuda.c
+@@ -59,7 +59,8 @@
+                func_filter1d_16_horizontal_kernel_2_17_9_0,
+                func_filter1d_16_horizontal_kernel_2_9_5_1,
+                func_filter1d_16_horizontal_kernel_2_5_3_2,
+-               func_filter1d_16_horizontal_kernel_2_3_0_3;
++               func_filter1d_16_horizontal_kernel_2_3_0_3,
++               func_tile[4];
+ } VifStateCuda;
+ 
+ typedef struct write_score_parameters_vif {
+@@ -98,13 +99,13 @@
+     CudaFunctions *cu_f = fex->cu_state->f;
+ 
+     CHECK_CUDA(cu_f, cuCtxPushCurrent(fex->cu_state->ctx));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->str, CU_STREAM_NON_BLOCKING, 0));
+-    CHECK_CUDA(cu_f, cuStreamCreateWithPriority(&s->host_stream, CU_STREAM_NON_BLOCKING, 0));
++    s->str = fex->cu_state->str; // g2p: one ordered stream per context
++    s->host_stream = fex->cu_state->str; // g2p: one ordered stream per context
+     CHECK_CUDA(cu_f, cuEventCreate(&s->event, CU_EVENT_DEFAULT));
+     CHECK_CUDA(cu_f, cuEventCreate(&s->finished, CU_EVENT_DEFAULT));
+     // make this static
+     CUmodule filter1d_module;
+-    CHECK_CUDA(cu_f, cuModuleLoadData(&filter1d_module, filter1d_ptx));
++    if (vmaf_cuda_module(fex->cu_state, &filter1d_module, filter1d_ptx)) { cu_f->cuCtxPopCurrent(NULL); return -EINVAL; } // g2p: once per context
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_filter1d_8_vertical_kernel_uint32_t_17_9,
+                 filter1d_module, "filter1d_8_vertical_kernel_uint32_t_17_9"));
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_filter1d_8_horizontal_kernel_2_17_9,
+@@ -125,6 +126,10 @@
+                 filter1d_module, "filter1d_16_horizontal_kernel_2_5_3_2"));
+     CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_filter1d_16_horizontal_kernel_2_3_0_3,
+                 filter1d_module, "filter1d_16_horizontal_kernel_2_3_0_3"));
++    CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_tile[0], filter1d_module, "vif_tile_0"));
++    CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_tile[1], filter1d_module, "vif_tile_1"));
++    CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_tile[2], filter1d_module, "vif_tile_2"));
++    CHECK_CUDA(cu_f, cuModuleGetFunction(&s->func_tile[3], filter1d_module, "vif_tile_3"));
+ 
+     CHECK_CUDA(cu_f, cuCtxPopCurrent(NULL));
+ 
+@@ -141,7 +146,9 @@
+     s->buf.stride_tmp =
+         ALIGN_CEIL(w * sizeof(uint32_t));
+     const size_t frame_size = s->buf.stride * h;
+-    const size_t data_sz = 2 * frame_size +
++    // g2p: the tile kernels (see extract) need ref, dis and two more half-size pictures, not the intermediate planes
++    const bool tiles = bpc == 8 && s->vif_enhn_gain_limit == DEFAULT_VIF_ENHN_GAIN_LIMIT;
++    const size_t data_sz = tiles ? 4 * frame_size : 2 * frame_size +
+         2 * (h * s->buf.stride_16) + 5 * (h * s->buf.stride_32) + 8 * (s->buf.stride_tmp * h); // intermediater buffers
+     int ret = vmaf_cuda_buffer_alloc(fex->cu_state, &s->buf.data, data_sz);
+     if (ret) goto free_ref;
+@@ -173,6 +180,10 @@
+     s->buf.tmp.ref_convol = (uint32_t*)data; data += s->buf.stride_tmp  * h;
+     s->buf.tmp.dis_convol = (uint32_t*)data; data += s->buf.stride_tmp  * h;
+     s->buf.tmp.padding = (uint32_t*)data; data += s->buf.stride_tmp  * h;
++    if (tiles) { // all other plane pointers stay unused
++        s->buf.tmp.mu1 = (uint32_t*)(s->buf.dis + frame_size);
++        s->buf.tmp.mu2 = (uint32_t*)(s->buf.dis + 2 * frame_size);
++    }
+ 
+     CUdeviceptr data_accum;
+     ret = vmaf_cuda_buffer_get_dptr(s->buf.accum_data, &data_accum);
+@@ -462,7 +473,22 @@
+             w /= 2; h /= 2;
+         }
+ 
+-        if (ref_pic->bpc == 8 && scale == 0) {
++        // g2p: 8 bit with the default gain limit: one tile kernel per scale. The half-size pictures alternate
++        // between buf.ref/dis and the (now unused) tmp planes, because a scale must not overwrite its own input.
++        if (ref_pic->bpc == 8 && s->vif_enhn_gain_limit == DEFAULT_VIF_ENHN_GAIN_LIMIT) {
++            VifBufferCuda *b = &s->buf;
++            CUdeviceptr pr[2] = { b->ref, (CUdeviceptr)b->tmp.mu1 }, pd[2] = { b->dis, (CUdeviceptr)b->tmp.mu2 };
++            CUdeviceptr ri = scale ? pr[(scale - 1) & 1] : (CUdeviceptr)ref_pic->data[0];
++            CUdeviceptr di = scale ? pd[(scale - 1) & 1] : (CUdeviceptr)dist_pic->data[0];
++            CUdeviceptr ro = pr[scale & 1], dout = pd[scale & 1];
++            vif_accums *acc = &((vif_accums *)b->accum)[scale];
++            VifBufferCuda bb = *b;
++            if (!scale) bb.stride = ref_pic->stride[0];
++            ptrdiff_t out_stride = b->stride;
++            void *args[] = { &bb, &ri, &di, &ro, &dout, &w, &h, (uint16_t *)&vif_filter1d_table, &acc, &out_stride };
++            CHECK_CUDA(cu_f, cuLaunchKernel(s->func_tile[scale], DIV_ROUND_UP(w, 128), DIV_ROUND_UP(h, 8), 1,
++                        32, 8, 1, 0, s->str, args, NULL));
++        } else if (ref_pic->bpc == 8 && scale == 0) {
+             filter1d_8(s, &s->buf, (uint8_t*)ref_pic->data[0], (uint8_t*)dist_pic->data[0], w, h, s->vif_enhn_gain_limit, cu_f, vmaf_cuda_picture_get_stream(ref_pic));
+         } else if (scale == 0) {
+             filter1d_16(s, &s->buf, (uint16_t*)ref_pic->data[0], (uint16_t*)dist_pic->data[0], w, h, scale, ref_pic->bpc, s->vif_enhn_gain_limit, cu_f, vmaf_cuda_picture_get_stream(ref_pic));

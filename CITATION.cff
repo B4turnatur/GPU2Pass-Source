@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use GPU2Pass or build on its ideas, please cite it like this."
+type: software
+title: "GPU2Pass Open"
+abstract: "Quality targeted video encoding on NVIDIA cards. Every piece is measured with CVVDP, VMAF or SSIMULACRA 2 while NVENC is still encoding it, and the score steers the running encoder."
+authors:
+  - name: "Baturnatur"
+    website: "https://github.com/B4turnatur"
+version: "1.0.0"
+license: GPL-3.0-only
+repository-code: "https://github.com/B4turnatur/GPU2Pass-Open"
+url: "https://www.gpu2pass.com"
+keywords: [video encoding, NVENC, AV1, HEVC, H.264, CVVDP, VMAF, SSIMULACRA 2, CUDA, rate control]

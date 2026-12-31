@@ -1,0 +1,767 @@
+<!doctype html>
+<!-- GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+     SPDX-License-Identifier: GPL-3.0-only
+     Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU2Pass Open</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="module.css">
+<link rel="stylesheet" href="profile.css">
+<link rel="stylesheet" href="potenzial.css">
+<link rel="stylesheet" href="mediathek.css">
+<link rel="stylesheet" href="einstellungen.css">
+<link rel="stylesheet" href="kleinteile.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 14h11l16 18-16 18H8l16-18zM31 14h11l16 18-16 18H31l16-18z" fill="currentColor"/></svg>
+    <b>GPU2Pass Open</b><span class="ver" id="ver"></span>
+  </div>
+  <button class="suchfeld" id="btn-palette" aria-label="Suchen und ausführen" title="Alles finden: Aktionen, Profile, Einstellungen, Dateien (Strg+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM15.5 15.5L20 20" fill="none"/></svg><span class="lang">Suchen und ausführen</span><span class="kurz">Suchen</span><kbd>Strg K</kbd></button>
+  <div class="chips" id="chips"></div>
+  <div class="top-knoepfe">
+    <button class="icon" id="btn-history" title="Verlauf: was schon verarbeitet wurde und wie viel Platz das gespart hat (Strg+H)" aria-label="Verlauf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8 8 8 0 00-6.5 3.3M5 4v4h4M12 8v4.5l3 2" fill="none"/></svg></button>
+    <button class="icon" id="btn-log" title="Protokoll ein-/ausblenden" aria-label="Protokoll" aria-expanded="false" aria-controls="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h9M5 18h6" fill="none"/></svg></button>
+    <button class="icon" id="btn-klein" title="Kleines Fenster: nur Fortschritt und Restzeit (Strg+M)" aria-label="Kleines Fenster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12.5 12.5H20V19h-7.5z" fill="none"/></svg></button>
+  </div>
+</header>
+<nav class="ansichten" id="ansichten" aria-label="Arbeitsbereiche"></nav>
+
+<main class="grid ansicht" id="ansicht-video">
+
+  <!-- ───────── Dateiliste ───────── -->
+  <aside class="pane queue">
+    <div class="pane-head">
+      <h2>Warteschlange</h2>
+      <div class="head-btns">
+        <button class="btn small" id="btn-add" title="Videodateien auswählen (Strg+O)" aria-label="Dateien einreihen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5v16h7M13 4l5 5v3M13 4v5h5M18 15v6M15 18h6" fill="none"/></svg><span>Dateien</span></button>
+        <button class="btn small" id="btn-add-dir" title="Einen ganzen Ordner einreihen (Strg+Umschalt+O)" aria-label="Ordner einreihen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19H3V5h6l2 3h9v4M18 15v6M15 18h6" fill="none"/></svg><span>Ordner</span></button>
+        <button class="btn ghost small" id="btn-gross" title="Große Liste: über Vorschau und Zeitleiste (Esc schließt sie)" aria-label="Große Liste" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 9.5h16M9.5 9.5V19" fill="none"/></svg></button>
+        <button class="btn ghost small" id="btn-more" title="Sortieren, aufräumen" aria-label="Sortieren, aufräumen"><svg style="stroke-width:3" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" fill="none"/></svg></button>
+      </div>
+    </div>
+    <div class="q-filter" id="q-filter" hidden><input type="search" id="q-suche" placeholder="Liste filtern …" spellcheck="false" aria-label="Liste filtern" title="Nach Name oder Ordner filtern (Strg+L)"><button class="icon mini" id="q-filter-btn" title="Filtern und gruppieren" aria-label="Filtern und gruppieren" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none"/></svg></button><button class="icon mini" id="q-falten" title="Alle einklappen" aria-label="Alle einklappen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="q-f-zu" d="M7 4l5 5 5-5M7 20l5-5 5 5" fill="none"/><path class="q-f-auf" d="M7 9l5-5 5 5M7 15l5 5 5-5" fill="none"/></svg></button></div>
+    <div class="seg q-wahl" id="q-wahl" role="group" aria-label="Was die Liste zeigt" hidden></div>
+    <nav class="q-pfad" id="q-pfad" aria-label="Pfad" hidden></nav>
+    <div class="queue-list" id="queue-list" role="listbox" aria-multiselectable="true" aria-label="Warteschlange"></div>
+    <div class="pick-bar" id="pick-bar" role="toolbar" aria-label="Auswahl" hidden>
+      <div class="pick-info"><b id="pick-n" aria-live="polite"></b><span id="pick-size"></span><button class="icon mini" id="pick-none" title="Auswahl aufheben (Esc)" aria-label="Auswahl aufheben">×</button></div>
+      <div class="pick-btns">
+        <button class="btn small" id="pick-off" title="Auslassen oder wieder mitmachen lassen (Leertaste)"></button>
+        <button class="btn small" id="pick-start" title="Nur die gewählten Dateien verarbeiten">Nur diese<span> starten</span></button>
+        <button class="btn small" id="pick-ersetzen" title="Die Originale der gewählten Videos durch ihre Ergebnisse ersetzen" hidden>Ersetzen …</button>
+        <button class="btn small" id="pick-del" title="Aus der Liste nehmen (Entf) – die Videos bleiben, wo sie sind">Aus der Liste</button>
+      </div>
+    </div>
+    <div class="queue-foot" id="queue-foot"></div>
+  </aside>
+
+  <!-- ───────── Vorschau ───────── -->
+  <section class="stage">
+    <div class="monitor-kopf"><b id="filename" translate="no"></b><span class="fileinfo" id="fileinfo"></span></div>
+    <div class="viewer" id="viewer">
+      <div class="vstage" id="vstage">
+        <video id="video" preload="auto"></video>
+        <div class="crop" id="crop" tabindex="0" role="group" aria-label="Ausschnitt – Pfeiltasten verschieben, mit Umschalt ändern sie die Größe" hidden>
+          <i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i>
+        </div>
+      </div>
+      <span class="geo-info" id="geo-info" hidden></span>
+      <div class="viewer-msg start" id="empty">
+        <svg class="start-bild" viewBox="0 0 406 76" aria-hidden="true"><rect x="0.0" width="74.0" height="76" rx="3.0" style="--i:0"/><rect x="80.7" width="59.2" height="76" rx="3.0" style="--i:1"/><rect x="145.2" width="47.4" height="76" rx="3.0" style="--i:2"/><rect x="196.8" width="37.9" height="76" rx="3.0" style="--i:3"/><rect x="238.1" width="30.3" height="76" rx="3.0" style="--i:4"/><rect x="271.1" width="24.2" height="76" rx="3.0" style="--i:5"/><rect x="297.6" width="19.4" height="76" rx="3.0" style="--i:6"/><rect x="319.2" width="15.5" height="76" rx="3.0" style="--i:7"/><rect x="336.9" width="12.4" height="76" rx="3.0" style="--i:8"/><rect x="351.5" width="9.9" height="76" rx="3.0" style="--i:9"/><rect x="363.7" width="7.9" height="76" rx="2.6" style="--i:10"/><rect x="373.8" width="6.4" height="76" rx="2.1" style="--i:11"/><rect x="382.4" width="5.1" height="76" rx="1.7" style="--i:12"/><rect x="389.6" width="4.1" height="76" rx="1.4" style="--i:13"/><rect x="395.9" width="3.3" height="76" rx="1.1" style="--i:14"/><rect x="401.4" width="2.6" height="76" rx="0.9" style="--i:15"/></svg>
+        <strong id="start-titel">Videos hierher ziehen</strong>
+        <span id="start-text">Auch ganze Ordner. Die Originale bleiben, wie sie sind.</span>
+        <div class="start-hinweis" id="start-karte" role="status" hidden><span></span><button class="btn small" id="start-pruefen">Neu prüfen</button></div>
+        <div class="start-knoepfe" id="start-knoepfe"><button class="btn primary" id="start-dateien">Videos auswählen</button><button class="btn" id="start-ordner">Ordner auswählen</button></div>
+        <div class="start-knoepfe" id="start-ffmpeg" hidden><button class="btn primary" id="start-ffdir">ffmpeg-Ordner wählen</button></div>
+        <div class="start-wahl" id="start-wahl" role="group" aria-label="Was soll mit den Videos passieren?"></div>
+        <span class="start-summe" id="start-summe"></span>
+      </div>
+      <div class="voll-leiste" id="voll-leiste">
+        <button class="icon play" id="voll-play" title="Abspielen / Pause (Leertaste)"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
+        <span class="timecode" id="voll-tc"></span><input type="range" id="voll-t" min="0" max="1000" step="1" value="0" aria-label="Stelle im Video">
+        <button class="icon schleife" title="Bereich wiederholen (L)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="icon stumm" title="Ton an/aus (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input type="range" class="laut" min="0" max="100" aria-label="Lautstärke"><button class="icon voll" title="Vollbild beenden (Esc)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="viewer-msg" id="busy" hidden><div class="spinner"></div><strong id="busy-text"></strong><span id="busy-sub"></span></div>
+    </div>
+
+    <div class="geobar" id="geobar" hidden>
+      <div class="seg tight" id="geo-aspect" data-feat="crop"><button data-v="">Frei</button><button data-v="16:9">16:9</button><button data-v="9:16">9:16</button><button data-v="1:1">1:1</button><button data-v="4:3">4:3</button></div>
+      <button class="btn small" id="geo-detect" data-feat="detect_crop">Schwarze Ränder erkennen</button>
+      <span class="iconset" data-feat="rotate">
+        <button class="icon" id="geo-left" title="Nach links drehen"><svg viewBox="0 0 24 24"><path d="M4 5v5h5M5 10a8 8 0 111 7" fill="none"/></svg></button>
+        <button class="icon" id="geo-right" title="Nach rechts drehen"><svg viewBox="0 0 24 24"><path d="M20 5v5h-5M19 10a8 8 0 10-1 7" fill="none"/></svg></button>
+        <button class="icon" id="geo-h" title="Links und rechts vertauschen"><svg viewBox="0 0 24 24"><path d="M12 3v18M9 7l-6 10h6zM15 7l6 10h-6z" fill="none"/></svg></button>
+        <button class="icon" id="geo-v" title="Oben und unten vertauschen"><svg viewBox="0 0 24 24"><path d="M3 12h18M7 9L17 3v6zM7 15l10 6v-6z" fill="none"/></svg></button>
+      </span>
+      <span class="field inline geo-zahlen" id="geo-zahlen" data-feat="crop" title="Ausschnitt in Bildpunkten: Abstand von links und oben, Breite und Höhe">
+        <label>X <input type="number" data-g="x" min="0" step="2"></label><label>Y <input type="number" data-g="y" min="0" step="2"></label>
+        <label><span class="lang">Breite</span><span class="kurz">B</span> <input type="number" data-g="w" min="16" step="2"></label><label><span class="lang">Höhe</span><span class="kurz">H</span> <input type="number" data-g="h" min="16" step="2"></label></span>
+      <div class="spacer"></div>
+      <span class="iconset"><button class="btn ghost small" id="geo-reset">Zurücksetzen</button>
+      <button class="btn small" id="geo-done">Fertig</button></span>
+      <p class="geo-warn" id="geo-warn" hidden><span></span><button class="btn small" id="geo-switch">Auf „Einfach encoden“ umstellen</button></p>
+    </div>
+  </section>
+
+  <!-- ───────── Schnittpult: Abspielen, Zeitleiste, Schnitt, Ergebnis ───────── -->
+  <section class="deck" id="deck" aria-label="Zeitleiste und Schnitt">
+    <div class="transport">
+      <div class="timecode"><span id="tc-now">0:00.00</span><i>/</i><span id="tc-dur">0:00.00</span></div>
+      <div class="transport-mitte">
+      <button class="icon" id="t-start" title="Zum Bereichsanfang (Pos1)"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 6l-9 6 9 6z"/></svg></button>
+      <button class="icon" id="t-back" title="Ein Bild zurück (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-8 6 8 6z"/></svg></button>
+      <button class="icon play" id="t-play" title="Abspielen / Pause (Leertaste)"><svg viewBox="0 0 24 24"><path id="t-play-path" d="M8 5l11 7-11 7z"/></svg></button>
+      <button class="icon" id="t-fwd" title="Ein Bild vor (→)"><svg viewBox="0 0 24 24"><path d="M9 6l8 6-8 6z"/></svg></button>
+      <button class="icon" id="t-end" title="Zum Bereichsende (Ende)"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 6l9 6-9 6z"/></svg></button>
+      </div>
+      <div class="transport-rechts">
+      <button class="btn ghost small" id="tl-fit" title="Zeitleiste wieder ganz zeigen" hidden>Ganz zeigen</button>
+      <button class="btn ghost small" id="t-speed" title="Abspieltempo">1×</button>
+      <button class="icon" id="t-crop" data-feat="crop|rotate" title="Zuschneiden, drehen, spiegeln (C)"><svg viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14" fill="none"/></svg></button>
+      <button class="icon" id="t-shot" title="Dieses Bild als Bilddatei speichern"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4zM12 10.5a3 3 0 100 6 3 3 0 000-6z" fill="none"/></svg></button>
+      <button class="icon schleife" id="t-schleife" title="Bereich wiederholen (L)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="icon stumm" id="t-mute" title="Ton an/aus (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input type="range" class="laut" id="t-laut" min="0" max="100" aria-label="Lautstärke">
+      <button class="icon voll" id="t-voll" title="Vollbild (F oder Doppelklick)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+    <div class="tl-ruler" id="tl-ruler"></div>
+    <div class="timeline" id="timeline">
+      <div class="tl-thumbs" id="tl-thumbs"></div>
+      <canvas id="tl-ticks"></canvas>
+      <div class="tl-segs" id="tl-segs"></div>
+      <div class="tl-head" id="tl-head"></div>
+    </div>
+    <div class="tl-zoom" id="tl-zoom" hidden title="Sichtbarer Ausschnitt – ziehen zum Verschieben, Doppelklick zeigt alles"><i></i></div>
+
+    <div class="cutbar">
+      <button class="btn small" id="c-in" title="Bereich beginnt hier (I)">Anfang hier</button>
+      <button class="btn small" id="c-out" title="Bereich endet hier (O)">Ende hier</button>
+      <button class="btn small" id="c-split" title="Bereich an dieser Stelle teilen (S)">Teilen</button>
+      <button class="btn small" id="c-del" title="Markierten Bereich entfernen (Entf)">Löschen</button>
+      <button class="btn ghost small" id="c-reset" title="Wieder das ganze Video">Zurücksetzen</button>
+      <button class="icon mini" id="c-undo" title="Rückgängig (Strg+Z)"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 010 12" transform="translate(0 -3)" fill="none"/></svg></button>
+      <button class="icon mini" id="c-redo" title="Wiederholen (Strg+Y)"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 000 12" transform="translate(0 -3)" fill="none"/></svg></button>
+      <div class="spacer"></div>
+      <span class="field inline">Von <input type="text" id="c-start" class="time" spellcheck="false" aria-label="Anfang des Bereichs">
+      bis <input type="text" id="c-end" class="time" spellcheck="false" aria-label="Ende des Bereichs"></span>
+    </div>
+    <div class="seglist" id="seglist"></div>
+    <div class="deck-mehr">
+    <div class="result" id="result" hidden></div>
+    <div id="platz-analyse"></div>
+    </div>
+  </section>
+
+  <!-- ───────── Einstellungen ───────── -->
+  <aside class="pane settings" id="settings">
+    <div class="set-kopf">
+      <section class="group" id="set-profil">
+        <div class="row"><h3>Profil</h3><span class="spacer"></span><button class="btn small" id="profile-save" title="Jetzige Einstellungen als eigenes Profil sichern">Sichern</button><button class="icon mini" id="profile-mehr" title="Profile verwalten, vergleichen, weitergeben" aria-label="Profile verwalten"><svg style="stroke-width:3" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" fill="none"/></svg></button><button class="icon mini" id="set-lupe" title="Einstellung suchen (Strg+F)" aria-label="Einstellung suchen" aria-expanded="false" aria-controls="set-suchzeile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM15.5 15.5L20 20" fill="none"/></svg></button></div>
+        <select id="profile" aria-label="Profil"></select>
+        <div class="pathpick" id="profile-new" hidden><input type="text" id="profile-name" placeholder="Name fürs Profil" spellcheck="false"><button class="btn small" id="profile-ok">Sichern</button><button class="icon mini" id="profile-neu-zu" title="Abbrechen (Esc)" aria-label="Abbrechen">×</button></div>
+        <div class="seg" id="scope"><button data-v="all">Für alle Dateien</button><button data-v="one">Nur für diese Datei</button></div>
+      <p class="hint" id="scope-hint"></p>
+      </section>
+    <div class="set-search" id="set-suchzeile" hidden><input type="search" id="set-search" placeholder="Einstellung suchen …" spellcheck="false" aria-label="Einstellung suchen"><p class="hint" id="set-found" hidden></p><button class="btn ghost small" id="set-app" hidden></button></div>
+      <nav class="set-reiter" id="set-reiter" aria-label="Bereiche der Einstellungen"><button data-teil="auftrag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM9 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" fill="none"/></svg>Auftrag</button><button data-teil="bild"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 015.5 5h13A1.5 1.5 0 0120 6.5v11a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5zM4.5 17l5-5 3.5 3.5 2.5-2.5 4 4M15 9h.01" fill="none"/></svg>Bild</button><button data-teil="ton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4h3l4 4V6l-4 4zM15.5 9.5a3.5 3.5 0 010 5M18 7a7 7 0 010 10" fill="none"/></svg>Ton</button><button data-teil="ausgabe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10.5l4 4 4-4M5 16v2.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V16" fill="none"/></svg>Ausgabe</button></nav>
+    </div>
+    <div class="set-lauf" id="set-lauf">
+    <div class="set-teil" data-teil="auftrag">
+    <section class="group">
+      <h3>Was soll passieren?</h3>
+      <div class="modes" data-k="mode" data-seg>
+        <button data-v="smart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M8 18V5M12 18v-7M16 18V8M20 18v-4" fill="none"/></svg><b>Smart 2-Pass</b></button>
+        <button data-v="simple"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5v5l4.5-2.5z" fill="none"/></svg><b>Einfach encoden</b></button>
+        <button data-v="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6 14.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 8.5L20 18M8 15.5L20 6" fill="none"/></svg><b>Nur schneiden</b></button>
+      </div>
+      <p class="hint" id="mode-hint"></p>
+    </section>
+
+    <section class="group" data-show="mode=smart">
+      <h3>Ziel</h3>
+      <div class="seg" data-k="smart.target" data-seg>
+        <button data-v="vmaf">Qualität</button><button data-v="percent">Prozent</button><button data-v="bitrate">Bitrate</button>
+      </div>
+      <div class="row col" data-show="smart.target=vmaf">
+        <div class="lbl guete" data-show="mess=vmaf"><span>Zielqualität<b id="vmaf-wort"></b></span><span class="vmaf">VMAF <output data-out="smart.vmaf"></output></span></div>
+        <div class="regler" data-show="mess=vmaf"><input type="range" data-k="smart.vmaf" min="80" max="99" step="0.5" aria-label="Zielqualität"><div class="enden" aria-hidden="true"><span>kleinere Datei</span><span>besseres Bild</span></div></div>
+        <div class="lbl guete" data-show="mess=ssimu2"><span>Zielqualität<b id="ssimu-wort"></b></span><span class="vmaf">SSIMULACRA 2 <output data-out="smart.ssimu2"></output></span></div>
+        <div class="regler" data-show="mess=ssimu2"><input type="range" data-k="smart.ssimu2" min="30" max="90" step="1" aria-label="Zielqualität"><div class="enden" aria-hidden="true"><span>kleinere Datei</span><span>besseres Bild</span></div></div>
+        <div class="lbl guete" data-show="mess=cvvdp"><span>Zielqualität<b id="cvvdp-wort"></b></span><span class="vmaf">CVVDP <output data-out="smart.cvvdp"></output></span></div>
+        <div class="regler" data-show="mess=cvvdp"><input type="range" data-k="smart.cvvdp" min="9" max="9.9" step="0.05" aria-label="Zielqualität"><div class="enden" aria-hidden="true"><span>kleinere Datei</span><span>besseres Bild</span></div></div>
+        <p class="hint" id="vmaf-hint"></p>
+        <div class="row" id="turbo-row" title="Geht Turbo bei einer Datei nicht (z. B. größer als 8K), sagt GPU2Pass warum und lässt sie unverändert."><span>Turbo<small id="turbo-text">bis zu 10× schneller als Echtzeit, jedes Bild geprüft</small></span>
+          <label class="switch"><input type="checkbox" data-k="smart.turbo" aria-label="Turbo"><i></i></label></div>
+        <div class="row" data-show="ruhe=1" title="Schwächen fallen in ruhigen Bildern auf, in schneller Bewegung kaum. Die Datei bleibt ungefähr so groß wie ohne."><span>Ruhige Stellen schöner<small>mehr Qualität, wo man hinsieht, weniger in schneller Bewegung</small></span>
+          <label class="switch"><input type="checkbox" data-k="smart.ruhig" aria-label="Ruhige Stellen schöner"><i></i></label></div>
+        <div class="row" id="adaptive-row"><span>Automatik<small>lernt aus deinen Videos und bessert schwache Stellen nach</small></span>
+          <label class="switch"><input type="checkbox" data-k="smart.adaptive" aria-label="Automatik"><i></i></label></div>
+        <p class="hint" id="auto-note"></p>
+      </div>
+      <div class="row col" data-show="smart.target=percent">
+        <div class="lbl"><span>Größe gegenüber der Quelle</span><output data-out="smart.percent"></output></div>
+        <input type="range" data-k="smart.percent" min="5" max="95" step="1">
+        <p class="hint">Bezieht sich auf die Videospur. Die Qualität wird so verteilt, dass alle Szenen gleich gut aussehen.</p>
+      </div>
+      <div class="row" data-show="smart.target=bitrate">
+        <span>Video-Bitrate</span>
+        <label class="unit"><input type="number" data-k="smart.bitrate" min="0.2" step="0.5"><i>Mbit/s</i></label>
+      </div>
+    </section>
+
+    <section class="group" data-show="mode=simple">
+      <h3>Ziel</h3>
+      <div class="seg" data-k="video.rc" data-seg><button data-v="cq">Feste Qualität</button><button data-v="bitrate">Bitrate</button><button data-v="size" data-feat="size_simple" data-show="mode=simple&video.rc=size">Dateigröße</button></div>
+      <div class="row col" data-show="video.rc=cq">
+        <div class="lbl"><span>Qualitätsstufe (CQ)</span><output data-out="video.cq"></output></div>
+        <input type="range" data-k="video.cq" min="14" max="45" step="1">
+        <p class="hint">Kleiner = besser und größer. 24 sehr gut · 30 gut · 36 sparsam.</p>
+      </div>
+      <div class="row" data-show="video.rc=bitrate">
+        <span>Video-Bitrate</span>
+        <label class="unit"><input type="number" data-k="video.bitrate" min="0.2" max="1000" step="0.5"><i>Mbit/s</i></label>
+      </div>
+      <div data-show="video.rc=size&mode=simple">
+        <div class="row"><span>Fertige Datei höchstens</span>
+          <label class="unit"><input type="number" data-k="video.size_mb" min="1" max="1000000" step="1"><i>MB</i></label></div>
+        <p class="hint" id="size-hint"></p>
+      </div>
+    </section>
+
+    <section class="group" data-show="mode=smart,simple">
+      <h3>Format</h3>
+      <div class="row"><span>Videoformat</span>
+        <select data-k="video.codec">
+          <option value="av1">AV1 – kleinste Dateien</option>
+          <option value="hevc">HEVC (H.265)</option>
+          <option value="h264">H.264 – läuft überall</option>
+        </select></div>
+      <p class="hint" id="codec-hint" hidden>Diese Grafikkarte kann kein AV1, das geht erst ab RTX 40. GPU2Pass nimmt stattdessen HEVC.</p>
+      <div class="row" data-show="scaleOk=1"><span>Auflösung<small data-show="mode=smart">Bildrate bleibt wie im Original</small></span>
+        <select data-k="video.scale_h" data-num><option value="0">Original</option><option value="2160">2160p (4K)</option><option value="1920">1920 (hochkant)</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></div>
+      <p class="hint" id="smart-hint" data-show="mode=smart"></p>
+    </section>
+
+    <section class="group" data-show="mode=smart,simple">
+      <h3>Feineinstellungen</h3>
+      <details class="more" id="d-enc" data-show="mode=smart,simple">
+        <summary>Encoder: Gründlichkeit, 10 Bit</summary>
+      <div class="row col">
+        <div class="lbl"><span>Gründlichkeit</span><output data-out="video.preset"></output></div>
+        <input type="range" data-k="video.preset" min="1" max="7" step="1">
+      </div>
+      <div class="row"><span>Extra-Qualität (UHQ)<small>langsamer, etwas kleinere Dateien</small></span>
+        <label class="switch"><input type="checkbox" data-k="video.uhq"><i></i></label></div>
+      <div class="row" data-show="video.codec!=h264"><span>10 Bit<small>keine Streifen in Verläufen, etwas kleiner. Automatik: an bei AV1 mit Turbo</small></span>
+        <select data-k="video.ten_bit" aria-label="10 Bit"><option value="auto">Automatik</option><option value="an">An</option><option value="aus">Aus</option></select></div>
+      <div class="row" data-show="mode=simple"><span>Zwei Durchgänge im Encoder<small>etwas genauer, etwas langsamer</small></span>
+        <label class="switch"><input type="checkbox" data-k="video.multipass"><i></i></label></div>
+      </details>
+      <details class="more" id="d-adv">
+        <summary>Für Tüftler: Suche und Bitverteilung</summary>
+      <div data-show="mode=smart,simple">
+        <div class="row"><span>Vorausschau (Bilder)<small>0 = aus</small></span><input type="number" class="short" data-k="video.lookahead" min="0" max="250" step="1"></div>
+        <div class="row"><span>Bits im Bild verteilen (Spatial AQ)</span><label class="switch"><input type="checkbox" data-k="video.spatial_aq"><i></i></label></div>
+        <div class="row" data-show="video.spatial_aq=true"><span>… Stärke<small>1 schwach · 15 stark · 8 üblich</small></span><input type="number" class="short" data-k="video.aq_strength" min="1" max="15" step="1"></div>
+        <div class="row"><span>Bits über die Zeit verteilen (Temporal AQ)</span><label class="switch"><input type="checkbox" data-k="video.temporal_aq"><i></i></label></div>
+        <div class="row"><span>Gründliche Vorausschau<small>~10 % kleiner, ~30 % langsamer · AV1/HEVC</small></span><label class="switch"><input type="checkbox" data-k="video.deep_lookahead"><i></i></label></div>
+        <div class="row" data-show="mode=simple"><span>Keyframe-Abstand (s)<small>0 = Encoder entscheidet</small></span><input type="number" class="short" data-k="video.gop_s" min="0" step="0.5"></div>
+        <div class="row col">
+          <div class="lbl"><span>Zusätzliche Encoder-Angaben</span></div>
+          <input type="text" data-k="video.extra" placeholder="z. B. -bf 4 -b_ref_mode middle" spellcheck="false">
+          <p class="hint">Wird an den ffmpeg-Aufruf gehängt. Nur für Leute, die wissen, was sie tun – Tippfehler lassen den Auftrag scheitern.</p>
+        </div>
+      </div>
+      <div data-show="mode=smart">
+        <div class="row" data-show="messwahl=1"><span>Qualität messen mit<small>CVVDP achtet auch auf Farbe und Flackern, SSIMULACRA 2 macht schnelle Spiele viel größer</small></span>
+          <select data-k="smart.metric" aria-label="Qualität messen mit"><option value="cvvdp">CVVDP</option><option value="vmaf">VMAF</option><option value="ssimu2">SSIMULACRA 2</option></select></div>
+        <div class="row"><span>CQ-Grenzen min / max<small>0 = automatisch</small></span>
+          <span class="pair"><input type="number" class="tiny" data-k="smart.cq_min" min="0" max="50" step="1"><input type="number" class="tiny" data-k="smart.cq_max" min="0" max="55" step="1"></span></div>
+        <div class="row"><span>Gleichzeitige Encodes</span><input type="number" class="short" data-k="smart.workers" min="1" max="12" step="1"></div>
+        <div class="row"><span>Proben-Stufen (CQ)</span><input type="text" class="short" data-k="smart.probes" spellcheck="false"></div>
+        <div class="row"><span>Kurz-Proben (Sekunden)<small>Proben nur auf einem Stück aus der Mitte der Szene · 0 = ganze Szene (langsamer)</small></span><input type="number" class="short" data-k="smart.short_probe" min="0" max="10" step="0.5"></div>
+        <div class="row"><span>Aus ersten Szenen lernen<small>nur bei sehr gleichförmigem Material – sonst eher langsamer</small></span><label class="switch"><input type="checkbox" data-k="smart.pilot"><i></i></label></div>
+        <div class="row"><span>Regelung in der Szene<small>„Fest“ ist oft kleiner, aber ohne AQ</small></span>
+          <select data-k="smart.rc"><option value="cq">Qualität (CQ)</option><option value="qp">Fest (QP, experimentell)</option></select></div>
+        <div class="row"><span>Schutz vor schwachen Bildern<small>VMAF-Abstand der schlechtesten 5 % · 0 = aus (bei „Fest“ 6)</small></span><input type="number" class="short" data-k="smart.floor_drop" min="0" max="30" step="0.5"></div>
+        <div class="row"><span>Nachbesser-Versuche</span><input type="number" class="short" data-k="smart.refine" min="0" max="5" step="1"></div>
+        <div class="row"><span>Toleranz nach unten / oben</span>
+          <span class="pair"><input type="number" class="tiny" data-k="smart.tol_low" min="0" step="0.1"><input type="number" class="tiny" data-k="smart.tol_high" min="0" step="0.1"></span></div>
+        <div class="row"><span>Szenenlänge min / max (s)</span>
+          <span class="pair"><input type="number" class="tiny" data-k="smart.min_scene" min="0.5" step="0.5"><input type="number" class="tiny" data-k="smart.max_scene" min="1" step="1"></span></div>
+        <div class="row"><span>Schnitt-Empfindlichkeit</span><input type="number" class="short" data-k="smart.scene_threshold" min="1" max="50" step="0.5"></div>
+        <div class="row"><span>Qualität messen auf</span>
+          <select data-k="smart.measure"><option value="auto">Automatisch</option><option value="gpu">Grafikkarte</option><option value="cpu">Prozessor</option></select></div>
+        <div class="row"><span>Nur jedes n-te Bild messen<small>0 = automatisch</small></span><input type="number" class="short" data-k="smart.subsample" min="0" max="30" step="1"></div>
+        <div class="row"><span>Bericht speichern (.report.json)</span><label class="switch"><input type="checkbox" data-k="smart.report"><i></i></label></div>
+        <div class="row"><span>Arbeitsordner behalten</span><label class="switch"><input type="checkbox" data-k="smart.keep_work"><i></i></label></div>
+      </div>
+      </details>
+    </section>
+
+    <section class="group" id="ueberblick" aria-labelledby="ub-titel">
+      <h3 id="ub-titel">Außerdem gilt</h3>
+      <div class="ub" id="ub-zeilen"></div>
+    </section>
+    </div>
+
+    <div class="set-teil" data-teil="bild">
+    <section class="group" data-show="mode=smart,simple">
+      <h3>Bild</h3>
+      <div class="row" data-show="mode=simple"><span>Bildrate</span>
+        <select data-k="video.fps" data-num><option value="0">Original</option><option value="120">120 fps</option><option value="60">60 fps</option><option value="50">50 fps</option><option value="30">30 fps</option><option value="25">25 fps</option><option value="24">24 fps</option></select></div>
+      <div class="row" data-show="cropOk=1" data-feat="crop"><span>Seitenverhältnis<small>schneidet aus der Mitte · genauer mit C in der Vorschau</small></span>
+        <select data-k="video.aspect"><option value="">Original</option><option value="16:9">16:9</option><option value="9:16">9:16 (hochkant)</option><option value="1:1">1:1 (quadratisch)</option><option value="4:3">4:3</option></select></div>
+      <details class="more" id="d-bild" data-show="mode=simple" data-feat="speed|fade|denoise|sharpen|deinterlace|tonemap|burn_subs">
+        <summary>Tempo, Blenden, Bild verbessern</summary>
+        <div class="row" data-feat="speed"><span>Tempo<small>0,25 bis 4 · der Ton läuft mit</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="video.speed" min="0.25" max="4" step="0.25"><i>×</i></label></div>
+        <div class="row" data-feat="fade"><span>Ein- / ausblenden</span>
+          <label class="unit"><input type="number" class="tiny" data-k="video.fade_in" min="0" max="30" step="0.5" aria-label="Einblenden in Sekunden"><input type="number" class="tiny" data-k="video.fade_out" min="0" max="30" step="0.5" aria-label="Ausblenden in Sekunden"><i>s</i></label></div>
+        <div class="row" data-feat="denoise"><span>Rauschen entfernen</span><select data-k="video.denoise" data-num><option value="0">Aus</option><option value="1">Leicht</option><option value="2">Mittel</option><option value="3">Stark</option></select></div>
+        <div class="row" data-feat="sharpen"><span>Schärfen</span><select data-k="video.sharpen" data-num><option value="0">Aus</option><option value="1">Leicht</option><option value="2">Mittel</option><option value="3">Stark</option></select></div>
+      <div class="row" data-feat="deinterlace"><span>Streifen entfernen (Deinterlacing)<small>für alte Kamera- und TV-Aufnahmen</small></span>
+        <label class="switch"><input type="checkbox" data-k="video.deinterlace"><i></i></label></div>
+      <div class="row" data-feat="tonemap"><span>HDR in normales Bild umrechnen<small>sonst wirkt HDR auf normalen Bildschirmen blass</small></span>
+        <label class="switch"><input type="checkbox" data-k="video.tonemap"><i></i></label></div>
+        <div class="row" data-feat="burn_subs"><span>Untertitel fest ins Bild</span><select id="burn-subs"></select></div>
+        <p class="hint" id="bild-hint" hidden></p>
+      </details>
+    </section>
+
+    </div>
+
+    <div class="set-teil" data-teil="ton">
+    <section class="group">
+      <h3>Ton</h3>
+      <div class="seg" data-k="audio.mode" data-seg>
+        <button data-v="copy">Kopieren</button><button data-v="aac">AAC</button><button data-v="opus" id="opt-opus">Opus</button><button data-v="none">Entfernen</button>
+      </div>
+      <div class="row" data-show="audio.mode=aac,opus"><span>Bitrate</span>
+        <select data-k="audio.bitrate_k" data-num><option value="96">96 kbit/s</option><option value="128">128 kbit/s</option><option value="160">160 kbit/s</option><option value="192">192 kbit/s</option><option value="256">256 kbit/s</option><option value="320">320 kbit/s</option></select></div>
+      <div id="tracks" class="tracks" data-show="hasTracks=1&sound=1&audio.first_only=false" data-feat="tracks"></div>
+      <details class="more" id="d-ton" data-show="sound=1">
+        <summary>Spuren und Lautstärke</summary>
+      <div class="row"><span>Nur die erste Tonspur</span>
+        <label class="switch"><input type="checkbox" data-k="audio.first_only"><i></i></label></div>
+      <div class="row" data-show="audio.first_only=false"><span>Alle Spuren zusammenmischen<small>z. B. Spiel + Mikrofon in eine Spur</small></span>
+        <label class="switch"><input type="checkbox" data-k="audio.mix"><i></i></label></div>
+        <div class="row" data-feat="gain"><span>Lauter / leiser<small>+6 dB ist deutlich lauter, −6 dB deutlich leiser</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="audio.gain_db" min="-30" max="30" step="1"><i>dB</i></label></div>
+      <div class="row"><span>Lautstärke angleichen<small>gleich laut wie andere Videos (−16 LUFS)</small></span>
+        <label class="switch"><input type="checkbox" data-k="audio.normalize"><i></i></label></div>
+      <div class="row" data-show="recode=1"><span>Auf Stereo heruntermischen</span>
+        <label class="switch"><input type="checkbox" data-k="audio.stereo"><i></i></label></div>
+      </details>
+      <p class="hint" id="audio-hint" hidden></p>
+    </section>
+    </div>
+
+    <div class="set-teil" data-teil="ausgabe">
+    <section class="group">
+      <h3>Neue Datei</h3>
+      <div class="row"><span>Dateityp</span>
+        <div class="seg tight" data-k="out.container" data-seg><button data-v="mkv">MKV</button><button data-v="mp4">MP4</button></div></div>
+      <div class="row"><span>Speicherort</span>
+        <div class="seg tight" data-k="out.dir_mode" data-seg><button data-v="source">Neben der Quelle</button><button data-v="fixed">Fester Ordner</button></div></div>
+      <div class="row col" data-show="out.dir_mode=fixed">
+        <div class="pathpick"><input type="text" data-k="out.dir" placeholder="Ordner wählen …" spellcheck="false" aria-label="Zielordner"><button class="btn small" id="btn-outdir">Wählen</button></div>
+      </div>
+      <div class="row col" data-show="usesSuffix=1"><div class="lbl"><span>Namenszusatz oder Muster<small>.g2p als Zusatz oder {ordner} {nr} als ganzer Name</small></span></div>
+        <input type="text" id="name-muster" data-k="out.suffix" spellcheck="false" aria-describedby="out-example">
+        <details class="more" id="d-namen"><summary>Platzhalter einfügen</summary><div class="name-felder" id="name-felder" role="group" aria-label="Platzhalter einfügen"></div></details></div>
+      <p class="hint" id="out-example"></p>
+      <p class="hint warnt" id="name-warnung" role="status" hidden></p>
+      <div class="row" data-show="hasSegs=1&mode!=join"><span>Mehrere Bereiche<small>eine Datei oder je Bereich eine</small></span>
+        <div class="seg tight" data-k="out.join" data-seg data-bool><button data-v="true">Zusammen</button><button data-v="false">Einzeln</button></div></div>
+    </section>
+
+    <section class="group">
+      <h3>Original und Ergebnis</h3>
+      <div class="row" data-show="mode=smart,simple"><span>Nur behalten, wenn kleiner<small>sonst wird das Ergebnis verworfen</small></span>
+        <label class="switch"><input type="checkbox" data-k="out.only_smaller"><i></i></label></div>
+      <div class="subset" data-show="out.only_smaller=true&mode=smart,simple" data-feat="replace_rules">
+        <div class="row"><span>Verwerfen unter<small>spart es weniger, wird das Ergebnis gelöscht</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="out.min_save" min="0" max="99" step="1"><i>%</i></label></div>
+      </div>
+      <div class="row"><span>Original ersetzen<small>das Ergebnis bekommt seinen Namen</small></span>
+        <label class="switch"><input type="checkbox" data-k="out.replace"><i></i></label></div>
+      <div class="subset" data-show="replaces=1" data-feat="replace_rules">
+        <div class="row" data-show="mode!=copy"><span>Erst ersetzen ab<small>so viel muss gespart sein · 0 = immer</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="out.replace_min" min="0" max="99" step="1"><i>%</i></label></div>
+        <div class="row" data-show="mode=smart"><span>… und ab Qualität<small>VMAF im Schnitt · 0 = egal</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="out.replace_vmaf" min="0" max="99" step="1"><i>VMAF</i></label></div>
+        <div class="row"><span>Direkt löschen statt Papierkorb<small>Originale sind dann endgültig weg</small></span>
+          <label class="switch"><input type="checkbox" data-k="out.delete_original"><i></i></label></div>
+        <div class="row" data-show="out.delete_original=true"><span>Vor jedem Start nachfragen</span>
+          <label class="switch"><input type="checkbox" data-k="app.confirm_delete"><i></i></label></div>
+        <div class="row" data-show="out.delete_original=false"><span>Originale im Sicherungsordner behalten<small>statt im Papierkorb · gilt für alle Dateien</small></span>
+          <label class="switch"><input type="checkbox" data-k="app.sichern"><i></i></label></div>
+        <div class="row" data-show="app.sichern=true&out.delete_original=false"><span>Erinnern nach<small>gelöscht wird nie von selbst</small></span>
+          <label class="unit"><input type="number" class="tiny" data-k="app.sichern_tage" min="1" max="3650" step="1"><i>Tagen</i></label></div>
+        <div class="row col" data-show="app.sichern=true&out.delete_original=false"><div class="pathpick"><input type="text" data-k="app.sichern_dir" placeholder="Ordner „GPU2Pass-Originale“ neben dem Video" spellcheck="false" aria-label="Sicherungsordner"><button class="btn small" id="btn-sichern-dir">Wählen</button></div></div>
+        <div class="linkrow"><button class="btn ghost small" id="btn-originale">Ersetzte Originale ansehen</button></div>
+      </div>
+    </section>
+
+    <section class="group">
+      <details class="more" id="d-out">
+        <summary>Mehr zur Ausgabe</summary>
+        <div class="row" data-show="keepsOrig=1"><span>Wenn es die Datei schon gibt</span>
+          <select data-k="out.on_exists">
+            <option value="error">Fehler melden</option><option value="rename">Durchnummerieren</option>
+            <option value="skip">Überspringen</option><option value="overwrite">Überschreiben</option>
+          </select></div>
+      <div class="row" data-show="out.dir_mode=fixed"><span>Unterordner nachbauen<small>bei Ordnern aus der Warteschlange</small></span>
+        <label class="switch"><input type="checkbox" data-k="out.keep_tree"><i></i></label></div>
+      <div class="row"><span>Datum der Quelle übernehmen</span>
+        <label class="switch"><input type="checkbox" data-k="out.keep_time"><i></i></label></div>
+      <div class="row" data-show="out.container=mp4"><span>Sofort abspielbar<small>fürs Netz (Faststart)</small></span>
+        <label class="switch"><input type="checkbox" data-k="out.faststart"><i></i></label></div>
+      <div class="row"><span>Untertitel behalten<small>nur MKV</small></span>
+        <label class="switch"><input type="checkbox" data-k="out.subs"><i></i></label></div>
+      <div class="row"><span>Kapitel und Infos behalten</span>
+        <label class="switch"><input type="checkbox" data-k="out.metadata"><i></i></label></div>
+      </details>
+    </section>
+    </div>
+
+      <p class="hint set-leer" id="set-leer" hidden></p>
+    </div>
+  </aside>
+  <div class="griff" id="griff-l" role="separator" aria-orientation="vertical" aria-label="Breite der Warteschlange" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
+  <div class="griff" id="griff-r" role="separator" aria-orientation="vertical" aria-label="Breite der Einstellungen" tabindex="0" title="Ziehen ändert die Breite, Doppelklick setzt sie zurück"></div>
+</main>
+<main class="ansicht" id="ansicht-mediathek" hidden></main>
+<main class="ansicht" id="ansicht-einstellungen" hidden>
+  <nav class="ein-nav" id="ein-nav" aria-label="Bereiche der Einstellungen">
+    <h1>Einstellungen</h1>
+    <input type="search" id="ein-suche" placeholder="Einstellung suchen …" spellcheck="false" aria-label="Einstellung suchen">
+    <button data-seite="allgemein"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14M9 5v4M15 10v4M8 15v4" fill="none"/></svg><span>Allgemein</span></button>
+    <button data-seite="aussehen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 100 16c1.5 0 2-1 1.5-2-.7-1.6.3-3 2-3H18a2 2 0 002-2 8 8 0 00-8-9zM8 11h.01M11 7.7h.01M15.5 9h.01" fill="none"/></svg><span>Aussehen</span></button>
+    <button data-seite="liste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" fill="none"/></svg><span>Warteschlange</span></button>
+    <button data-seite="zeiten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.5l3 2" fill="none"/></svg><span>Zeiten und Pausen</span></button>
+    <button data-seite="meldungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10.5 20.5h3" fill="none"/></svg><span>Meldungen</span></button>
+    <button data-seite="technik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6" fill="none"/></svg><span>Sichern und Technik</span></button>
+    <button data-seite="info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14" fill="none"/></svg><span>Info</span></button>
+  </nav>
+  <div class="ein-lauf" id="ein-lauf">
+    <section class="ein-teil" data-seite="allgemein" aria-labelledby="ein-t-allgemein">
+      <header><h2 id="ein-t-allgemein">Allgemein</h2><p>Sprache, Start und was dir das Programm zeigt.</p></header>
+      <div class="ein-karte group">
+      <div class="row"><span>Sprache</span>
+        <div class="seg tight" data-k="app.lang" data-seg><button data-v="auto" title="Deutsches Windows: Deutsch, sonst Englisch">Wie Windows</button><button data-v="de" translate="no" lang="de">Deutsch</button><button data-v="en" translate="no" lang="en">English</button></div></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Beim Start</h3>
+      <div class="row"><span>Liste beim nächsten Start wieder laden</span>
+        <label class="switch"><input type="checkbox" data-k="app.restore"><i></i></label></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Bedienung</h3>
+      <div class="row"><span>Leiste links<small>Bereiche sortieren oder ausblenden</small></span><button class="btn small" id="btn-leiste">Anpassen</button></div>
+      <div class="row"><span>Tastenkürzel<small>ansehen und eigene Tasten belegen</small></span><button class="btn small" id="btn-tasten">Öffnen</button></div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="aussehen" aria-labelledby="ein-t-aussehen">
+      <header><h2 id="ein-t-aussehen">Aussehen</h2><p>Farben, Schriftgröße und wie dicht alles steht.</p></header>
+      <div class="ein-karte group">
+      <h3>Farben</h3>
+      <div class="row"><span>Design</span>
+        <div class="seg tight" data-k="app.theme" data-seg><button data-v="dark">Dunkel</button><button data-v="black" title="Ganz schwarz, spart Strom auf OLED-Bildschirmen">Schwarz</button><button data-v="light">Hell</button><button data-v="system" title="Wie Windows: hell oder dunkel">Windows</button></div></div>
+      <div class="row wrap"><span>Akzentfarbe</span>
+        <div class="farben" data-k="app.akzent" data-seg><button data-v="limette" title="Limette" aria-label="Limette"></button><button data-v="tuerkis" title="Türkis" aria-label="Türkis"></button><button data-v="blau" title="Blau" aria-label="Blau"></button><button data-v="violett" title="Violett" aria-label="Violett"></button><button data-v="pink" title="Pink" aria-label="Pink"></button><button data-v="rot" title="Rot" aria-label="Rot"></button><button data-v="orange" title="Orange" aria-label="Orange"></button><button data-v="gelb" title="Gelb" aria-label="Gelb"></button><button data-v="grau" title="Ohne Farbe" aria-label="Ohne Farbe"></button><button data-v="windows" title="Farbe von Windows" aria-label="Farbe von Windows"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="currentColor"/></svg></button><label class="farbe-eigen" title="Eigene Farbe"><input type="color" id="akzent-eigen" value="#a6e85c" aria-label="Eigene Farbe"></label></div></div>
+      <div class="row"><span>Kontrast</span>
+        <div class="seg tight" data-k="app.kontrast" data-seg><button data-v="auto" title="Hoch, wenn Windows es so will">Windows</button><button data-v="normal">Normal</button><button data-v="hoch">Hoch</button></div></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Größe und Platz</h3>
+      <div class="row"><span>Schrift und Bedienung<small>alles größer oder kleiner</small></span>
+        <select data-k="app.groesse" data-num><option value="90">90 %</option><option value="100">100 %</option><option value="110">110 %</option><option value="125">125 %</option><option value="150">150 %</option></select></div>
+      <div class="row"><span>Abstände</span>
+        <div class="seg tight" data-k="app.dichte" data-seg><button data-v="kompakt">Eng</button><button data-v="normal">Normal</button><button data-v="luftig">Weit</button></div></div>
+      <div class="row"><span>Spaltenbreiten<small>Liste und Einstellungen wieder so breit wie am Anfang</small></span><button class="btn small" id="btn-spalten">Zurücksetzen</button></div>
+      </div>
+      <div class="ein-karte group" data-feat="thumbs|waveform">
+      <h3>Vorschaubilder</h3>
+      <div class="row" data-feat="thumbs"><span>Vorschaubilder in der Warteschlange</span>
+        <label class="switch"><input type="checkbox" data-k="app.poster"><i></i></label></div>
+      <div class="row" data-feat="thumbs|waveform"><span>Bilder und Tonwelle in der Zeitleiste</span>
+        <label class="switch"><input type="checkbox" data-k="app.strip"><i></i></label></div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="liste" aria-labelledby="ein-t-liste">
+      <header><h2 id="ein-t-liste">Warteschlange</h2><p>Was beim Verarbeiten und mit neuen Dateien passiert.</p></header>
+      <div class="ein-karte group">
+      <h3>Während der Arbeit</h3>
+      <div class="row"><span>PC wach halten<small>während der Arbeit und bis zu einem geplanten Start</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.wach"><i></i></label></div>
+      <div class="row"><span>Im Hintergrund arbeiten<small>der PC bleibt nebenbei flüssiger</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.low_prio"><i></i></label></div>
+      <div class="row"><span>Vorarbeiten<small>die nächsten Dateien fangen schon an, kurze Videos sogar vor dem Klick auf Start</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.vorarbeiten"><i></i></label></div>
+      <div class="row"><span>Bei einem Fehler anhalten<small>sonst geht es mit der nächsten Datei weiter</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.stop_on_error"><i></i></label></div>
+      <div class="row"><span>Länge einer Probe<small>Knopf „Probe“ unten</small></span>
+        <label class="unit"><input type="number" class="tiny" data-k="app.probe_s" min="2" max="120" step="1"><i>s</i></label></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Danach</h3>
+      <div class="row"><span>Wenn alles fertig ist</span>
+        <select data-k="app.when_done">
+          <option value="none">Nichts weiter</option><option value="exit">Programm beenden</option><option value="shutdown">PC herunterfahren</option><option value="sleep">PC schlafen legen</option><option value="hibernate">Ruhezustand</option>
+        </select></div>
+      <div class="row"><span>Fertige aus der Liste nehmen<small>im Verlauf (Strg+H) stehen sie weiterhin</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.auto_clear"><i></i></label></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Neue Dateien</h3>
+      <div class="row"><span>Unterordner mitnehmen</span>
+        <label class="switch"><input type="checkbox" data-k="app.recursive"><i></i></label></div>
+      <div class="row"><span>Schon verarbeitete auslassen<small>Dateien aus Ordnern, die GPU2Pass laut Name schon verkleinert hat</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.skip_done"><i></i></label></div>
+      <div class="row"><span>Sparsame Dateien auslassen<small>aus Ordnern, unter dieser Bitrate · 0 = aus</small></span>
+        <label class="unit"><input type="number" class="tiny" data-k="app.min_mbit" min="0" max="1000" step="0.5"><i>Mbit/s</i></label></div>
+      <div class="row"><span>Kleine Dateien auslassen<small>aus Ordnern, unter dieser Größe · 0 = aus</small></span>
+        <label class="unit"><input type="number" class="tiny" data-k="app.min_size_mb" min="0" max="100000" step="10"><i>MB</i></label></div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="zeiten" aria-labelledby="ein-t-zeiten">
+      <header><h2 id="ein-t-zeiten">Zeiten und Pausen</h2><p>Gilt für die Warteschlange. „Weiter“ in der Fußleiste übergeht die Pause.</p></header>
+      <div class="ein-karte group">
+      <h3>Arbeitszeiten</h3>
+      <div class="row" id="zeit-zeile"><span>Nur zu bestimmten Zeiten arbeiten</span>
+        <label class="switch"><input type="checkbox" data-k="app.zeit_an"><i></i></label></div>
+      <div class="subset" data-show="app.zeit_an=true">
+        <div class="row"><span>Von – bis</span><span class="pair"><input type="time" data-k="app.zeit_von" aria-label="Von"><input type="time" data-k="app.zeit_bis" aria-label="Bis"></span></div>
+        <div class="row"><span>Am Wochenende den ganzen Tag</span><label class="switch"><input type="checkbox" data-k="app.zeit_we"><i></i></label></div>
+      </div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Von selbst pausieren</h3>
+      <div class="row"><span>Pause bei Spiel oder Vollbild<small>geht weiter, wenn 45 Sekunden Ruhe ist</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.pause_vollbild"><i></i></label></div>
+      <div class="row"><span>Pause im Akkubetrieb</span>
+        <label class="switch"><input type="checkbox" data-k="app.pause_akku"><i></i></label></div>
+      <div class="row col"><div class="lbl"><span>Pause, solange eins davon läuft<small>Programmnamen, mit Komma getrennt</small></span></div>
+        <input type="text" data-k="app.pause_programme" placeholder="z. B. cs2, blender" spellcheck="false"></div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="meldungen" aria-labelledby="ein-t-meldungen">
+      <header><h2 id="ein-t-meldungen">Meldungen</h2><p>Wie GPU2Pass Bescheid gibt, wenn etwas fertig ist.</p></header>
+      <div class="ein-karte group">
+      <h3>Bescheid geben</h3>
+      <div class="row" data-feat="notify"><span>Windows-Meldung<small>wenn das Fenster gerade nicht vorn ist</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.notify"><i></i></label></div>
+      <div class="row" data-feat="notify" data-show="app.notify=true"><span>Wann</span>
+        <div class="seg tight" data-k="app.melden_je" data-seg><button data-v="ende">Am Ende</button><button data-v="datei">Nach jeder Datei</button></div></div>
+      <div class="row"><span>Signalton am Ende</span>
+        <label class="switch"><input type="checkbox" data-k="app.sound"><i></i></label></div>
+      <div class="row" data-show="app.sound=true"><span class="ton-name" id="ton-name"></span><button class="btn ghost small" id="btn-ton-probe">Anhören</button><button class="btn small" id="btn-ton">Eigener Ton …</button><button class="icon mini" id="btn-ton-weg" title="Zurück zum Zweiklang" aria-label="Zurück zum Zweiklang" hidden>×</button></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Neben der Uhr</h3>
+      <div class="row"><span>Symbol neben der Uhr<small>zeigt den Fortschritt, Rechtsklick hat Pause</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.symbol"><i></i></label></div>
+      <div class="row" data-show="app.symbol=true"><span>Beim Schließen dorthin verkleinern<small>statt das Programm zu beenden</small></span>
+        <label class="switch"><input type="checkbox" data-k="app.symbol_zu"><i></i></label></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Eigenes Programm</h3>
+      <div class="row" id="eig-zeile"><span>Danach eigenes Programm starten<small id="eig-pfad"></small></span><button class="btn small" id="eig-waehlen">Wählen …</button>
+        <label class="switch"><input type="checkbox" id="eig-an" aria-label="Danach eigenes Programm starten"><i></i></label></div>
+      <div class="subset" id="eig-mehr" hidden>
+        <div class="row"><span>Wann</span><select id="eig-je" aria-label="Wann"><option value="ende">Am Ende der Liste</option><option value="datei">Nach jeder Datei</option></select></div>
+        <div class="row col"><div class="lbl"><span>Angaben dazu<small>{datei} {ordner} {original} {anzahl} werden ersetzt</small></span></div><input type="text" id="eig-angaben" spellcheck="false" aria-label="Angaben dazu" placeholder="z. B. {datei}"></div>
+        <div class="linkrow"><button class="btn ghost small" id="eig-weg">Programm entfernen</button></div>
+      </div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="technik" aria-labelledby="ein-t-technik">
+      <header><h2 id="ein-t-technik">Sichern und Technik</h2><p>Einstellungen mitnehmen, zurücksetzen und das ffmpeg dahinter.</p></header>
+      <div class="ein-karte group" data-feat="text_files">
+      <h3>Einstellungen als Datei</h3>
+      <div class="row"><span>Exportieren<small>alle Einstellungen, Profile und Tasten in einer Datei</small></span><button class="btn small" id="btn-export">Speichern …</button></div>
+      <div class="row"><span>Importieren<small>aus einer solchen Datei übernehmen</small></span><button class="btn small" id="btn-import">Öffnen …</button></div>
+      </div>
+      <div class="ein-karte group">
+      <h3>ffmpeg</h3>
+      <div class="row col">
+        <div class="lbl"><span>ffmpeg-Ordner</span></div>
+        <div class="pathpick"><input type="text" data-k="ffmpeg_dir" placeholder="automatisch" spellcheck="false"><button class="btn small" id="btn-ffdir">Wählen</button></div>
+        <p class="hint" id="ff-hint"></p>
+      </div>
+      </div>
+      <div class="ein-karte group">
+      <h3>Zurücksetzen</h3>
+      <div class="row"><span>Alle Einstellungen zurücksetzen<small>Profile, Liste und Verlauf bleiben</small></span><button class="btn small" id="btn-defaults">Zurücksetzen …</button></div>
+      </div>
+    </section>
+
+    <section class="ein-teil" data-seite="info" aria-labelledby="ein-t-info">
+      <header><h2 id="ein-t-info">Info</h2><p>Qualitätsgesteuertes Encoding auf NVIDIA-Grafikkarten. Freie Software unter der GPL-3.0.</p></header>
+      <div class="ein-karte group">
+      <div class="row"><span>Urheber<small translate="no">Based on GPU2Pass by Baturnatur, github.com/B4turnatur</small></span><button class="btn small" id="btn-author">Öffnen</button></div>
+      <div class="row"><span>Quellcode und Lizenz<small>GPL-3.0 mit Zusatz: Der Urheber muss genannt bleiben. Ohne jede Gewährleistung.</small></span><button class="btn small" id="btn-home">Öffnen</button></div>
+      <div class="row"><span>Webseite<small>gpu2pass.com</small></span><button class="btn small" id="btn-web">Öffnen</button></div>
+      </div>
+    </section>
+
+    <p class="hint" id="ein-leer" hidden>Hier passt nichts. Format, Ton und Ausgabe stellst du bei „Verkleinern“ rechts ein.</p>
+  </div>
+</main>
+
+<footer class="bar">
+  <div class="film" id="film" hidden><div class="film-grau"></div><div class="film-farbe"></div><i></i></div>
+  <div class="bar-zeile">
+    <div class="lauf-zahl" id="lauf-zahl" hidden></div>
+  <div class="bar-info">
+    <div class="bar-title" id="bar-title" role="status"></div>
+    <div class="bar-sub" id="bar-sub"></div>
+  </div>
+    <div class="lauf-wert" id="lauf-gespart" hidden><b></b><span>bisher gespart</span></div>
+    <div class="lauf-wert" id="lauf-zeit" hidden><b></b><span></span></div>
+    <div class="lauf-liste"><span id="lauf-n"></span><div class="bar-prog" id="bar-prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100" hidden><i id="bar-fill"></i></div></div>
+  <button class="btn" id="btn-ersetzen" title="Alle fertigen Originale durch ihre Ergebnisse ersetzen. Vorher siehst du, welche." hidden></button>
+  <button class="btn" id="btn-fazit" hidden></button>
+  <button class="btn" id="btn-pause" hidden title="Anhalten und später genau hier weitermachen (Strg+P)">Pause</button>
+  <button class="btn" id="btn-hold" hidden title="Die laufende Datei noch fertig machen, dann anhalten">Danach anhalten</button>
+  <button class="btn" id="btn-probe" title="Encodet ein kurzes Stück ab dem Zeiger mit den jetzigen Einstellungen und zeigt den Vergleich">Probe</button>
+  <button class="btn primary" id="btn-start">Start</button>
+  <span class="klein-knoepfe"><button class="icon mini" id="klein-vorn" title="Immer im Vordergrund" aria-label="Immer im Vordergrund" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" fill="none"/></svg></button><button class="icon mini" id="klein-zu" title="Zurück zum großen Fenster (Esc)" aria-label="Zurück zum großen Fenster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none"/></svg></button></span>
+  </div>
+</footer>
+
+<section class="drawer" id="log" hidden>
+  <div class="drawer-head"><h2>Protokoll</h2><button class="btn ghost small" id="log-copy">Kopieren</button><button class="btn ghost small" id="log-close">Schließen</button></div>
+  <pre id="log-body" translate="no"></pre>
+</section>
+
+<!-- ───────── Vergleich ───────── -->
+<section class="cmp" id="cmp" role="dialog" aria-modal="true" aria-labelledby="cmp-title" hidden>
+  <header class="cmp-head">
+    <h2 id="cmp-title">Vergleich</h2>
+    <div class="seg tight" id="cmp-mode"><button data-v="split" title="Taste 1">Schieber</button><button data-v="side" title="Taste 2">Nebeneinander</button><button data-v="diff" title="Taste 3 – zeigt nur, was sich geändert hat (verstärkt)">Unterschied</button></div>
+    <button class="btn ghost small" id="cmp-fit">Einpassen</button>
+    <button class="btn ghost small" id="cmp-100" title="Ein Bildpunkt des Videos = ein Bildpunkt am Schirm">100 %</button>
+    <span class="cmp-info" id="cmp-zoom"></span>
+    <div class="spacer"></div>
+    <span class="field inline cmp-versatz" title="Falls beide Seiten um ein Bild versetzt sind: das Original ein Bild vor oder zurück">Versatz
+      <button class="btn small" id="cmp-off-dn" aria-label="Original ein Bild zurück">−</button><output id="cmp-off">0</output><button class="btn small" id="cmp-off-up" aria-label="Original ein Bild vor">+</button></span>
+    <button class="btn small" id="cmp-save" title="Was gerade zu sehen ist, als Bild speichern, z. B. zum Teilen (Strg+S)"><span class="lang">Bild speichern</span><span class="kurz">Speichern</span></button>
+    <button class="btn small" id="cmp-other" title="Das Original mit einer anderen Datei vergleichen">Andere Datei …</button>
+    <button class="btn small" id="cmp-close" title="Esc">Schließen</button>
+  </header>
+  <div class="cmp-view" id="cmp-view">
+    <div class="cmp-stack">
+      <div class="cmp-layer a"><img id="cmp-a" draggable="false" alt=""><video id="cmp-va" muted preload="auto" playsinline></video></div>
+      <div class="cmp-layer b"><img id="cmp-b" draggable="false" alt=""><video id="cmp-vb" preload="auto" playsinline></video></div>
+    </div>
+    <div class="cmp-div" id="cmp-div"><i></i></div>
+    <span class="cmp-tag l" id="cmp-tag-a"></span><span class="cmp-tag r" id="cmp-tag-b"></span>
+    <div class="cmp-busy" id="cmp-busy" hidden><div class="spinner"></div></div>
+  </div>
+  <footer class="cmp-foot">
+    <button class="icon play" id="cmp-play" title="Beide abspielen / Pause (Leertaste) – angehalten wird wieder bildgenau gezeigt"><svg viewBox="0 0 24 24"><path id="cmp-play-path" d="M8 5l11 7-11 7z"/></svg></button>
+    <button class="icon" id="cmp-prev" title="Ein Bild zurück (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-8 6 8 6z"/></svg></button>
+    <button class="icon" id="cmp-next" title="Ein Bild vor (→)"><svg viewBox="0 0 24 24"><path d="M9 6l8 6-8 6z"/></svg></button>
+    <div class="timecode" id="cmp-tc"></div>
+    <input type="range" id="cmp-t" aria-label="Stelle im Video" min="0" max="1000" step="1" value="0">
+    <span class="cmp-info" id="cmp-scene"></span>
+    <span class="cmp-info faint">Mausrad zoomt · rechte Maustaste verschiebt</span>
+    <button class="btn small" id="cmp-ab" title="Zwischen Original und Ergebnis umschalten (X)">A/B</button>
+    <button class="icon" id="cmp-schleife" title="Vier Sekunden um diese Stelle wiederholen (L)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <select id="cmp-tempo" aria-label="Tempo" title="Tempo (Komma langsamer, Punkt schneller)"></select>
+    <div class="seg tight" id="cmp-ton" role="group" aria-label="Ton" title="Welcher Ton zu hören ist (T)"><button data-v="a">Ton Original</button><button data-v="b">Ton Ergebnis</button></div>
+    <button class="icon stumm" title="Ton an/aus (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input type="range" class="laut" id="cmp-laut" min="0" max="100" aria-label="Lautstärke">
+    <button class="icon voll" title="Vollbild (F oder Doppelklick)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </footer>
+</section>
+
+<!-- ───────── Dialoge ───────── -->
+<dialog class="dlg" id="dlg-ask"><h2></h2><p></p><div class="dlg-foot"><button class="btn" data-r="0"></button><button class="btn primary" data-r="1"></button></div></dialog>
+<dialog class="dlg wide" id="dlg-history">
+  <div class="dlg-head"><h2>Verlauf</h2><button class="btn small" data-close>Schließen</button></div>
+  <div class="hist-sum" id="hist-sum"></div>
+  <div class="hist-tools"><input type="search" id="hist-q" autofocus placeholder="Name, Ordner, Datum …" spellcheck="false" aria-label="Verlauf durchsuchen"><span class="spacer"></span><button class="btn ghost small" id="hist-csv" title="Den ganzen Verlauf für Excel speichern">Als Tabelle</button><button class="btn ghost small" id="hist-clear">Verlauf löschen</button></div>
+  <div class="hist-list" id="hist-list"></div>
+</dialog>
+<dialog class="dlg wide" id="dlg-keys">
+  <div class="dlg-head"><h2>Tastenkürzel</h2><span class="spacer"></span><button class="btn small" id="keys-anpassen">Anpassen</button><button class="btn small" data-close>Schließen</button></div>
+  <div class="keys" id="keys-body" data-kontext="tasten"></div>
+</dialog>
+
+<dialog class="palette" id="palette" aria-label="Suchen und ausführen">
+  <input type="text" id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-liste" aria-autocomplete="list" placeholder="Aktion, Profil, Einstellung oder Datei …" spellcheck="false" autocomplete="off" aria-label="Suchen und ausführen">
+  <div class="pal-liste" id="pal-liste" role="listbox" aria-label="Treffer"></div>
+  <div class="pal-fuss"><span><kbd>↑</kbd><kbd>↓</kbd> wählen</span><span><kbd>Eingabe</kbd> ausführen</span><span><kbd>Esc</kbd> schließen</span></div>
+</dialog>
+<div class="menu" id="menu" role="menu" hidden></div>
+<div class="drop" id="drop" hidden><div><strong>Loslassen zum Einreihen</strong></div></div>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button class="btn small" id="toast-btn" hidden></button><button class="icon mini" id="toast-zu" title="Meldung schließen" aria-label="Meldung schließen" hidden>×</button></div>
+
+<script src="sprache.en.js"></script>
+<script src="sprache.50.mediathek.js"></script>
+<script src="sprache.50.bild.js"></script>
+<script src="sprache.50.liste.js"></script>
+<script src="sprache.52.einstellungen.js"></script>
+<script src="sprache.55.liste.js"></script>
+<script src="sprache.56.mediathek.js"></script>
+<script src="sprache.56.liste.js"></script>
+<script src="sprache.56.kern.js"></script>
+<script src="sprache.60.mediathek.js"></script>
+<script src="sprache.60.fixes.js"></script>
+<script src="sprache.60.kern.js"></script>
+<script src="sprache.61.turbo.js"></script>
+<script src="sprache.71.ersetzen.js"></script>
+<script src="sprache.73.tempo.js"></script>
+<script src="sprache.74.messen.js"></script>
+<script src="sprache.78.cvvdp.js"></script>
+<script src="sprache.79.ruhig.js"></script>
+<script src="sprache.90.open.js"></script>
+<script src="sprache.js"></script>
+<script src="app.js"></script>
+<script src="module.js"></script>
+<script src="streifen.js"></script>
+<script src="bild.js"></script>
+<script src="extras.js"></script>
+<script src="auswahl.js"></script>
+<script src="rahmen.js"></script>
+<script src="palette.js"></script>
+<script src="mehr.js"></script>
+<script src="potenzial.js"></script>
+<script src="mediathek.js"></script>
+<script src="profile.js"></script>
+<script src="ansicht.js"></script>
+<script src="automatik.js"></script>
+<script src="rettung.js"></script>
+<script src="ersetzen.js"></script>
+<script src="originale.js"></script>
+<script src="meldungen.js"></script>
+<script src="leiste.js"></script>
+<script src="wiedergabe.js"></script>
+<script src="kuerzel.js"></script>
+<script src="umbenennen.js"></script>
+<script src="filter.js"></script>
+<script src="gruppen.js"></script>
+<script src="dateien.js"></script>
+<script src="doppelt.js"></script>
+<script src="warteliste.js"></script>
+<script src="namen.js"></script>
+<script src="fenster.js"></script>
+<script src="einstellungen.js"></script>
+<script src="vorarbeit.js"></script>
+<script src="start.js"></script>
+</body>
+</html>

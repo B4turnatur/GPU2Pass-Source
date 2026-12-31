@@ -1,0 +1,88 @@
+/* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+   SPDX-License-Identifier: GPL-3.0-only
+   Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
+/* Kleinteile, die sonst nirgends hingehören */
+
+/* Mediathek: Knöpfe im Kopf und Durchlauf */
+.rb-los { display: flex; flex: none; gap: 6px; }
+.rb-los[hidden] { display: none; }
+.mt-kopf h2:has(+ .rb-los) { margin-right: 6px; }
+.rb-los .mt-knopf:active svg { transform: rotate(-14deg) scale(.92); }
+.rb-los svg { transition: transform .18s var(--ease); }
+.rb-los [data-akt=ueberrasche]:hover svg { transform: rotate(14deg); }
+@container mitte (max-width: 730px) { .rb-los .mt-knopf span { display: none; } .rb-los .mt-knopf { justify-content: center; width: 34px; padding: 0; } }
+.mt-buehne video.wartet { visibility: hidden; }
+.mt-sp-lauf { margin-right: 6px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Vergleich */
+@media (max-width: 1250px) { .cmp-head:has(.ps-stufen:not([hidden])) :is(.cmp-versatz, #cmp-other) { display: none; } }
+
+/* Bilderstreifen */
+.tei-lauf { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 -4px; padding: 0 4px; }
+.tei-bild { position: relative; height: clamp(110px, 100vh - 466px, 292px); border-radius: var(--r); background: #000; overflow: clip; }
+.tei-lauf:has(> .row:not([hidden])) .tei-bild { height: clamp(86px, 100vh - 510px, 292px); }
+.tei-bild :is(video, img) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tei-bild [hidden] { display: none; }
+.tei-play { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; cursor: pointer; }
+.tei-play::before { content: ""; position: absolute; inset: 0; width: 52px; height: 52px; margin: auto; border-radius: 50%; background: rgba(0, 0, 0, .62); transition: transform .18s var(--ease), opacity .18s; }
+.tei-play::after { content: ""; position: absolute; inset: 0; left: 4px; width: 16px; height: 19px; margin: auto; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: opacity .18s; }
+.tei-play:hover::before { transform: scale(1.08); }
+.tei-play.an::before, .tei-play.an::after { opacity: 0; }
+.tei-play:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--r); }
+.tei-streifen { position: relative; height: 46px; margin: 10px 8px 0; touch-action: none; cursor: pointer; user-select: none; }
+.tei-bilder { display: flex; height: 100%; border-radius: var(--r-xs); background: var(--sunk); overflow: clip; }
+.tei-bilder img { flex: 1; min-width: 0; height: 100%; object-fit: cover; pointer-events: none; animation: fade .2s var(--ease); }
+.tei-weg { position: absolute; top: 0; bottom: 0; background: var(--cut); pointer-events: none; }
+.tei-weg.l { left: 0; }
+.tei-weg.r { right: 0; }
+.tei-wahl { position: absolute; top: -2px; bottom: -2px; border: solid var(--accent); border-width: 2px 0; cursor: grab; }
+.tei-wahl:active { cursor: grabbing; }
+.tei-griff { position: absolute; top: -2px; bottom: -2px; width: 12px; padding: 0; border: 0; background: var(--accent); cursor: ew-resize; }
+.tei-griff::before { content: ""; position: absolute; inset: -4px -6px; }
+.tei-griff::after { content: ""; position: absolute; inset: 0; width: 2px; height: 14px; margin: auto; border-radius: 2px; background: var(--accent-ink); opacity: .6; }
+.tei-griff.l { left: -8px; border-radius: 6px 0 0 6px; }
+.tei-griff.r { right: -8px; border-radius: 0 6px 6px 0; }
+.tei-griff:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.tei-zeiger { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
+.tei-punkte button { position: absolute; bottom: -9px; width: 18px; height: 18px; margin-left: -9px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.tei-punkte button::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--knob); box-shadow: 0 0 0 2px var(--panel); transition: transform .15s var(--ease), background .15s; }
+.tei-punkte button:hover::before { transform: scale(1.3); }
+.tei-punkte .on::before { background: var(--accent); transform: scale(1.3); }
+.tei-punkte button:focus-visible { outline-offset: 0; border-radius: 50%; }
+.tei-zeile { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.tei-ziele { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+.tei-ziele button { justify-content: space-between; height: 38px; padding: 0 12px; }
+.tei-ziele small { flex: none; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tei-ziele .on small { color: var(--muted); }
+.tei-rat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 60px; margin-top: 10px; padding: 11px 14px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
+.tei-rat b { font: 600 15px var(--zahl); }
+.tei-rat p { grid-column: 1; color: var(--muted); line-height: 1.4; }
+.tei-rat[data-guete=matsch] p { color: var(--warn); }
+.tei-rat .btn { grid-area: 1 / 2 / span 2 / 3; }
+
+/* Originale ersetzen */
+.pr-lauf { display: grid; gap: 14px; margin: auto 0; text-align: center; }
+#dlg-ersetzen[open] { height: min(720px, calc(100vh - 60px)); }
+#dlg-ersetzen > * { flex: none; }
+#dlg-ersetzen .er-satz { margin: 12px 0 8px; color: var(--muted); line-height: 1.5; }
+#dlg-ersetzen .er-satz b { color: var(--accent-2); font-weight: 600; }
+#dlg-ersetzen .er-hinweis { margin: 0 0 8px; }
+.er-alle { display: flex; align-items: center; gap: 12px; padding: 8px; font-weight: 600; cursor: pointer; }
+#dlg-ersetzen .er-liste { flex: 1 1 0; min-height: 90px; overflow-y: auto; border-block: 1px solid var(--line); }
+.er-liste + .dlg-foot { margin-top: 16px; }
+.er-zeile { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 6px 8px; border-radius: var(--r-s); cursor: pointer; }
+label.er-zeile:hover { background: var(--raise); }
+.er-zeile.aus { opacity: .6; cursor: default; }
+.er-zeile > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 12px; }
+.er-zeile b { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.er-zeile small { color: var(--faint); font-size: 12.5px; }
+.er-zeile small.warnt { color: var(--bad); }
+.er-zeile em { flex: none; color: var(--muted); font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+:is(.er-alle, .er-zeile) input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.er-weg { justify-content: space-between; padding: 12px 8px; }
+.er-rot .uw-warn { margin: 0 0 10px; }
+.er-rot .uw-haken { margin-bottom: 14px; }
+#dlg-ersetzen .btn.primary:disabled { opacity: .45; }
+
+/* Startbild: drei statt vier Kacheln */
+.start-wahl { grid-template-columns: repeat(3, 1fr); }

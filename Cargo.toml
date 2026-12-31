@@ -1,0 +1,24 @@
+[package]
+name = "gpu2pass-open"
+version = "1.0.0"
+description = "Quality targeted NVENC encoding, steered by CVVDP while it encodes"
+authors = ["Baturnatur (https://github.com/B4turnatur)"]
+license = "GPL-3.0-only"
+repository = "https://github.com/B4turnatur/GPU2Pass-Open"
+publish = false
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol: Oberflaeche (Ordner ui/) wird fest in die .exe eingebaut - so reicht "cargo build", ohne Tauri-CLI.
+# protocol-asset: die Vorschau darf Videodateien von der Platte laden.
+tauri = { version = "2", features = ["custom-protocol", "protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+opt-level = 2
+strip = true

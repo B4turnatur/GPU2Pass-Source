@@ -1,0 +1,12 @@
+target/
+dist/
+gen/
+native/build/
+work/
+*.exe
+*.dll
+*.mp4
+*.mkv
+*.work/
+*.report.json
+native/build.log

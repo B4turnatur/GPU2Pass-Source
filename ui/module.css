@@ -1,0 +1,55 @@
+/* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+   SPDX-License-Identifier: GPL-3.0-only
+   Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
+/* Arbeitsbereiche: Leiste am linken Rand. Links statt oben, damit neun Bereiche auch bei 1024 × 600 mit Namen Platz haben.
+   Die Fußleiste gehört zu „Verkleinern“ und zeigt sonst nur laufende Arbeit. */
+:root { --leiste: 78px; }
+:root[data-leiste=symbole] { --leiste: 52px; }
+.ansichten { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding: 4px 5px; overflow: hidden auto; scrollbar-width: none; background: var(--bg); }
+.ansichten::-webkit-scrollbar { display: none; }
+.ansichten button { position: relative; flex: 0 1 56px; min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; padding: 0; border: 0; border-radius: var(--r-m); background: transparent; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
+.ansichten svg { flex: none; width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: color .2s; }
+.ansichten span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.15 var(--zahl); }
+.ansichten button:not([aria-current]):hover { background: color-mix(in srgb, var(--raise) 55%, transparent); color: var(--text); }
+.ansichten button[aria-current] { color: var(--text); }
+.ansichten button[aria-current] svg { color: var(--accent); }
+.ansichten button[aria-current] span { font-weight: 600; }
+.ansichten button:focus-visible { outline-offset: -2px; }
+/* Die drei Hauptbereiche sind etwas größer als der Rest */
+.ansichten :is([data-ansicht=video], [data-ansicht=groesse], [data-ansicht=editor]) { flex-basis: 64px; color: var(--text); }
+.ansichten :is([data-ansicht=video], [data-ansicht=groesse], [data-ansicht=editor]) svg { width: 27px; height: 27px; }
+.ansichten :is([data-ansicht=video], [data-ansicht=groesse], [data-ansicht=editor]) span { font-weight: 600; }
+.ansichten hr { flex: none; width: 26px; margin: 5px auto; border: 0; border-top: 1px solid var(--line-2); }
+:root[data-leiste=symbole] .ansichten button { flex-basis: 46px; }
+:root[data-leiste=symbole] .ansichten span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Senkrechte Auswahl (Leiste, Seiten der Einstellungen, Fragen im Prüfstand): wie beim Umschalter gleitet ein Feld zum gewählten Eintrag */
+:is(.ansichten, .ein-nav, .ps-teile) { position: relative; isolation: isolate; anchor-scope: --wahl; }
+:is(.ansichten button[aria-current], .ein-nav button[aria-current], .ps-teile button.on) { anchor-name: --wahl; }
+:is(.ansichten, .ein-nav, .ps-teile):has(button:is([aria-current], .on))::before { content: ""; position: absolute; z-index: -1; position-anchor: --wahl; left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height); border-radius: var(--r-m); background: var(--raise-2); box-shadow: inset 0 1px var(--glanz), 0 1px 3px var(--shadow); transition: top .22s var(--ease), left .22s var(--ease), height .22s var(--ease); }
+.ansichten:has(button[aria-current])::before { background: var(--raise); }
+
+main.ansicht { grid-row: 2; grid-column: 2; min-height: 0; min-width: 0; overflow: hidden; }
+/* Bereiche aus einem Stück liegen wie die Flächen bei „Verkleinern“ mit runden Ecken im Fenster */
+:is(#ansicht-start, #ansicht-werkzeuge, #ansicht-pruefstand, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { margin-block: var(--fuge); border-radius: var(--r); background: var(--panel); }
+:root[data-schwarz=true]:not([data-theme=light]) :is(#ansicht-werkzeuge, #ansicht-pruefstand, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { border-top: 1px solid var(--line); }
+body:not([data-ansicht=video]):not(.arbeitet) { --fuss: 0px; grid-template-rows: var(--kopf) minmax(0, 1fr); }
+body:not([data-ansicht=video]):not(.arbeitet) > .bar { display: none; }
+/* Niedriges Fenster: alles muss ohne Rollen sichtbar bleiben, auch während unten gearbeitet wird */
+@media (max-height: 720px) {
+  .ansichten { padding-block: 1px; }
+  .ansichten button { gap: 1px; min-height: 36px; }
+  .ansichten svg { width: 20px; height: 20px; }
+  .ansichten hr { margin: 1px auto; }
+}
+
+/* Leiste anpassen */
+.leiste-liste { display: flex; flex-direction: column; margin: 14px 0 10px; padding: 6px 12px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
+.leiste-liste > div { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.leiste-liste > div > svg { flex: none; width: 30px; height: 30px; padding: 5px; border-radius: 50%; background: var(--raise-2); }
+.leiste-liste svg { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.leiste-liste b { flex: 1; min-width: 0; font-weight: 500; }
+.leiste-liste .weg b, .leiste-liste .weg > svg { color: var(--faint); }
+.leiste-liste .weg > svg { background: transparent; }
+.leiste-liste kbd { color: var(--faint); }
+#dlg-leiste > .row { margin: 14px 0 18px; }
+@media (max-height: 720px) { .leiste-liste { margin-top: 10px; } .leiste-liste > div { min-height: 30px; } .leiste-liste > div > svg { width: 24px; height: 24px; padding: 4px; } #dlg-leiste > .row { margin: 6px 0 10px; } }
