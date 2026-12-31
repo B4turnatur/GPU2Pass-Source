@@ -4,7 +4,7 @@
 // SSIMULACRA 2 on the card (kernels in ssimu2.cu). One Ssimu2 compares one pair of pictures at a time, all pieces of a process
 // share a few of them (Ssimu2::Lease), because each one needs about 24 bytes of graphics memory per pixel.
 #pragma once
-#include "ssimu2_ptx.h"  // ssimu2_ptx, made from ssimu2.cu by bauen.bat
+#include "ssimu2_ptx.h"  // ssimu2_ptx, made from ssimu2.cu by build.bat
 
 struct S2Pic { unsigned long long y, u, v; int yp, cp, ten; };  // same in ssimu2.cu, as the three below
 struct S2First { S2Pic pic[2]; unsigned long long xyb[3], lin; int w, h, xp, lp; float ys, yo, cs, rv, gu, gv, bu; };

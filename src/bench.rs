@@ -14,17 +14,17 @@ mod view;
 
 use crate::ff::{self, Ctx, Tools, CANCELLED};
 use crate::jobs::{self, Job, JobResult, Sink};
-use crate::karte::{self, Watch};
-use crate::module::{unbekannt, Api};
+use crate::gpu::{self, Watch};
+use crate::module::{unknown, Api};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 struct Progress {
-    nr: u64,
+    number: u64,
     done: Vec<Value>,
 }
-static PROGRESS: Mutex<Progress> = Mutex::new(Progress { nr: 0, done: Vec::new() });
+static PROGRESS: Mutex<Progress> = Mutex::new(Progress { number: 0, done: Vec::new() });
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -51,7 +51,7 @@ fn request<T>(name: &str, work: impl FnOnce(&Ctx) -> Result<T, String>) -> Resul
 }
 
 /// The program ends.
-pub fn ende() {
+pub fn end() {
     lock(&RUNNING).iter().for_each(|(_, c)| c.cancel());
 }
 
@@ -68,32 +68,32 @@ fn series_dir() -> PathBuf {
     jobs::proxy_dir().join("series")
 }
 
-pub fn befehl(api: &Api, name: &str, a: &Value) -> Result<Value, String> {
+pub fn command(api: &Api, name: &str, a: &Value) -> Result<Value, String> {
     let path = Path::new(word(&a["pfad"]));
     match name {
         "stand" => {
             let p = lock(&PROGRESS);
-            Ok(json!({ "nr": p.nr, "fertig": p.done }))
+            Ok(json!({ "nr": p.number, "fertig": p.done }))
         }
         "karte" => Ok(card()),
         "ordner" => std::fs::create_dir_all(series_dir()).map(|_| json!(series_dir())).map_err(|e| e.to_string()),
         "aufbau" => request("aufbau", |ctx| view::structure(api.tools()?, ctx, path, number(&a["von"]), a["dauer"].as_f64().unwrap_or(10.0))),
         "stuecke" => request("stuecke", |ctx| view::clips(api.tools()?, ctx, a)),
         "bitrate" => request(&format!("bitrate {}", word(&a["fuer"])), |ctx| bitrate::read(api.tools()?, ctx, path)),
-        _ => unbekannt(name),
+        _ => unknown(name),
     }
 }
 
-pub fn auftrag(tools: &Tools, ctx: &Ctx, ausgabe: &Path, plan: &Value, sink: &dyn Sink) -> Result<JobResult, String> {
+pub fn run(tools: &Tools, ctx: &Ctx, output: &Path, plan: &Value, sink: &dyn Sink) -> Result<JobResult, String> {
     {
         let mut p = lock(&PROGRESS);
-        p.nr += 1;
+        p.number += 1;
         p.done.clear();
     }
     match word(&plan["was"]) {
         "reihe" => series(tools, ctx, plan, sink),
         "karte" => test_card(tools, ctx, sink),
-        "vergleichsvideo" => view::comparison(tools, ctx, plan, ausgabe, sink),
+        "vergleichsvideo" => view::comparison(tools, ctx, plan, output, sink),
         _ => Err("Unbekannte Prüfung.".into()),
     }
 }
@@ -145,7 +145,7 @@ fn series(tools: &Tools, ctx: &Ctx, plan: &Value, sink: &dyn Sink) -> Result<Job
     for e in plan["jobs"].as_array().into_iter().flatten() {
         let job: Job = serde_json::from_value(e["job"].clone()).map_err(|x| format!("Der Auftrag ist unvollständig: {x}"))?;
         // A series only writes samples. Anything that could touch the original is always a bug here.
-        if job.replace || job.delete_original || !job.original_nach.is_empty() || Path::new(&job.output).parent() != Some(series_dir().as_path()) {
+        if job.replace || job.delete_original || !job.original_to.is_empty() || Path::new(&job.output).parent() != Some(series_dir().as_path()) {
             return Err("Eine Reihe darf nur Proben schreiben.".into());
         }
         list.push((e["id"].clone(), word(&e["name"]).to_string(), job));
@@ -185,9 +185,9 @@ const FORMATS: [(&str, &str); 3] = [("av1", "AV1"), ("hevc", "HEVC"), ("h264", "
 
 fn card() -> Value {
     json!({
-        "name": karte::karte_name(),
-        "treiber": karte::driver_version(),
-        "speicher_gb": karte::karte_speicher().map(|(_, all)| (all * 10.0).round() / 10.0),
+        "name": gpu::card_name(),
+        "treiber": gpu::driver_version(),
+        "speicher_gb": gpu::card_memory().map(|(_, all)| (all * 10.0).round() / 10.0),
         "version": env!("CARGO_PKG_VERSION"),
     })
 }

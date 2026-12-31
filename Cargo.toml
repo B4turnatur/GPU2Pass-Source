@@ -12,8 +12,8 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# custom-protocol: Oberflaeche (Ordner ui/) wird fest in die .exe eingebaut - so reicht "cargo build", ohne Tauri-CLI.
-# protocol-asset: die Vorschau darf Videodateien von der Platte laden.
+# custom-protocol: the window (folder ui/) is built into the .exe, so "cargo build" is enough, without the Tauri CLI.
+# protocol-asset: the preview may load video files from the disk.
 tauri = { version = "2", features = ["custom-protocol", "protocol-asset"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

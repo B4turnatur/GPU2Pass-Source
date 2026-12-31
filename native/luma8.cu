@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// Makes 8 bit out of 10 bit pictures for VMAF. bauen.bat compiles this to PTX and puts it into g2pnv.exe.
+// Makes 8 bit out of 10 bit pictures for VMAF. build.bat compiles this to PTX and puts it into g2pnv.exe.
 
 // Brightness of a P010 picture (10 bits at the top of 16) rounded to 8 bit, four pixels per thread. Rows are longer than the
 // picture, so up to three pixels behind the right edge may be touched.

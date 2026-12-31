@@ -5,7 +5,7 @@ Adjust the tool paths in env.bat.
 1. nv-codec-headers: copy src\nv-codec-headers\include\ffnvcodec to deps\include, ffnvcodec.pc to deps\lib\pkgconfig
 2. scripts\dav1d.bat
    scripts\zlib.bat         zlib (src\zlib) for both builds
-3. scripts\vmaf.bat frei     libvmaf for ffmpeg.exe, CUDA kernels built with clang (sources in src\vmaf are already adapted by vmaf-anpassen.py)
+3. scripts\vmaf.bat frei     libvmaf for ffmpeg.exe, CUDA kernels built with clang (sources in src\vmaf are already adapted by adapt.py)
    scripts\vmaf.bat g2p      libvmaf for g2pnv.exe (src\vmaf-g2p)
 4. scripts\ffmpeg.bat exe    ffmpeg.exe, ffprobe.exe (GPL) -> C:\ffmpeg-frei
    scripts\ffmpeg.bat dll    FFmpeg DLLs (LGPL)            -> C:\ffmpeg-frei-lgpl

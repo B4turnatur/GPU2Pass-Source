@@ -1,35 +1,36 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass - Fenster-Programm rund um gpu2pass: schneiden (mit/ohne Encoden) und Videos auf der Grafikkarte verkleinern.
-// Aufbau: ff.rs (ffmpeg starten/untersuchen) · jobs.rs (Auftraege, Schneiden, einfaches Encoden, Vorschau)
-//         smart.rs + smart/ (die Engine, siehe docs/ENGINE.md) · vorlauf.rs, voraus.rs (naechste Dateien schon anfangen)
-//         mediathek.rs (Bereich "Mediathek") · liste.rs (Helfer der Warteschlange) · module.rs (Andockstelle dafuer)
-//         target_size.rs (Bereich "Wunschgröße", --max-mb) · watch.rs (Ordner beobachten)
-//         bench.rs (area "Prüfstand") · credit.rs (entry in the details of finished videos)
-//         karte.rs (Grafikspeicher) · win.rs (Windows-Aufrufe) · ui/ (Oberflaeche, wird in die .exe eingebaut)
+// GPU2Pass Open: window around the engine, for cutting (with or without encoding) and shrinking videos on the graphics card.
+// Layout: ff.rs (start ffmpeg, examine files) · jobs.rs (jobs, cutting, simple encodes, previews)
+//         smart.rs + smart/ (the engine, see docs/ENGINE.md) · head_start.rs, read_ahead.rs (already begin with the next files)
+//         library.rs (area "Library") · queue.rs (helpers of the queue) · module.rs (where these dock on)
+//         target_size.rs (area "Target size", --max-mb) · watch.rs (watched folders)
+//         bench.rs (area "Test bench") · credit.rs (entry in the details of finished videos)
+//         gpu.rs (graphics memory) · win.rs (calls to Windows) · language.rs · ui/ (the window, built into the .exe)
+// Commands and events are the interface to ui/. Some of their names and arguments are German, they have to stay as the window sends them.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bench;
 mod credit;
 mod ff;
 mod filter;
-mod gang;
-mod gelesen;
+mod walk;
+mod probe_cache;
 mod jobs;
-mod karte;
-mod kurz;
-mod liste;
+mod gpu;
+mod quick_run;
+mod queue;
 mod media;
-mod mediathek;
+mod library;
 mod module;
-mod mehr;
+mod misc;
 mod smart;
-mod sprache;
+mod language;
 mod target_size;
-mod verzeichnis;
-mod voraus;
-mod vorlauf;
+mod frame_index;
+mod read_ahead;
+mod head_start;
 mod watch;
 mod win;
 
@@ -50,9 +51,9 @@ struct AppState {
     proxy: Mutex<Option<Arc<Ctx>>>,
     wave: Mutex<Option<Arc<Ctx>>>,
     thumbs: Mutex<Option<Arc<Ctx>>>,
-    /// Pause gilt auch zwischen zwei Auftraegen (die Oberflaeche reicht sie einzeln herein)
+    /// Pause also applies between two jobs (the UI hands them in one by one)
     paused: AtomicBool,
-    /// Dateien vom Programmstart, bis die Oberflaeche sie abholt; None = abgeholt, ab dann per Ereignis
+    /// Files from the program start until the UI fetches them; None = fetched, from then on by event
     startup: Mutex<Option<Vec<String>>>,
 }
 
@@ -62,7 +63,7 @@ impl AppState {
     }
 }
 
-/// ffmpeg suchen (optional in einem bestimmten Ordner) und melden, was es kann.
+/// Look for ffmpeg (optionally in a certain folder) and report what it can do.
 #[tauri::command(async)]
 fn init_tools(state: State<AppState>, dir: Option<String>) -> Result<Tools, String> {
     let t = ff::find_tools(dir.as_deref())?;
@@ -73,15 +74,15 @@ fn init_tools(state: State<AppState>, dir: Option<String>) -> Result<Tools, Stri
 #[tauri::command(async)]
 fn probe(state: State<AppState>, path: String) -> Result<Value, String> {
     let (tools, p) = (state.tools()?, Path::new(&path));
-    // Was schon einmal gelesen wurde, braucht kein eigenes ffprobe mehr, auch nicht nach einem Neustart: Bei Hunderten Dateien ist das der
-    // größte Teil der Wartezeit, vor allem über eine NAS
+    // What was read once doesn't need its own ffprobe any more, not even after a restart: with hundreds of files that is most of the waiting, above
+    // all over a NAS
     match p.metadata() {
-        Ok(m) => gelesen::info(&tools, p, &m),
-        Err(_) => Ok(json!(ff::probe(&tools, None, p)?)), // nennt den Grund
+        Ok(m) => probe_cache::info(&tools, p, &m),
+        Err(_) => Ok(json!(ff::probe(&tools, None, p)?)), // says why
     }
 }
 
-/// Zeiten aller Keyframes (Sekunden ab Dateianfang) - dort kann ohne Encoden geschnitten werden.
+/// Times of all key frames (seconds from the start of the file): there it can be cut without encoding.
 #[tauri::command(async)]
 fn keyframes(state: State<AppState>, path: String) -> Result<Vec<f64>, String> {
     let tools = state.tools()?;
@@ -93,17 +94,17 @@ fn keyframes(state: State<AppState>, path: String) -> Result<Vec<f64>, String> {
 
 #[tauri::command(async)]
 fn expand_paths(paths: Vec<String>, recursive: Option<bool>) -> Vec<ff::Found> {
-    ohne_ablage(ff::expand_paths(&paths, recursive.unwrap_or(false)))
+    without_backups(ff::expand_paths(&paths, recursive.unwrap_or(false)))
 }
 
-/// Gesicherte Originale gehoeren nicht in die Liste, wenn ein ganzer Ordner kommt. Einzeln ausgewaehlt gehen sie.
-pub(crate) fn ohne_ablage(l: Vec<ff::Found>) -> Vec<ff::Found> {
-    use liste::originale::in_ablage;
-    l.into_iter().filter(|f| f.root.is_empty() || in_ablage(Path::new(&f.root)) || !in_ablage(Path::new(&f.path))).collect()
+/// Backed-up originals don't belong in the list when a whole folder comes in. Chosen one by one they do.
+pub(crate) fn without_backups(l: Vec<ff::Found>) -> Vec<ff::Found> {
+    use queue::originals::in_backup_folder;
+    l.into_iter().filter(|f| f.root.is_empty() || in_backup_folder(Path::new(&f.root)) || !in_backup_folder(Path::new(&f.path))).collect()
 }
 
-/// Hauptfenster zeigen und nach vorn holen, auch wenn es neben der Uhr versteckt oder in der Taskleiste ist.
-pub(crate) fn vorholen() {
+/// Show the main window and bring it to the front, even if it is hidden next to the clock or minimised.
+pub(crate) fn bring_to_front() {
     if let Some(w) = APP.get().and_then(|a| a.get_webview_window("main")) {
         let _ = w.show();
         let _ = w.unminimize();
@@ -111,63 +112,63 @@ pub(crate) fn vorholen() {
     }
 }
 
-pub(crate) fn beenden() {
+pub(crate) fn quit() {
     if let Some(a) = APP.get() {
         a.exit(0);
     }
 }
 
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
-/// „Beim Schliessen neben die Uhr verkleinern“
-static VERSTECKEN: AtomicBool = AtomicBool::new(false);
-/// Eingestellte Groesse der Oberflaeche in Prozent
-static GROESSE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+/// Setting "Beim Schließen neben die Uhr verkleinern" (closing hides the window next to the clock)
+static HIDE: AtomicBool = AtomicBool::new(false);
+/// Size of the UI in percent, as set
+static UI_SIZE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
 
 #[tauri::command]
 fn verstecken(an: bool) {
-    VERSTECKEN.store(an, Ordering::SeqCst);
+    HIDE.store(an, Ordering::SeqCst);
 }
 
-/// Mindestmasse des Fensters: die Oberflaeche braucht 1024 x 600, vergroessert entsprechend mehr, aber nie mehr als der Bildschirm hat.
-fn mindestgroesse(w: &tauri::WebviewWindow) -> tauri::Result<tauri::PhysicalSize<u32>> {
-    let f = GROESSE.load(Ordering::SeqCst) as f64 / 100.0 * w.scale_factor()?;
-    let frei = w.current_monitor()?.map_or(tauri::PhysicalSize::new(u32::MAX, u32::MAX), |m| m.work_area().size);
-    Ok(tauri::PhysicalSize::new(((1024.0 * f) as u32).min(frei.width), ((600.0 * f) as u32).min(frei.height)))
+/// Minimum size of the window: the UI needs 1024 x 600, more when enlarged, but never more than the screen has.
+fn min_window_size(w: &tauri::WebviewWindow) -> tauri::Result<tauri::PhysicalSize<u32>> {
+    let f = UI_SIZE.load(Ordering::SeqCst) as f64 / 100.0 * w.scale_factor()?;
+    let free = w.current_monitor()?.map_or(tauri::PhysicalSize::new(u32::MAX, u32::MAX), |m| m.work_area().size);
+    Ok(tauri::PhysicalSize::new(((1024.0 * f) as u32).min(free.width), ((600.0 * f) as u32).min(free.height)))
 }
 
-/// Schrift und Bedienung groesser oder kleiner, wie der Zoom im Browser.
+/// Text and controls larger or smaller, like the zoom in a browser. (`groesse` = size)
 #[tauri::command(async)]
 fn groesse(window: tauri::WebviewWindow, prozent: f64) -> Result<(), String> {
     let p = if prozent.is_finite() { prozent.clamp(80.0, 175.0) } else { 100.0 };
-    GROESSE.store(p.round() as u32, Ordering::SeqCst);
+    UI_SIZE.store(p.round() as u32, Ordering::SeqCst);
     let run = || -> tauri::Result<()> {
         window.set_zoom(p / 100.0)?;
-        window.set_min_size(Some(mindestgroesse(&window)?))
+        window.set_min_size(Some(min_window_size(&window)?))
     };
     run().map_err(|e| e.to_string())
 }
 
-/// Genau das Bild zur Zeit `t` als BMP (volle Aufloesung, zwischengespeichert) - fuer den Vergleich.
+/// Exactly the frame at time `t` as BMP (full resolution, cached), for the comparison.
 #[tauri::command(async)]
 fn frame(state: State<AppState>, path: String, t: f64, fps: f64) -> Result<String, String> {
     let out = jobs::frame_cached(&state.tools()?, &Ctx::default(), Path::new(&path), t, fps)?;
     Ok(out.to_string_lossy().into_owned())
 }
 
-/// Zeit des letzten Videobildes - der Vergleich endet dort und nicht erst am Ende des Tons.
+/// Time of the last video frame: the comparison ends there and not at the end of the audio.
 #[tauri::command(async)]
 fn video_end(state: State<AppState>, path: String) -> Result<f64, String> {
     jobs::video_end(&state.tools()?, &Ctx::default(), Path::new(&path))
 }
 
-/// Standbild speichern: das Bild zur Zeit `t` nach `out` (.png, .jpg oder .bmp).
+/// Save a still: the frame at time `t` to `out` (.png, .jpg or .bmp).
 #[tauri::command(async)]
 fn save_frame(state: State<AppState>, path: String, t: f64, fps: f64, out: String) -> Result<(), String> {
     jobs::save_frame(&state.tools()?, &Ctx::default(), Path::new(&path), t, fps, Path::new(&out))
 }
 
-/// Original in den Papierkorb (`permanent`: endgueltig loeschen), die neue Datei bekommt seinen Namen. Gibt den neuen
-/// Pfad zurueck. Ersetzt, aber das alte war nicht loeschbar: Fehler mit beiden Pfaden, damit niemand "geloescht" liest.
+/// Original into the recycle bin (`permanent`: delete for good), the new file gets its name. Returns the new path.
+/// Replaced, but the old one could not be deleted: error with both paths, so that nobody reads "deleted".
 #[tauri::command(async)]
 fn replace_original(orig: String, new: String, permanent: Option<bool>) -> Result<String, String> {
     let (at, left) = jobs::replace_original(Path::new(&orig), Path::new(&new), permanent.unwrap_or(false))?;
@@ -178,14 +179,14 @@ fn replace_original(orig: String, new: String, permanent: Option<bool>) -> Resul
     }
 }
 
-/// Dateien in die Zwischenablage legen wie "Kopieren" im Explorer, z. B. zum Einfuegen in Discord.
+/// Put files into the clipboard like "Copy" in Explorer, for example to paste them into a chat.
 #[tauri::command]
 fn copy_files(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|e| e.to_string())?;
     win::copy_files(hwnd.0 as isize, &paths.iter().map(std::path::PathBuf::from).collect::<Vec<_>>())
 }
 
-/// Fertige Dateien mit der Maus herausziehen. Laeuft im Haupt-Thread, aber erst nach dieser Antwort: Windows haelt ihn beim Ziehen fest.
+/// Drag finished files out with the mouse. Runs in the main thread, but only after this answer: Windows holds on to it while dragging.
 #[tauri::command(async)]
 fn drag_files(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<bool, String> {
     let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
@@ -195,34 +196,35 @@ fn drag_files(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<bool, 
     rx.recv().map_err(|e| e.to_string())?
 }
 
-/// Kleines Fenster (nur Fortschritt): merkt sich Lage und Groesse und stellt sie beim Zurueckgehen wieder her.
+/// Small window (progress only, `klein` = small): remembers position and size and restores them when going back.
+/// `an` = switch it on, `vorn` = keep it on top.
 #[tauri::command(async)]
 fn klein(window: tauri::WebviewWindow, an: bool, vorn: bool) -> Result<(), String> {
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
-    type Lage = (PhysicalPosition<i32>, PhysicalSize<u32>, bool);
-    static VORHER: Mutex<Option<Lage>> = Mutex::new(None);
-    let mut vorher = VORHER.lock().unwrap();
+    type Placement = (PhysicalPosition<i32>, PhysicalSize<u32>, bool);
+    static BEFORE: Mutex<Option<Placement>> = Mutex::new(None);
+    let mut before = BEFORE.lock().unwrap();
     let mut run = || -> tauri::Result<()> {
         window.set_always_on_top(an && vorn)?;
-        if an == vorher.is_some() {
+        if an == before.is_some() {
             return Ok(());
         }
         if an {
-            let gross = window.is_maximized()?;
+            let maximised = window.is_maximized()?;
             window.unmaximize()?;
-            *vorher = Some((window.outer_position()?, window.inner_size()?, gross));
-            let f = GROESSE.load(Ordering::SeqCst) as f64 / 100.0;
+            *before = Some((window.outer_position()?, window.inner_size()?, maximised));
+            let f = UI_SIZE.load(Ordering::SeqCst) as f64 / 100.0;
             window.set_min_size(Some(LogicalSize::new(360.0 * f, 104.0 * f)))?;
             window.set_size(LogicalSize::new(430.0 * f, 116.0 * f))?;
             if let Some(m) = window.current_monitor()? {
-                let (frei, w) = (m.work_area(), window.outer_size()?);
-                window.set_position(PhysicalPosition::new(frei.position.x + frei.size.width as i32 - w.width as i32 - 12, frei.position.y + frei.size.height as i32 - w.height as i32 - 12))?;
+                let (free, w) = (m.work_area(), window.outer_size()?);
+                window.set_position(PhysicalPosition::new(free.position.x + free.size.width as i32 - w.width as i32 - 12, free.position.y + free.size.height as i32 - w.height as i32 - 12))?;
             }
-        } else if let Some((lage, groesse, gross)) = vorher.take() {
-            window.set_min_size(Some(mindestgroesse(&window)?))?;
-            window.set_size(groesse)?;
-            window.set_position(lage)?;
-            if gross {
+        } else if let Some((position, size, maximised)) = before.take() {
+            window.set_min_size(Some(min_window_size(&window)?))?;
+            window.set_size(size)?;
+            window.set_position(position)?;
+            if maximised {
                 window.maximize()?;
             }
         }
@@ -231,13 +233,13 @@ fn klein(window: tauri::WebviewWindow, an: bool, vorn: bool) -> Result<(), Strin
     run().map_err(|e| e.to_string())
 }
 
-/// "Im Hintergrund arbeiten": gilt fuer alle ffmpeg-Aufrufe, die danach starten.
+/// "Work in the background": applies to all ffmpeg calls that start afterwards.
 #[tauri::command]
 fn set_low_priority(on: bool) {
     ff::LOW_PRIORITY.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Ordner fuer Probe-Encodes (wird beim naechsten Programmstart geleert).
+/// Folder for sample encodes (emptied at the next program start).
 #[tauri::command]
 fn probe_dir() -> Result<String, String> {
     let d = jobs::probe_dir();
@@ -245,8 +247,8 @@ fn probe_dir() -> Result<String, String> {
     Ok(d.to_string_lossy().into_owned())
 }
 
-/// Nach der Warteschlange: "shutdown" (PC in 60 s aus), "abort" (das wieder abblasen), "sleep", "hibernate" (sofort, gewartet
-/// wird in der Oberflaeche), "exit" (Programm beenden). Testbauten tun nur so: beim Pruefen darf der PC nie wirklich ausgehen.
+/// After the queue: "shutdown" (PC off in 60 s), "abort" (call that off), "sleep", "hibernate" (right away, the UI does the waiting), "exit" (end the
+/// program). Test builds only pretend: the PC must never really go off during a test.
 #[tauri::command(async)]
 fn finish_action(app: AppHandle, kind: String, text: Option<String>) -> Result<(), String> {
     let shutdown = |args: &[&str]| {
@@ -259,7 +261,7 @@ fn finish_action(app: AppHandle, kind: String, text: Option<String>) -> Result<(
         return Ok(());
     }
     match kind.as_str() {
-        "sleep" | "hibernate" => win::schlafen(kind == "hibernate"),
+        "sleep" | "hibernate" => win::go_to_sleep(kind == "hibernate"),
         "shutdown" => shutdown(&["/s", "/t", "60", "/c", text.as_deref().unwrap_or("GPU2Pass ist fertig - der PC wird heruntergefahren.")]),
         "abort" => shutdown(&["/a"]),
         "exit" => {
@@ -270,7 +272,7 @@ fn finish_action(app: AppHandle, kind: String, text: Option<String>) -> Result<(
     }
 }
 
-/// Fortschritt im Taskleisten-Symbol: 0..1, negativ = aus; `error` faerbt den Balken rot.
+/// Progress in the taskbar icon: 0..1, negative = off; `error` turns the bar red.
 #[tauri::command]
 fn taskbar(window: tauri::WebviewWindow, fraction: f64, error: bool) {
     use tauri::window::{ProgressBarState, ProgressBarStatus};
@@ -289,7 +291,7 @@ fn file_exists(path: String) -> bool {
     Path::new(&path).exists()
 }
 
-/// Datei im Explorer zeigen. Der Pfad muss selbst in Anfuehrungszeichen stehen, sonst scheitern Leerzeichen und Kommas.
+/// Show a file in Explorer. The path itself has to be in quotation marks, otherwise spaces and commas fail.
 #[tauri::command(async)]
 fn reveal(path: String) {
     use std::os::windows::process::CommandExt;
@@ -302,7 +304,7 @@ fn open_file(path: String) {
     let _ = std::process::Command::new("explorer").raw_arg(format!("\"{}\"", path.replace('/', "\\"))).spawn();
 }
 
-/// Neuer Lauf fuer eine Vorschau-Aufgabe; der vorige wird abgebrochen (es zaehlt nur die zuletzt angeklickte Datei).
+/// New run for a preview task; the previous one is cancelled (only the file clicked last counts).
 fn latest(slot: &Mutex<Option<Arc<Ctx>>>) -> Arc<Ctx> {
     let ctx = Arc::new(Ctx::default());
     if let Some(old) = slot.lock().unwrap().replace(ctx.clone()) {
@@ -311,40 +313,40 @@ fn latest(slot: &Mutex<Option<Arc<Ctx>>>) -> Arc<Ctx> {
     ctx
 }
 
-/// Schwarze Raender suchen; None = keine.
+/// Look for black borders; None = there are none.
 #[tauri::command(async)]
 fn detect_crop(state: State<AppState>, path: String) -> Result<Option<filter::Crop>, String> {
     media::detect_crop(&state.tools()?, &Ctx::default(), Path::new(&path))
 }
 
-/// Tonkurve: etwa 2000 Werte von 0 bis 1.
+/// Audio curve: about 2000 values from 0 to 1.
 #[tauri::command(async)]
 fn waveform(state: State<AppState>, path: String) -> Result<Vec<f32>, String> {
     media::waveform(&state.tools()?, &latest(&state.wave), Path::new(&path))
 }
 
-/// `n` kleine Bilder ueber die Datei verteilt.
+/// `n` small pictures spread over the file.
 #[tauri::command(async)]
 fn thumbs(state: State<AppState>, path: String, n: usize) -> Result<Vec<String>, String> {
-    // Einzelne Bilder fuer Liste und Startseite duerfen nebeneinander entstehen, bei Bilderreihen zaehlt nur die letzte
+    // Single pictures for the list and the start page may be made side by side, of picture series only the last one counts
     let ctx = if n == 1 { Arc::new(Ctx::default()) } else { latest(&state.thumbs) };
     let v = media::thumbs(&state.tools()?, &ctx, Path::new(&path), n)?;
     Ok(v.iter().map(|p| p.to_string_lossy().into_owned()).collect())
 }
 
-/// Ordner beobachten (leere Liste = aus); neue fertige Videos kommen als Ereignis "watch-found", nicht erreichbare Ordner als "watch-weg".
+/// Watch folders (empty list = off); new finished videos arrive as the event "watch-found", folders that can't be reached as "watch-weg".
 #[tauri::command]
-fn watch_set(app: AppHandle, dirs: Vec<watch::Ordner>) {
-    let ablage = ff::data_dir().map(|d| d.join("watched.json"));
-    watch::set(dirs, ablage, move |m| {
+fn watch_set(app: AppHandle, dirs: Vec<watch::Folder>) {
+    let store = ff::data_dir().map(|d| d.join("watched.json"));
+    watch::set(dirs, store, move |m| {
         let _ = match m {
-            watch::Meldung::Neu(l) => app.emit("watch-found", l),
-            watch::Meldung::Weg(l) => app.emit("watch-weg", l),
+            watch::Event::New(l) => app.emit("watch-found", l),
+            watch::Event::Away(l) => app.emit("watch-weg", l),
         };
     });
 }
 
-/// Dateien, mit denen das Programm gestartet wurde. Spaetere kommen als Ereignis "open-paths".
+/// Files the program was started with. Later ones arrive as the event "open-paths".
 #[tauri::command]
 fn startup_paths(state: State<AppState>) -> Vec<String> {
     state.startup.lock().unwrap().take().unwrap_or_default()
@@ -368,12 +370,12 @@ fn write_text(path: String, text: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 fn save_image(path: String, data: String) -> Result<(), String> {
-    mehr::save_image(Path::new(&path), &data)
+    misc::save_image(Path::new(&path), &data)
 }
 
 #[tauri::command(async)]
 fn open_page(what: String) -> Result<(), String> {
-    mehr::open_page(&what)
+    misc::open_page(&what)
 }
 
 #[tauri::command(async)]
@@ -387,7 +389,7 @@ struct ProxyEvent {
     fraction: f64,
 }
 
-/// Kleine Vorschau-Kopie bauen, wenn das Fenster die Datei nicht selbst abspielen kann.
+/// Build a small preview copy if the window can't play the file itself.
 #[tauri::command(async)]
 fn make_proxy(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
     let tools = state.tools()?;
@@ -439,51 +441,51 @@ impl Sink for WindowSink {
     }
 }
 
-type Arbeit = Box<dyn FnOnce(&Tools, &Ctx, &dyn Sink) -> Result<JobResult, String> + Send>;
+type Work = Box<dyn FnOnce(&Tools, &Ctx, &dyn Sink) -> Result<JobResult, String> + Send>;
 
-/// Arbeitet die Liste der Auftraege nacheinander ab (im Hintergrund); das Fenster bekommt Ereignisse.
+/// Works through the list of jobs one after the other (in the background); the window gets events.
 #[tauri::command]
 fn start_queue(app: AppHandle, state: State<AppState>, jobs: Vec<Job>) -> Result<(), String> {
-    let work = jobs.into_iter().map(|j| (j.id.clone(), Box::new(move |t: &Tools, c: &Ctx, s: &dyn Sink| vorlauf::fuehre_aus(t, c, &j, s)) as Arbeit));
+    let work = jobs.into_iter().map(|j| (j.id.clone(), Box::new(move |t: &Tools, c: &Ctx, s: &dyn Sink| head_start::execute(t, c, &j, s)) as Work));
     run_queue(app, state, work.collect())
 }
 
-/// Das nächste Video der Liste schon lesen, während das laufende encodiert.
+/// Already read the next video of the list while the current one is being encoded. (`lies_voraus` = read ahead)
 #[tauri::command]
 fn lies_voraus(state: State<AppState>, path: String) -> Result<(), String> {
-    let p = std::path::absolute(&path).map_err(|e| e.to_string())?; // so vergleicht der Auftrag sie auch
-    voraus::beginne(&state.tools()?, &p);
+    let p = std::path::absolute(&path).map_err(|e| e.to_string())?; // the job compares it in this form, too
+    read_ahead::begin(&state.tools()?, &p);
     Ok(())
 }
 
-/// Diese Aufträge kommen nach dem laufenden dran. Die ersten davon fangen schon an, sobald auf der Karte etwas frei ist.
-/// Ohne `laufend` hat der Nutzer noch nicht auf Start gedrückt, mit leerer Liste kommt nichts mehr.
+/// These jobs come after the running one. The first of them already begin as soon as something is free on the card.
+/// Without `laufend` (the running one) nobody has pressed Start yet, with an empty list nothing more is coming. (`plane_voraus` = plan ahead)
 #[tauri::command(async)]
 fn plane_voraus(state: State<AppState>, laufend: Option<Job>, naechste: Vec<Job>) -> Result<(), String> {
-    vorlauf::plane(&state.tools()?, laufend.as_ref(), &naechste);
+    head_start::plan(&state.tools()?, laufend.as_ref(), &naechste);
     Ok(())
 }
 
-/// Einen Auftrag eines Moduls (siehe module.rs) starten; gleiche Ereignisse, Pause und Abbruch wie sonst.
+/// Start a job of a module (see module.rs); same events, pause and cancel as usual. `art` = kind, `ausgabe` = output.
 #[tauri::command]
 fn start_extra(app: AppHandle, state: State<AppState>, id: String, art: String, ausgabe: String, plan: Value) -> Result<(), String> {
-    vorlauf::halt();
-    let work: Arbeit = Box::new(move |t, c, s| module::auftrag(&art, t, c, Path::new(&ausgabe), &plan, s));
+    head_start::halt();
+    let work: Work = Box::new(move |t, c, s| module::run(&art, t, c, Path::new(&ausgabe), &plan, s));
     run_queue(app, state, vec![(id, work)])
 }
 
-/// Kurze Anfrage an ein Modul (siehe module.rs).
+/// Short request to a module (see module.rs): `modul`, `befehl` = command, `angaben` = its arguments.
 #[tauri::command(async)]
 fn modul(app: AppHandle, state: State<AppState>, modul: String, befehl: String, angaben: Option<Value>) -> Result<Value, String> {
-    let melden: module::Melder = Arc::new(move |name, wert| {
+    let emit: module::EventSink = Arc::new(move |name, value| {
         if !CLOSING.load(Ordering::SeqCst) {
-            let _ = app.emit(name, wert);
+            let _ = app.emit(name, value);
         }
     });
-    module::befehl(&module::Api::new(state.tools().ok(), melden), &modul, &befehl, &angaben.unwrap_or(Value::Null))
+    module::command(&module::Api::new(state.tools().ok(), emit), &modul, &befehl, &angaben.unwrap_or(Value::Null))
 }
 
-fn run_queue(app: AppHandle, state: State<AppState>, work: Vec<(String, Arbeit)>) -> Result<(), String> {
+fn run_queue(app: AppHandle, state: State<AppState>, work: Vec<(String, Work)>) -> Result<(), String> {
     let tools = state.tools()?;
     let mut slot = state.queue.lock().unwrap();
     if slot.is_some() {
@@ -501,7 +503,7 @@ fn run_queue(app: AppHandle, state: State<AppState>, work: Vec<(String, Arbeit)>
             }
             let _ = app.emit("job-start", &id);
             let sink = WindowSink { app: app.clone(), id: id.clone() };
-            // Ein Programmfehler in einem Auftrag darf die Warteschlange nicht fuer immer blockieren
+            // A bug in one job must not block the queue forever
             let run = std::panic::AssertUnwindSafe(|| job(&tools, &ctx, &sink));
             let res = std::panic::catch_unwind(run).unwrap_or_else(|_| Err("Unerwarteter Programmfehler bei dieser Datei.".into()));
             let cancelled = ctx.cancelled();
@@ -527,8 +529,8 @@ fn run_queue(app: AppHandle, state: State<AppState>, work: Vec<(String, Arbeit)>
 
 #[tauri::command(async)]
 fn cancel_queue(state: State<AppState>) {
-    voraus::halt();
-    vorlauf::halt();
+    read_ahead::halt();
+    head_start::halt();
     state.paused.store(false, Ordering::SeqCst);
     let ctx = state.queue.lock().unwrap().clone();
     if let Some(c) = ctx {
@@ -536,7 +538,7 @@ fn cancel_queue(state: State<AppState>) {
     }
 }
 
-/// Alles anhalten (auch die Grafikkarten-Helfer) bzw. weitermachen.
+/// Pause everything (the GPU helpers, too) or go on.
 #[tauri::command(async)]
 fn pause_queue(state: State<AppState>) {
     let slot = state.queue.lock().unwrap();
@@ -571,8 +573,8 @@ fn read_json(file: &str) -> Result<Value, String> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{file}: {e}"))
 }
 
-/// Testmodus ohne Fenster:  gpu2pass.exe --cli auftrag.json [--pause nach_s dauer_s] [--abbruch nach_s]
-/// (Auftrag wie ihn die Oberflaeche schickt)
+/// Test mode without a window:  gpu2pass-open.exe --cli job.json [--pause after_s length_s] [--abbruch after_s]
+/// (job as the UI sends it, `--abbruch` cancels)
 fn cli(file: &str, opts: &[String]) -> i32 {
     let num = |name: &str, k: usize| -> Option<Duration> {
         let at = opts.iter().position(|o| o == name)?;
@@ -620,7 +622,7 @@ fn cli(file: &str, opts: &[String]) -> i32 {
     }
 }
 
-/// Testmodus fuer einzelne Befehle:  gpu2pass.exe --befehl name angaben.json   (Angaben wie bei invoke in der Oberflaeche)
+/// Test mode for single commands:  gpu2pass-open.exe --befehl name args.json   (arguments as with invoke in the UI)
 fn cli_command(name: &str, file: Option<&String>) -> i32 {
     let run = || -> Result<Value, String> {
         let a: Value = match file {
@@ -628,8 +630,8 @@ fn cli_command(name: &str, file: Option<&String>) -> i32 {
             None => Value::Null,
         };
         if let Some((modul, befehl)) = name.split_once('.') {
-            let api = module::Api::new(ff::find_tools(None).ok(), Arc::new(|name, wert| println!("{name} {wert}")));
-            return module::befehl(&api, modul, befehl, &a);
+            let api = module::Api::new(ff::find_tools(None).ok(), Arc::new(|name, value| println!("{name} {value}")));
+            return module::command(&api, modul, befehl, &a);
         }
         let text = |k: &str| a[k].as_str().unwrap_or_default().to_string();
         let path = text("path");
@@ -664,7 +666,7 @@ fn cli_command(name: &str, file: Option<&String>) -> i32 {
     }
 }
 
-/// Das Fenster startet mit 1400x880. Auf kleinen oder stark vergroesserten Bildschirmen (1080p bei 150 %) laege „Start“ sonst unter der Taskleiste.
+/// The window starts at 1400x880. On small or strongly scaled screens (1080p at 150 %) "Start" would otherwise be under the taskbar.
 fn fit_window(app: &tauri::App) {
     let Some(w) = app.get_webview_window("main") else { return };
     let (Ok(Some(screen)), Ok(size)) = (w.current_monitor(), w.outer_size()) else { return };
@@ -679,17 +681,17 @@ fn main() {
     if args.len() >= 3 && args[1] == "--cli" {
         std::process::exit(cli(&args[2], &args[3..]));
     }
-    if let Some(ende) = liste::befehlszeile::versuche(&args) {
-        std::process::exit(ende);
+    if let Some(end) = queue::command_line::try_run(&args) {
+        std::process::exit(end);
     }
     if args.len() >= 3 && args[1] == "--befehl" {
         std::process::exit(cli_command(&args[2], args.get(3)));
     }
-    // Tragbare Fassung: Auch Einstellungen, Profile und Liste (Daten des Fensters) bleiben im Ordner des Programms
+    // Portable version: settings, profiles and list (data of the window) stay in the folder of the program, too
     if let Some(d) = ff::portable().and(ff::data_dir()) {
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", d.join("window"));
     }
-    // „Mit GPU2Pass oeffnen“: laeuft schon ein Fenster, bekommt das die Dateien
+    // "Open with GPU2Pass Open": if a window is already running, it gets the files
     let files: Vec<String> = std::env::args_os()
         .skip(1)
         .filter_map(|a| std::path::absolute(a).ok())
@@ -701,13 +703,13 @@ fn main() {
         return;
     }
     if first {
-        jobs::clean_proxies(); // ein zweites Fenster darf dem ersten nicht Standbilder und Proben wegnehmen
+        jobs::clean_proxies(); // a second window must not take stills and samples away from the first
     }
-    liste::lauf::AN.store(true, Ordering::Relaxed);
+    queue::recovery::ENABLED.store(true, Ordering::Relaxed);
     let state = AppState { startup: Mutex::new(Some(files)), ..Default::default() };
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(sprache::plugin())
+        .plugin(language::plugin())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             init_tools, probe, keyframes, expand_paths, file_exists, reveal, open_file, make_proxy, video_end, start_queue, cancel_queue,
@@ -734,7 +736,7 @@ fn main() {
         .expect("GPU2Pass konnte nicht starten")
         .run(|app, event| match event {
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
-                if VERSTECKEN.load(Ordering::SeqCst) && liste::symbol::da() =>
+                if HIDE.load(Ordering::SeqCst) && queue::tray::is_shown() =>
             {
                 api.prevent_close();
                 if let Some(w) = app.get_webview_window(&label) {
@@ -747,13 +749,13 @@ fn main() {
         });
 }
 
-/// Das Fenster ist weg oder das Programm endet: ab jetzt keine Ereignisse mehr schicken.
+/// The window is gone or the program is ending: send no more events from now on.
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// Laufende ffmpeg-Prozesse nicht verwaist weiterlaufen lassen und halbfertige Dateien wegraeumen.
+/// Don't leave running ffmpeg processes orphaned, and clear away half-finished files.
 fn shut_down(app: &AppHandle) {
     CLOSING.store(true, Ordering::SeqCst);
-    module::ende();
+    module::end();
     let state = app.state::<AppState>();
     for slot in [&state.queue, &state.proxy, &state.wave, &state.thumbs] {
         let ctx = slot.lock().unwrap().clone();
@@ -761,8 +763,8 @@ fn shut_down(app: &AppHandle) {
             c.cancel();
         }
     }
-    vorlauf::schluss(Duration::from_secs(4));
-    // hoechstens 5 s warten, bis der Auftrag aufgeraeumt hat
+    head_start::shut_down(Duration::from_secs(4));
+    // wait at most 5 s until the job has cleaned up
     for _ in 0..50 {
         if state.queue.lock().unwrap().is_none() {
             break;
@@ -771,16 +773,16 @@ fn shut_down(app: &AppHandle) {
     }
 }
 
-/// Ein weiterer Programmstart hat Dateien abgegeben: ans Fenster weiterreichen und es nach vorn holen.
+/// Another start of the program handed over files: pass them on to the window and bring it to the front.
 fn opened(app: &AppHandle, files: Vec<String>) {
     let state = app.state::<AppState>();
     let mut startup = state.startup.lock().unwrap();
     match startup.as_mut() {
-        Some(v) => v.extend(files), // Oberflaeche ist noch nicht so weit
+        Some(v) => v.extend(files), // the UI isn't ready yet
         None => {
             let _ = app.emit("open-paths", files);
         }
     }
     drop(startup);
-    vorholen();
+    bring_to_front();
 }

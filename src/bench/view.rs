@@ -89,9 +89,10 @@ struct Pair {
     ta: f64,
     #[serde(default)]
     tb: f64,
-    dauer: f64,
-    #[serde(default)]
-    lage: Option<Geometry>,
+    #[serde(rename = "dauer")]
+    duration: f64,
+    #[serde(rename = "lage", default)]
+    geometry: Option<Geometry>,
 }
 
 struct Sides {
@@ -105,13 +106,13 @@ struct Sides {
 }
 
 /// Filters that turn any source into normal colours, full frames and square pixels. The colour table for HDR goes to `dir`.
-fn normal(i: &MediaInfo, dir: &Path, nr: usize) -> Result<String, String> {
+fn normal(i: &MediaInfo, dir: &Path, index: usize) -> Result<String, String> {
     let mut f = Vec::new();
     if i.interlaced {
         f.push("bwdif=mode=send_frame:deint=interlaced".to_string());
     }
     if !i.hdr.is_empty() {
-        let name = format!("sdr{nr}.cube");
+        let name = format!("sdr{index}.cube");
         std::fs::write(dir.join(&name), filter::sdr_lut(i.trc == "arib-std-b67")).map_err(|e| e.to_string())?;
         f.push(filter::sdr_chain().replace(filter::LUT_FILE, &name));
     }
@@ -121,7 +122,7 @@ fn normal(i: &MediaInfo, dir: &Path, nr: usize) -> Result<String, String> {
 
 fn sides(tools: &Tools, ctx: &Ctx, p: &Pair) -> Result<Sides, String> {
     let (ia, ib) = (ff::probe(tools, Some(ctx), &p.a)?, ff::probe(tools, Some(ctx), &p.b)?);
-    let geo = p.lage.clone().unwrap_or_default();
+    let geo = p.geometry.clone().unwrap_or_default();
     let dir = Scratch::new()?;
     // Both in the size of the original: that is how the result looks when it is played, too
     let (w, h) = geo.size(ia.upright());
@@ -164,19 +165,19 @@ pub fn clips(tools: &Tools, ctx: &Ctx, a: &Value) -> Result<Value, String> {
     let s = sides(tools, ctx, &p)?;
     let dir = jobs::probe_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let nr = N.fetch_add(1, Ordering::Relaxed);
-    let name = |nr: usize, side: &str| dir.join(format!("blind_{}_{nr}_{side}.mp4", std::process::id()));
+    let index = N.fetch_add(1, Ordering::Relaxed);
+    let name = |index: usize, side: &str| dir.join(format!("blind_{}_{index}_{side}.mp4", std::process::id()));
     // Clear away old clips, those of the last two rounds may still be playing
-    if nr >= 3 {
+    if index >= 3 {
         for side in ["a", "b"] {
-            let _ = std::fs::remove_file(name(nr - 3, side));
+            let _ = std::fs::remove_file(name(index - 3, side));
         }
     }
     let mut out = Vec::new();
     for (k, side) in ["a", "b"].iter().enumerate() {
-        let target = name(nr, side);
+        let target = name(index, side);
         let mut c = ff::cmd(&tools.ffmpeg);
-        c.current_dir(&s.dir.0).args(BASE_ARGS).args(["-ss", &s.input[k].0, "-t", &format!("{:.3}", p.dauer.clamp(0.5, 10.0)), "-i"]).arg(&s.input[k].1);
+        c.current_dir(&s.dir.0).args(BASE_ARGS).args(["-ss", &s.input[k].0, "-t", &format!("{:.3}", p.duration.clamp(0.5, 10.0)), "-i"]).arg(&s.input[k].1);
         // Smaller for 4K: the window has to play two of them at once
         c.args(["-map", "0:V:0", "-an", "-vf", &format!("{},scale='min(iw,2560)':-2", s.chain[k])]);
         encoder(tools, "h264", 12.0, s.fps, &mut c)?;
@@ -194,7 +195,7 @@ fn caption(v: &Value, high: f64, wide: u32, file: &Path) -> Result<Option<[u32; 
         return Ok(None);
     }
     let (w, h) = (number(&v["w"]) as u32, number(&v["h"]) as u32);
-    let px = crate::mehr::base64(word(&v["daten"])).filter(|p| w > 0 && h > 0 && p.len() as u64 == w as u64 * h as u64 * 4).ok_or("Die Beschriftung ist unvollständig.")?;
+    let px = crate::misc::base64(word(&v["daten"])).filter(|p| w > 0 && h > 0 && p.len() as u64 == w as u64 * h as u64 * 4).ok_or("Die Beschriftung ist unvollständig.")?;
     std::fs::write(file, px).map_err(|e| e.to_string())?;
     let k = (high / h as f64).min(wide as f64 / w as f64);
     let even = |x: u32| ((x as f64 * k / 2.0).round() as u32 * 2).max(2);
@@ -212,7 +213,7 @@ pub fn comparison(tools: &Tools, ctx: &Ctx, plan: &Value, target: &Path, sink: &
     if [&p.a, &p.b].iter().any(|s| jobs::same_file(s, &target)) {
         return Err("Die Ausgabe wäre die Quelldatei selbst. Bitte einen anderen Namen wählen.".into());
     }
-    if !(0.2..=3600.0).contains(&p.dauer) {
+    if !(0.2..=3600.0).contains(&p.duration) {
         return Err("Bitte 1 Sekunde bis eine Stunde wählen.".into());
     }
     let tmp = jobs::with_stem_suffix(&target, ".unfertig");
@@ -275,18 +276,18 @@ fn draw(tools: &Tools, ctx: &Ctx, plan: &Value, p: &Pair, tmp: &Path, sink: &dyn
     let high = (w.min(h) as f64 * 0.036).max(14.0) * 1.9;
     let gap = (high * 0.32) as i64;
     let mut last = "v0";
-    for (nr, field) in ["schild_a", "schild_b"].into_iter().enumerate() {
+    for (index, field) in ["schild_a", "schild_b"].into_iter().enumerate() {
         let file = s.dir.0.join(format!("{field}.rgba"));
         let Some([pw, ph, tw, th]) = caption(&plan[field], high, if kind == "unter" { w } else { w * 45 / 100 }, &file)? else { continue };
         raw.push(("rgba", format!("{pw}x{ph}"), file));
-        let (x, y) = match (nr, kind) {
+        let (x, y) = match (index, kind) {
             (0, _) => (gap, gap),
             (_, "neben") => (w as i64 + gap, gap),
             (_, "unter") => (gap, h as i64 + gap),
             _ => (w as i64 - tw as i64 - gap, gap),
         };
-        let next = if nr == 0 { "v1" } else { "v2" };
-        g += &format!(";[{}:v]scale={tw}:{th}:flags=lanczos[t{nr}];[{last}][t{nr}]overlay={x}:{y}[{next}]", 1 + raw.len());
+        let next = if index == 0 { "v1" } else { "v2" };
+        g += &format!(";[{}:v]scale={tw}:{th}:flags=lanczos[t{index}];[{last}][t{index}]overlay={x}:{y}[{next}]", 1 + raw.len());
         last = next;
     }
     g += &format!(";[{last}]scale={aw}:{ah}:flags=lanczos,setsar=1,format=yuv420p[v]");
@@ -294,7 +295,7 @@ fn draw(tools: &Tools, ctx: &Ctx, plan: &Value, p: &Pair, tmp: &Path, sink: &dyn
     let mut c = ff::cmd(&tools.ffmpeg);
     c.current_dir(&s.dir.0).args(BASE_ARGS);
     for (from, path) in &s.input {
-        c.args(["-ss", from, "-t", &format!("{:.3}", p.dauer + 0.5), "-i"]).arg(path);
+        c.args(["-ss", from, "-t", &format!("{:.3}", p.duration + 0.5), "-i"]).arg(path);
     }
     for (format, size, file) in &raw {
         c.args(["-f", "rawvideo", "-pixel_format", format, "-video_size", size, "-framerate", "1", "-i"]).arg(file);
@@ -305,7 +306,7 @@ fn draw(tools: &Tools, ctx: &Ctx, plan: &Value, p: &Pair, tmp: &Path, sink: &dyn
     }
     let codec = match word(&plan["codec"]) { c @ ("av1" | "hevc") => c, _ => "h264" };
     encoder(tools, codec, match codec { "av1" => 26.0, "hevc" => 21.0, _ => 19.0 }, s.fps, &mut c)?;
-    c.args(["-t", &format!("{:.3}", p.dauer), "-map_metadata", "-1", "-movflags", "+faststart"]);
+    c.args(["-t", &format!("{:.3}", p.duration), "-map_metadata", "-1", "-movflags", "+faststart"]);
     if plan["tag"] != false {
         crate::credit::add(tmp, &mut c);
     }
@@ -314,10 +315,10 @@ fn draw(tools: &Tools, ctx: &Ctx, plan: &Value, p: &Pair, tmp: &Path, sink: &dyn
     sink.progress(phase, 0.0, "");
     ff::run_lines(Some(ctx), c, |l| {
         if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-            sink.progress(phase, (us / 1e6 / p.dauer).clamp(0.0, 1.0), "");
+            sink.progress(phase, (us / 1e6 / p.duration).clamp(0.0, 1.0), "");
         }
     })?;
-    Ok(format!("{aw}×{ah}, {} Sekunden.", format!("{:.1}", p.dauer).replace('.', ",")))
+    Ok(format!("{aw}×{ah}, {} Sekunden.", format!("{:.1}", p.duration).replace('.', ",")))
 }
 
 #[cfg(test)]
@@ -351,7 +352,7 @@ mod tests {
     fn captions_fit_and_broken_ones_are_refused() {
         let d = Dir::new("caption");
         let f = d.0.join("x.rgba");
-        let c = |w: u32, h: u32, daten: &str| caption(&json!({ "w": w, "h": h, "daten": daten }), 40.0, 300, &f);
+        let c = |w: u32, h: u32, data: &str| caption(&json!({ "w": w, "h": h, "daten": data }), 40.0, 300, &f);
         assert_eq!(caption(&Value::Null, 40.0, 300, &f), Ok(None));
         assert_eq!(c(2, 1, "AAAAAAAAAAA="), Ok(Some([2, 1, 80, 40])));
         assert_eq!(c(2, 1, "AAAA").unwrap_err(), "Die Beschriftung ist unvollständig.");

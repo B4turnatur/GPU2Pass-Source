@@ -30,7 +30,7 @@ This is the loop with VMAF, the other two metrics are translated into its points
 - **Wrong start.** If the first scores show that the starting CQ was far off, the piece starts over right away (`again`). That costs a few pictures
   instead of a whole second pass.
 
-The tuned values are in `REGLER` and `Format` in [src/smart/turbo.rs](../src/smart/turbo.rs).
+The tuned values are in `CONTROLLER` and `Format` in [src/smart/turbo.rs](../src/smart/turbo.rs).
 
 ## CVVDP, the default
 
@@ -39,11 +39,11 @@ The tuned values are in `REGLER` and `Format` in [src/smart/turbo.rs](../src/sma
 
 - **A score covers 250 ms.** CVVDP looks at a stretch of time, so each piece keeps the last quarter of a second of source and result in VRAM
   (`CvRing`). The score counts for the picture in the middle of that window, so the loop reacts half a window later than with VMAF (`cv_half` in `LAG`).
-- **Every third picture** is scored, every fifth above 75 fps, every seventh above 130 (`abstand` in turbo.rs). Every picture is kept, though: with
+- **Every third picture** is scored, every fifth above 75 fps, every seventh above 130 (`spacing` in turbo.rs). Every picture is kept, though: with
   gaps in the window the scores were up to 0.49 JOD too low.
 - **The first pictures of a piece** have no full window yet. They don't steer, and get the first real score afterwards.
 - **The loop still thinks in VMAF points.** A picture at the target counts as 93, and the distance is scaled by how much one CQ step changes each score
-  (`cv_goal`, `cv_step`, per format in `werte`).
+  (`cv_goal`, `cv_step`, per format in `metric_values`).
 - **The display** is the reference's "standard_fhd" up to 1080 lines and "standard_4k" at 2160, in between it is interpolated. HDR (PQ, HLG) assumes
   1500 cd/m2 in a dark room.
 - **9.55** gives files about as large as VMAF 93. The steps between good and bad are small: nearly everything lies between 9 and 10.
@@ -58,7 +58,7 @@ from the reference.
 - **Every third picture** is scored, in between the last score holds. The distance has to be odd: NVENC makes every second and fourth picture better, and
   with an even distance the average was up to eleven points off.
 - **The loop still thinks in VMAF points.** A picture that reaches the SSIMULACRA 2 target counts as 93, and the distance to it is scaled by how much one CQ step
-  changes each score (`s2_goal`, `s2_step`, measured per format in `werte`). So averages, limits and the second pass stay the same.
+  changes each score (`s2_goal`, `s2_step`, measured per format in `metric_values`). So averages, limits and the second pass stay the same.
 - **The target applies to every second**, not just the average. Usual averages are 2 to 12 points above it.
 - SDR only. HDR is still measured with VMAF.
 
@@ -73,8 +73,8 @@ from the reference.
 - **Acceptance.** A piece is fine if its average is at most 0.5 below the target and its weakest second at most 3.4 below.
 - **Second pass with a plan.** Pieces that miss are encoded again. `plan_from` uses the scores and CQs of the last try to pick a CQ for every block of
   8 pictures, a little ahead of cuts. Only the weak parts get more bits. The live loop is off in this pass. At most five tries.
-- **Joining** runs alongside ([src/smart/fluss.rs](../src/smart/fluss.rs)), and the next files in the queue start on free slots
-  ([src/vorlauf.rs](../src/vorlauf.rs), [src/smart/werk.rs](../src/smart/werk.rs)).
+- **Joining** runs alongside ([src/smart/joiner.rs](../src/smart/joiner.rs)), and the next files in the queue start on free slots
+  ([src/head_start.rs](../src/head_start.rs), [src/smart/pool.rs](../src/smart/pool.rs)).
 
 ## libvmaf
 
@@ -90,18 +90,31 @@ the kernels once per process and reworks the motion and VIF kernels.
 
 ## Glossary
 
-| German | English |
+Comments and names in the Rust and C++ code are English. German is only left where the window, saved files or the translation depend on it:
+
+- **Messages.** Texts from Rust are German and the keys of the dictionary in `ui/sprache.*.js`, which translates them when they are shown.
+- **Commands and modules** as the window calls them, with their arguments and events: `groesse` (size of the window, as a module: target size), `klein` (small window),
+  `verstecken` (hide), `lies_voraus` (read ahead), `plane_voraus` (plan ahead), `modul`, `"liste"` (queue), `"mediathek"` (library).
+- **Fields in JSON:** jobs, results, settings and files like `merk.json` keep their names. In Rust the field is English and `#[serde(rename = "…")]` gives it
+  the old name outside.
+
+| In messages and JSON | English |
 |---|---|
 | Stück | piece of the video |
-| Stufe | quality level (CQ) |
-| Ziel | target |
-| Regler | controller, tuning values |
-| Bild | picture, frame |
-| Platz | slot (an encoder session) |
-| Werk | the pool of helper processes |
-| Vorlauf, voraus | working ahead |
-| Quelle | source |
-| Größe, groesse | size |
-| Mediathek | library |
-| Liste | queue |
+| stufe | quality level (CQ) |
+| ziel | target |
+| bild, bilder | picture, frame(s) |
+| ton | audio |
+| quelle | source |
+| groesse | size |
+| dauer, laenge | duration, length |
+| pfad, ordner, datei | path, folder, file |
+| von, nach, bis | from, to, until |
+| angaben | details, arguments |
+| art | kind |
+| kennung | id |
+| fehler | error |
+| fertig | done |
+| stand | state, progress |
+| papierkorb | recycle bin |
 | Auftrag | job |

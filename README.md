@@ -55,13 +55,13 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 |---|---|
 | How it works, with pointers into the code | [docs/ENGINE.md](docs/ENGINE.md) |
 | Decode, encode, measure, control loop (C++) | [native/g2pnv.cpp](native/g2pnv.cpp), start at `run_job` and the lambda `control` |
-| Splitting, scheduling, second pass (Rust) | [src/smart/turbo.rs](src/smart/turbo.rs), [src/smart/werk.rs](src/smart/werk.rs) |
+| Splitting, scheduling, second pass (Rust) | [src/smart/turbo.rs](src/smart/turbo.rs), [src/smart/pool.rs](src/smart/pool.rs) |
 | CVVDP on the card (CUDA) | [native/cvvdp](native/cvvdp) |
 | SSIMULACRA 2 on the card (CUDA) | [native/ssimu2.cu](native/ssimu2.cu), [native/ssimu2.h](native/ssimu2.h) |
 | Changes to libvmaf | [native/libvmaf/one-stream.patch](native/libvmaf/one-stream.patch) |
 | Window (plain HTML, CSS, JS) | [ui/](ui) |
 
-Many comments and names in the code are still German. They are being translated, and there is a small glossary in ENGINE.md.
+Messages and the names in saved files and between the window and the Rust code are still German, see the glossary in ENGINE.md.
 
 ## Requirements
 
@@ -72,7 +72,7 @@ Many comments and names in the code are still German. They are being translated,
 
 Changes to the app or the scheduling (Rust, UI) only need [Rust](https://rustup.rs): `cargo build --release`.
 
-`bauen.ps1` also builds the GPU helper `g2pnv.exe` and puts everything into `dist\`. That needs Visual Studio 2022 Build Tools, CUDA Toolkit
+`build.ps1` also builds the GPU helper `g2pnv.exe` and puts everything into `dist\`. That needs Visual Studio 2022 Build Tools, CUDA Toolkit
 12.8, LGPL FFmpeg DLLs with import libraries, nv-codec-headers and the patched libvmaf 3.2.0. The scripts in [native/libvmaf](native/libvmaf)
 expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 

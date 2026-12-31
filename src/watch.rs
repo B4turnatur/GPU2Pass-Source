@@ -1,19 +1,19 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Ordner beobachten: neue Videodateien melden, sobald sie fertig geschrieben sind.
-//! Es wird alle zwei Sekunden nachgesehen - das geht auch auf Netzlaufwerken, wo Windows Aenderungen oft nicht meldet.
-//! Welche Dateien schon bekannt sind, steht in `watched.json`. So laesst sich nachholen, was dazukam, als GPU2Pass zu war.
+//! Watch folders: report new video files as soon as they are completely written.
+//! It checks every two seconds, that also works on network drives, where Windows often doesn't report changes.
+//! Which files are already known is in `watched.json`. That way it can catch up on what was added while the program was closed.
 
 use crate::ff;
-use crate::gang::{Gang, Links};
+use crate::walk::{Walk, Links};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-/// Groesse und Aenderungszeit in Nanosekunden seit 1970 (0 = unbekannt)
+/// Size and modification time in nanoseconds since 1970 (0 = unknown)
 type Sig = (u64, u64);
 
 fn key(p: &Path) -> String {
@@ -21,15 +21,15 @@ fn key(p: &Path) -> String {
 }
 
 fn sig(p: &Path) -> Option<Sig> {
-    p.metadata().ok().map(|m| sig_aus(&m))
+    p.metadata().ok().map(|m| sig_from(&m))
 }
 
-fn sig_aus(m: &std::fs::Metadata) -> Sig {
+fn sig_from(m: &std::fs::Metadata) -> Sig {
     (m.len(), m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64))
 }
 
-/// Von GPU2Pass geschriebene Dateien. None = wird gerade geschrieben, sonst ihr Stand danach (aendert sie spaeter
-/// jemand anderes, zaehlt sie wieder als neu).
+/// Files written by this program. None = being written right now, otherwise their state afterwards (if someone else changes them
+/// later, they count as new again).
 static OWN: Mutex<Option<HashMap<String, Option<Sig>>>> = Mutex::new(None);
 
 pub fn own(p: &Path) {
@@ -44,325 +44,328 @@ fn is_own(p: &Path, s: &Sig) -> bool {
     OWN.lock().unwrap().as_ref().and_then(|m| m.get(&key(p)).copied()).is_some_and(|o| o.is_none_or(|o| o == *s))
 }
 
-/// Schreibt noch jemand daran? Dann laesst sie sich nicht ohne Mitschreiber oeffnen.
+/// Is someone still writing to it? Then it can't be opened in a way that shuts out other writers.
 fn being_written(p: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     const SHARE_READ_DELETE: u32 = 0x1 | 0x4;
     std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ_DELETE).open(p).is_err()
 }
 
-/// Ein ueberwachter Ordner, wie ihn die Oberflaeche schickt.
+/// A watched folder as the UI sends it.
 #[derive(Deserialize, Clone, Debug, Default)]
-pub struct Ordner {
-    pub pfad: String,
-    /// Unterordner zaehlen mit
-    #[serde(default)]
-    pub unter: bool,
-    /// so viele Sekunden muss eine Datei unveraendert sein, bevor sie gemeldet wird
-    #[serde(default)]
-    pub warte: u64,
-    /// auch melden, was dazukam, als GPU2Pass zu war
-    #[serde(default)]
-    pub nach: bool,
-    /// ausgeschlossene Unterordner, vom Ordner aus gesehen („Spiel\\Alt“). Alles darunter wird nie gemeldet
-    #[serde(default)]
-    pub ausser: Vec<String>,
+pub struct Folder {
+    #[serde(rename = "pfad")]
+    pub path: String,
+    /// Subfolders count, too
+    #[serde(rename = "unter", default)]
+    pub subfolders: bool,
+    /// a file has to be unchanged for this many seconds before it is reported
+    #[serde(rename = "warte", default)]
+    pub wait_s: u64,
+    /// also report what was added while the program was closed
+    #[serde(rename = "nach", default)]
+    pub catch_up: bool,
+    /// excluded subfolders, seen from the folder ("Game\\Old"). Nothing below them is ever reported
+    #[serde(rename = "ausser", default)]
+    pub excluded: Vec<String>,
 }
 
-/// Was von einem Ordner schon bekannt ist. Was noch wartet, steht nicht darin und gilt beim naechsten Mal als neu.
+/// What is already known about a folder. What is still waiting isn't in here and counts as new next time.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct Bekannt {
-    unter: bool,
-    /// Pfad, Groesse, Aenderungszeit
-    dateien: Vec<(PathBuf, u64, u64)>,
-    /// Unterordner, die sich noch nie lesen liessen
+pub struct Known {
+    #[serde(rename = "unter")]
+    subfolders: bool,
+    /// path, size, modification time
+    #[serde(rename = "dateien")]
+    files: Vec<(PathBuf, u64, u64)>,
+    /// Subfolders that could never be read so far
     blind: Vec<PathBuf>,
 }
-/// Je Ordner (kleingeschrieben) sein Bestand
-pub type Stand = HashMap<String, Bekannt>;
+/// The inventory per folder (in lower case)
+pub type State = HashMap<String, Known>;
 
-pub enum Meldung {
-    /// neue, fertig geschriebene Videos
-    Neu(Vec<String>),
-    /// diese Ordner sind gerade nicht erreichbar (alle, nicht nur die neuen)
-    Weg(Vec<String>),
+pub enum Event {
+    /// new, completely written videos
+    New(Vec<String>),
+    /// these folders can't be reached right now (all of them, not only the new ones)
+    Away(Vec<String>),
 }
 
-struct Datei {
+struct WatchedFile {
     sig: Sig,
-    /// seit wann sie so aussieht
-    seit: Instant,
-    /// schon gemeldet oder Bestand
-    bekannt: bool,
+    /// since when it has looked like this
+    since: Instant,
+    /// already reported, or part of the inventory
+    known: bool,
 }
 
-/// Antwortet ein Netzlaufwerk erst nach langem Warten mit „nicht da“, wird es so lange in Ruhe gelassen. Sonst staenden die anderen Ordner mit still.
-const PAUSE_WEG: Duration = Duration::from_secs(30);
+/// If a network drive only answers "not there" after a long wait, it is left alone for this long. Otherwise the other folders would stand still as
+/// well.
+const AWAY_PAUSE: Duration = Duration::from_secs(30);
 
-struct Blick {
-    o: Ordner,
+struct FolderView {
+    o: Folder,
     dir: PathBuf,
-    dateien: HashMap<PathBuf, Datei>,
-    /// Bestand vom letzten Mal, bis der Ordner zum ersten Mal gelesen ist (ein Netzlaufwerk kann erst spaeter erreichbar sein)
-    vorher: Option<Bekannt>,
-    gesehen: bool,
-    /// Unterordner, die sich noch nie lesen liessen: was beim ersten Mal darin liegt, ist Bestand und nicht neu
+    files: HashMap<PathBuf, WatchedFile>,
+    /// Inventory from last time, until the folder is read for the first time (a network drive may only be reachable later)
+    before: Option<Known>,
+    seen: bool,
+    /// Subfolders that could never be read so far: what is in them the first time is inventory and not new
     blind: Vec<PathBuf>,
-    weg: bool,
-    ruht_bis: Option<Instant>,
+    away: bool,
+    rests_until: Option<Instant>,
 }
 
 pub struct Watcher {
-    blicke: Vec<Blick>,
-    /// Hat sich seit dem letzten `stand()` geaendert, was bekannt ist?
-    pub geaendert: bool,
+    views: Vec<FolderView>,
+    /// Has what is known changed since the last `state()`?
+    pub changed: bool,
 }
 
 impl Watcher {
-    /// `vorher` = Bestand vom letzten Mal. Ordner, die darin fehlen, fangen mit dem an, was jetzt da ist.
-    pub fn new(ordner: &[Ordner], mut vorher: Stand) -> Self {
-        let blicke = ordner.iter().map(|o| {
-            let dir = PathBuf::from(&o.pfad);
-            // Kamen Unterordner dazu, ist deren Inhalt Bestand. Das weiss der alte Stand nicht, also frisch anfangen
-            let vorher = vorher.remove(&ordner_key(&dir)).filter(|b| b.unter || !o.unter);
-            Blick { o: o.clone(), dir, dateien: HashMap::new(), vorher, gesehen: false, blind: Vec::new(), weg: false, ruht_bis: None }
+    /// `before` = inventory from last time. Folders missing in it start with what is there now.
+    pub fn new(folders: &[Folder], mut before: State) -> Self {
+        let views = folders.iter().map(|o| {
+            let dir = PathBuf::from(&o.path);
+            // If subfolders were added, their content is inventory. The old state doesn't know that, so start fresh
+            let before = before.remove(&folder_key(&dir)).filter(|b| b.subfolders || !o.subfolders);
+            FolderView { o: o.clone(), dir, files: HashMap::new(), before, seen: false, blind: Vec::new(), away: false, rests_until: None }
         }).collect();
-        let mut w = Watcher { blicke, geaendert: false };
-        w.erster_blick();
+        let mut w = Watcher { views, changed: false };
+        w.first_look();
         w
     }
 
-    /// Bestand gleich aufnehmen. Gemeldet wird hier nichts: Neues muss beim naechsten Blick noch genauso aussehen.
-    fn erster_blick(&mut self) {
-        let neu = self.poll();
-        debug_assert!(neu.is_empty());
+    /// Take the inventory right away. Nothing is reported here: something new has to look the same at the next look.
+    fn first_look(&mut self) {
+        let new = self.poll();
+        debug_assert!(new.is_empty());
     }
 
-    /// Videos unter `dir` nach `out`, Ordner, die sich nicht (ganz) lesen liessen, nach `failed`.
-    /// Videos mit dem Stand, den die Ordnerliste nennt, nach Pfad sortiert. Dazu Ordner, die sich nicht lesen liessen.
-    fn list(dir: &Path, unter: bool) -> (Vec<(PathBuf, Sig)>, Vec<PathBuf>) {
-        let rein = |p: &Path| !ff::skip_dir(p) && !crate::liste::originale::in_ablage(p);
-        // Alle zwei Sekunden, also schonender als beim Einlesen
-        let b = Gang { tief: if unter { 12 } else { 0 }, faeden: 6, links: Links::Dateien, halt: &|| false, ordner: &rein, datei: &ff::is_video }.los(dir);
-        let mut l: Vec<_> = b.dateien.into_iter().map(|(p, m)| (p, sig_aus(&m))).collect();
+    /// Videos below `dir` with the state the folder listing gives, sorted by path. Plus folders that could not be read (completely).
+    fn list(dir: &Path, subfolders: bool) -> (Vec<(PathBuf, Sig)>, Vec<PathBuf>) {
+        let enter = |p: &Path| !ff::skip_dir(p) && !crate::queue::originals::in_backup_folder(p);
+        // Every two seconds, so gentler than when scanning
+        let b = Walk { depth: if subfolders { 12 } else { 0 }, threads: 6, links: Links::Files, halt: &|| false, folder: &enter, file: &ff::is_video }.run(dir);
+        let mut l: Vec<_> = b.files.into_iter().map(|(p, m)| (p, sig_from(&m))).collect();
         l.sort();
-        (l, b.zu)
+        (l, b.unreadable)
     }
 
-    /// Ein Blick in alle Ordner. Neu = lange genug unveraendert, nicht leer, niemand schreibt mehr daran.
+    /// One look into all folders. New = unchanged for long enough, not empty, nobody is writing to it any more.
     pub fn poll(&mut self) -> Vec<String> {
-        // Liegt ein ueberwachter Ordner in einem anderen, ist der genaueste zustaendig (wie Ueberwacht.zu in ui/watch.js)
-        let alle: Vec<(String, bool)> = self.blicke.iter().map(|b| (ordner_key(&b.dir) + "\\", b.o.unter)).collect();
-        let mut neu = Vec::new();
-        for (i, b) in self.blicke.iter_mut().enumerate() {
-            let innen: Vec<_> = alle.iter().filter(|(d, _)| *d != alle[i].0 && d.starts_with(&alle[i].0)).collect();
-            let gesperrt: Vec<String> = b.o.ausser.iter().map(|a| a.replace('/', "\\").trim_matches('\\').to_lowercase()).filter(|a| !a.is_empty()).map(|a| format!("{}{a}\\", alle[i].0)).collect();
-            // Beides wird nur mitgefuehrt: was ein genauerer Ordner meldet, und was ausgeschlossen ist
-            let genauer = |p: &Path| (!innen.is_empty() || !gesperrt.is_empty()) && {
+        // If one watched folder is inside another, the closest one is in charge (ui/watch.js goes by the same rule)
+        let all: Vec<(String, bool)> = self.views.iter().map(|b| (folder_key(&b.dir) + "\\", b.o.subfolders)).collect();
+        let mut new = Vec::new();
+        for (i, b) in self.views.iter_mut().enumerate() {
+            let inner: Vec<_> = all.iter().filter(|(d, _)| *d != all[i].0 && d.starts_with(&all[i].0)).collect();
+            let blocked: Vec<String> = b.o.excluded.iter().map(|a| a.replace('/', "\\").trim_matches('\\').to_lowercase()).filter(|a| !a.is_empty()).map(|a| format!("{}{a}\\", all[i].0)).collect();
+            // Both are only tracked: what a closer folder reports, and what is excluded
+            let closer_folder = |p: &Path| (!inner.is_empty() || !blocked.is_empty()) && {
                 let k = key(p);
-                gesperrt.iter().any(|d| k.starts_with(d.as_str())) || innen.iter().any(|(d, unter)| k.strip_prefix(d.as_str()).is_some_and(|rest| *unter || !rest.contains('\\')))
+                blocked.iter().any(|d| k.starts_with(d.as_str())) || inner.iter().any(|(d, subfolders)| k.strip_prefix(d.as_str()).is_some_and(|rest| *subfolders || !rest.contains('\\')))
             };
-            self.geaendert |= b.blick(&genauer, &mut neu);
+            self.changed |= b.look(&closer_folder, &mut new);
         }
-        neu
+        new
     }
 
-    /// Ordner, die gerade nicht erreichbar sind
-    pub fn weg(&self) -> Vec<String> {
-        self.blicke.iter().filter(|b| b.weg).map(|b| b.o.pfad.clone()).collect()
+    /// Folders that can't be reached right now
+    pub fn away(&self) -> Vec<String> {
+        self.views.iter().filter(|b| b.away).map(|b| b.o.path.clone()).collect()
     }
 
-    pub fn stand(&mut self) -> Stand {
-        self.geaendert = false;
-        self.blicke.iter().filter_map(|b| {
-            let bekannt = if b.gesehen {
-                let mut dateien: Vec<_> = b.dateien.iter().filter(|(_, d)| d.bekannt).map(|(p, d)| (p.clone(), d.sig.0, d.sig.1)).collect();
-                dateien.sort();
-                Bekannt { unter: b.o.unter, dateien, blind: b.blind.clone() }
+    pub fn state(&mut self) -> State {
+        self.changed = false;
+        self.views.iter().filter_map(|b| {
+            let known = if b.seen {
+                let mut files: Vec<_> = b.files.iter().filter(|(_, d)| d.known).map(|(p, d)| (p.clone(), d.sig.0, d.sig.1)).collect();
+                files.sort();
+                Known { subfolders: b.o.subfolders, files, blind: b.blind.clone() }
             } else {
-                b.vorher.clone()?
+                b.before.clone()?
             };
-            Some((ordner_key(&b.dir), bekannt))
+            Some((folder_key(&b.dir), known))
         }).collect()
     }
 }
 
-fn ordner_key(p: &Path) -> String {
+fn folder_key(p: &Path) -> String {
     key(p).trim_end_matches('\\').to_string()
 }
 
-impl Blick {
-    /// Sieht nach und haengt Neues an `neu`. true = es ist etwas Bekanntes dazugekommen oder weggefallen.
-    fn blick(&mut self, genauer: &dyn Fn(&Path) -> bool, neu: &mut Vec<String>) -> bool {
-        if self.ruht_bis.is_some_and(|t| Instant::now() < t) {
+impl FolderView {
+    /// Checks and appends new ones to `new`. true = something known was added or went away.
+    fn look(&mut self, closer_folder: &dyn Fn(&Path) -> bool, new: &mut Vec<String>) -> bool {
+        if self.rests_until.is_some_and(|t| Instant::now() < t) {
             return false;
         }
         let start = Instant::now();
-        self.weg = !self.dir.is_dir();
-        self.ruht_bis = (self.weg && start.elapsed() > Duration::from_secs(1)).then(|| Instant::now() + PAUSE_WEG);
-        if self.weg {
-            return false; // Bestand behalten
+        self.away = !self.dir.is_dir();
+        self.rests_until = (self.away && start.elapsed() > Duration::from_secs(1)).then(|| Instant::now() + AWAY_PAUSE);
+        if self.away {
+            return false; // keep the inventory
         }
-        let (files, failed) = Watcher::list(&self.dir, self.o.unter);
-        if !self.gesehen && failed.contains(&self.dir) {
-            return false; // noch gar nicht lesbar: Bestand beim naechsten Mal aufnehmen
+        let (files, failed) = Watcher::list(&self.dir, self.o.subfolders);
+        if !self.seen && failed.contains(&self.dir) {
+            return false; // can't be read at all yet: take the inventory next time
         }
-        let da = |p: &Path| files.binary_search_by(|x| x.0.as_path().cmp(p)).is_ok();
-        let erstes = !std::mem::replace(&mut self.gesehen, true);
-        let mut anders = erstes;
-        let frisch = erstes && self.vorher.is_none(); // nichts gemerkt: alles, was da ist, ist Bestand
-        if let Some(b) = self.vorher.take() {
-            self.uebernimm(b, &files);
+        let there = |p: &Path| files.binary_search_by(|x| x.0.as_path().cmp(p)).is_ok();
+        let first_time = !std::mem::replace(&mut self.seen, true);
+        let mut differs = first_time;
+        let fresh = first_time && self.before.is_none(); // nothing remembered: everything that is there is inventory
+        if let Some(b) = self.before.take() {
+            self.take_over(b, &files);
         }
-        // geloescht und neu angelegt = neu; aus einem gerade nicht lesbaren Ordner ist nichts geloescht
-        self.dateien.retain(|p, d| {
-            let bleibt = da(p) || failed.iter().any(|f| p.starts_with(f));
-            anders |= !bleibt && d.bekannt;
-            bleibt
+        // deleted and created again = new; nothing was deleted from a folder that just can't be read
+        self.files.retain(|p, d| {
+            let stays = there(p) || failed.iter().any(|f| p.starts_with(f));
+            differs |= !stays && d.known;
+            stays
         });
-        let (still, jetzt_lesbar): (Vec<_>, Vec<_>) = std::mem::take(&mut self.blind).into_iter().partition(|b| failed.contains(b));
+        let (still, now_readable): (Vec<_>, Vec<_>) = std::mem::take(&mut self.blind).into_iter().partition(|b| failed.contains(b));
         self.blind = still;
-        if erstes {
-            let unbekannt = failed.into_iter().filter(|f| !self.blind.contains(f) && !self.dateien.keys().any(|p| p.starts_with(f))).collect::<Vec<_>>();
-            self.blind.extend(unbekannt);
+        if first_time {
+            let unknown = failed.into_iter().filter(|f| !self.blind.contains(f) && !self.files.keys().any(|p| p.starts_with(f))).collect::<Vec<_>>();
+            self.blind.extend(unknown);
         }
-        let warte = Duration::from_secs(self.o.warte);
-        for (p, rasch) in files {
-            // Bekannt und laut Ordnerliste unveraendert: nichts zu tun. Erst was anders aussieht, wird einzeln gefragt: Ueber eine NAS
-            // kostet jede Frage, und die Liste hinkt nach, solange noch jemand schreibt
-            if self.dateien.get(&p).is_some_and(|d| d.bekannt && d.sig == rasch) {
+        let wait_s = Duration::from_secs(self.o.wait_s);
+        for (p, listed) in files {
+            // Known and unchanged according to the folder listing: nothing to do. Only what looks different is asked for on its own: over a NAS
+            // every request costs time, and the listing lags behind while someone is still writing
+            if self.files.get(&p).is_some_and(|d| d.known && d.sig == listed) {
                 continue;
             }
-            let Some(sig) = (if frisch { Some(rasch) } else { sig(&p) }) else { continue };
-            let bestand = frisch || jetzt_lesbar.iter().any(|b| p.starts_with(b)) && !self.dateien.contains_key(&p);
-            // Fuer den genaueren Ordner und Ausgeschlossenes nur mitfuehren: Wird er abgemeldet oder wieder eingeschlossen, darf sein
-            // Inhalt hier nicht als neu gelten. Darum gehoert auch er in den gemerkten Bestand
-            if bestand || genauer(&p) {
-                anders |= bestand || self.dateien.get(&p).is_none_or(|d| !d.bekannt || d.sig != sig);
-                self.dateien.insert(p, Datei { sig, seit: Instant::now(), bekannt: true });
+            let Some(sig) = (if fresh { Some(listed) } else { sig(&p) }) else { continue };
+            let inventory = fresh || now_readable.iter().any(|b| p.starts_with(b)) && !self.files.contains_key(&p);
+            // For the closer folder and what is excluded, only track it: if it is removed or included again, its
+            // content must not count as new here. So it belongs in the remembered inventory, too
+            if inventory || closer_folder(&p) {
+                differs |= inventory || self.files.get(&p).is_none_or(|d| !d.known || d.sig != sig);
+                self.files.insert(p, WatchedFile { sig, since: Instant::now(), known: true });
                 continue;
             }
-            match self.dateien.get_mut(&p) {
+            match self.files.get_mut(&p) {
                 Some(d) if d.sig == sig => {
-                    if d.bekannt || sig.0 == 0 {
+                    if d.known || sig.0 == 0 {
                         continue;
                     }
-                    let eigen = is_own(&p, &sig); // darauf muss niemand warten
-                    if (eigen || d.seit.elapsed() >= warte) && !being_written(&p) {
-                        d.bekannt = true;
-                        anders = true;
-                        if !eigen {
-                            neu.push(p.to_string_lossy().into_owned());
+                    let own = is_own(&p, &sig); // nobody has to wait for that
+                    if (own || d.since.elapsed() >= wait_s) && !being_written(&p) {
+                        d.known = true;
+                        differs = true;
+                        if !own {
+                            new.push(p.to_string_lossy().into_owned());
                         }
                     }
                 }
                 _ => {
-                    self.dateien.insert(p, Datei { sig, seit: Instant::now(), bekannt: false });
+                    self.files.insert(p, WatchedFile { sig, since: Instant::now(), known: false });
                 }
             }
         }
-        anders
+        differs
     }
 
-    /// Bestand vom letzten Mal. Es zaehlt nur die Groesse, weil die Zeit auf manchen Sticks mit der Sommerzeit springt.
-    /// Was inzwischen nur umbenannt oder verschoben wurde (gleiche Groesse und Zeit wie etwas Verschwundenes), ist nicht neu.
-    fn uebernimm(&mut self, b: Bekannt, files: &[(PathBuf, Sig)]) {
-        let da = |p: &Path| files.binary_search_by(|x| x.0.as_path().cmp(p)).is_ok();
-        let alt: HashMap<&Path, u64> = b.dateien.iter().map(|(p, n, _)| (p.as_path(), *n)).collect();
-        let verschwunden: HashSet<Sig> = b.dateien.iter().filter(|(p, n, _)| *n > 0 && !da(p)).map(|(_, n, t)| (*n, *t)).collect();
-        let datei = |sig| Datei { sig, seit: Instant::now(), bekannt: true };
-        for (p, rasch) in files {
-            let Some(s) = (if alt.get(p.as_path()) == Some(&rasch.0) { Some(*rasch) } else { sig(p) }) else { continue };
-            if match alt.get(p.as_path()) { Some(n) => *n == s.0, None => verschwunden.contains(&s) } {
-                self.dateien.insert(p.clone(), datei(s));
+    /// Inventory from last time. Only the size counts, because on some USB sticks the time jumps with daylight saving.
+    /// What was only renamed or moved in the meantime (same size and time as something that disappeared) isn't new.
+    fn take_over(&mut self, b: Known, files: &[(PathBuf, Sig)]) {
+        let there = |p: &Path| files.binary_search_by(|x| x.0.as_path().cmp(p)).is_ok();
+        let old: HashMap<&Path, u64> = b.files.iter().map(|(p, n, _)| (p.as_path(), *n)).collect();
+        let vanished: HashSet<Sig> = b.files.iter().filter(|(p, n, _)| *n > 0 && !there(p)).map(|(_, n, t)| (*n, *t)).collect();
+        let file = |sig| WatchedFile { sig, since: Instant::now(), known: true };
+        for (p, listed) in files {
+            let Some(s) = (if old.get(p.as_path()) == Some(&listed.0) { Some(*listed) } else { sig(p) }) else { continue };
+            if match old.get(p.as_path()) { Some(n) => *n == s.0, None => vanished.contains(&s) } {
+                self.files.insert(p.clone(), file(s));
             }
         }
-        for (p, n, t) in &b.dateien {
-            if !da(p) {
-                self.dateien.insert(p.clone(), datei((*n, *t))); // faellt gleich weg, ausser sein Ordner ist gerade nicht lesbar
+        for (p, n, t) in &b.files {
+            if !there(p) {
+                self.files.insert(p.clone(), file((*n, *t))); // drops out right away, unless its folder can't be read right now
             }
         }
         self.blind = b.blind;
     }
 }
 
-/// Der laufende Beobachter; ein neuer Auftrag loest den alten ab.
+/// The running watcher; a new request replaces the old one.
 static CURRENT: Mutex<Option<Arc<()>>> = Mutex::new(None);
-/// Bestand des laufenden Beobachters. None = in diesem Programmlauf noch nie beobachtet, dann zaehlt die Datei.
-static STAND: Mutex<Option<Stand>> = Mutex::new(None);
+/// Inventory of the running watcher. None = never watched in this program run, then the file counts.
+static STATE: Mutex<Option<State>> = Mutex::new(None);
 
-fn lies(p: &Path) -> Stand {
+fn read_state(p: &Path) -> State {
     std::fs::read(p).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default()
 }
 
-fn schreib(p: &Path, s: &Stand) {
+fn save_state(p: &Path, s: &State) {
     let tmp = p.with_extension("neu");
     let Ok(t) = serde_json::to_vec(s) else { return };
     if std::fs::write(&tmp, t).is_ok() {
-        let _ = std::fs::rename(&tmp, p); // beim naechsten Mal wieder
+        let _ = std::fs::rename(&tmp, p); // again next time
     }
 }
 
-/// Ordner ab jetzt beobachten (leer = aufhoeren). `ablage`: Datei fuer den Bestand, None = nichts merken.
-/// Aendert sich nur eine Einstellung, geht es mit dem Bestand von eben weiter. Abgemeldete Ordner werden vergessen.
-pub fn set(ordner: Vec<Ordner>, ablage: Option<PathBuf>, melde: impl Fn(Meldung) + Send + 'static) {
+/// Watch these folders from now on (empty = stop). `store`: file for the inventory, None = remember nothing.
+/// If only a setting changes, it goes on with the inventory it just had. Folders that were removed are forgotten.
+pub fn set(folders: Vec<Folder>, store: Option<PathBuf>, report: impl Fn(Event) + Send + 'static) {
     let token = Arc::new(());
-    let mut vorher = {
-        let mut jetzt = CURRENT.lock().unwrap();
-        *jetzt = (!ordner.is_empty()).then(|| token.clone());
-        let mut stand = STAND.lock().unwrap();
-        let v = stand.take().unwrap_or_else(|| {
-            let mut v = ablage.as_deref().map(lies).unwrap_or_default();
-            v.retain(|k, _| ordner.iter().any(|o| o.nach && ordner_key(Path::new(&o.pfad)) == *k)); // ohne Nachholen faengt der Ordner frisch an
+    let mut before = {
+        let mut now = CURRENT.lock().unwrap();
+        *now = (!folders.is_empty()).then(|| token.clone());
+        let mut state = STATE.lock().unwrap();
+        let v = state.take().unwrap_or_else(|| {
+            let mut v = store.as_deref().map(read_state).unwrap_or_default();
+            v.retain(|k, _| folders.iter().any(|o| o.catch_up && folder_key(Path::new(&o.path)) == *k)); // without catching up the folder starts fresh
             v
         });
-        *stand = Some(v.clone());
+        *state = Some(v.clone());
         v
     };
-    vorher.retain(|k, _| ordner.iter().any(|o| ordner_key(Path::new(&o.pfad)) == *k));
-    if ordner.is_empty() {
-        *STAND.lock().unwrap() = Some(Stand::new());
-        if let Some(p) = ablage.filter(|p| p.exists()) {
-            schreib(&p, &vorher);
+    before.retain(|k, _| folders.iter().any(|o| folder_key(Path::new(&o.path)) == *k));
+    if folders.is_empty() {
+        *STATE.lock().unwrap() = Some(State::new());
+        if let Some(p) = store.filter(|p| p.exists()) {
+            save_state(&p, &before);
         }
         return;
     }
     std::thread::spawn(move || {
-        let mut w = Watcher::new(&ordner, vorher);
-        let (mut weg, mut ruhe) = (None, Duration::from_secs(2));
-        // Nur wer noch dran ist, darf den Bestand weitergeben. Sonst verschwaende, was ein abgeloester Beobachter eben fand
-        let sichern = |w: &mut Watcher| {
-            let jetzt = CURRENT.lock().unwrap();
-            if !jetzt.as_ref().is_some_and(|c| Arc::ptr_eq(c, &token)) {
+        let mut w = Watcher::new(&folders, before);
+        let (mut away, mut close_if_idle) = (None, Duration::from_secs(2));
+        // Only the current one may pass on the inventory. Otherwise what a replaced watcher just found would disappear
+        let save = |w: &mut Watcher| {
+            let now = CURRENT.lock().unwrap();
+            if !now.as_ref().is_some_and(|c| Arc::ptr_eq(c, &token)) {
                 return false;
             }
-            if w.geaendert {
-                let s = w.stand();
-                if let Some(p) = &ablage {
-                    schreib(p, &s);
+            if w.changed {
+                let s = w.state();
+                if let Some(p) = &store {
+                    save_state(p, &s);
                 }
-                *STAND.lock().unwrap() = Some(s);
+                *STATE.lock().unwrap() = Some(s);
             }
             true
         };
         loop {
-            if !sichern(&mut w) {
+            if !save(&mut w) {
                 return;
             }
-            let l = w.weg();
-            if weg.as_ref() != Some(&l) {
-                weg = Some(l.clone());
-                melde(Meldung::Weg(l));
+            let l = w.away();
+            if away.as_ref() != Some(&l) {
+                away = Some(l.clone());
+                report(Event::Away(l));
             }
-            std::thread::sleep(ruhe);
+            std::thread::sleep(close_if_idle);
             let start = Instant::now();
-            let neu = w.poll();
-            ruhe = start.elapsed().clamp(Duration::from_secs(2), Duration::from_secs(30)); // grosse Ordner auf einer NAS nicht pausenlos abfragen
-            if !neu.is_empty() {
-                if !sichern(&mut w) {
+            let new = w.poll();
+            close_if_idle = start.elapsed().clamp(Duration::from_secs(2), Duration::from_secs(30)); // don't query large folders on a NAS without a break
+            if !new.is_empty() {
+                if !save(&mut w) {
                     return;
                 }
-                melde(Meldung::Neu(neu));
+                report(Event::New(new));
             }
         }
     });
@@ -373,8 +376,8 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn ordner(d: &Path, unter: bool) -> Ordner {
-        Ordner { pfad: d.to_string_lossy().into_owned(), unter, warte: 0, nach: true, ausser: vec![] }
+    fn folder(d: &Path, subfolders: bool) -> Folder {
+        Folder { path: d.to_string_lossy().into_owned(), subfolders, wait_s: 0, catch_up: true, excluded: vec![] }
     }
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("g2p-wacht-{name}-{}", std::process::id()));
@@ -382,19 +385,19 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d
     }
-    fn namen(l: Vec<String>) -> Vec<String> {
+    fn names(l: Vec<String>) -> Vec<String> {
         let mut l: Vec<String> = l.iter().map(|p| Path::new(p).file_name().unwrap().to_string_lossy().into_owned()).collect();
         l.sort();
         l
     }
 
     #[test]
-    fn meldet_nur_fertige_neue_fremde_dateien() {
+    fn reports_only_finished_new_foreign_files() {
         let d = std::env::temp_dir().join(format!("g2p-watch-{}", std::process::id()));
         std::fs::create_dir_all(d.join("sub")).unwrap();
         std::fs::write(d.join("alt.mp4"), "x").unwrap();
-        let mut w = Watcher::new(&[ordner(&d, true)], Stand::new());
-        let mut flach = Watcher::new(&[ordner(&d, false)], Stand::new());
+        let mut w = Watcher::new(&[folder(&d, true)], State::new());
+        let mut flat = Watcher::new(&[folder(&d, false)], State::new());
         assert!(w.poll().is_empty());
 
         let p = d.join("sub").join("Aufnahme ü.mkv");
@@ -407,8 +410,8 @@ mod tests {
         assert!(w.poll().is_empty(), "Groesse hat sich gerade geaendert");
         assert_eq!(w.poll(), [p.to_string_lossy()]);
         assert!(w.poll().is_empty(), "nur einmal melden");
-        flach.poll();
-        assert!(flach.poll().is_empty(), "ohne Unterordner");
+        flat.poll();
+        assert!(flat.poll().is_empty(), "ohne Unterordner");
         std::fs::create_dir_all(d.join("GPU2Pass-Originale")).unwrap();
         std::fs::write(d.join("GPU2Pass-Originale").join("altes.mp4"), "x").unwrap();
         w.poll();
@@ -427,42 +430,42 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
-    /// Aus einem ausgeschlossenen Unterordner kommt nie etwas, auch nicht, nachdem er wieder dabei ist: Was bis dahin darin lag, ist Bestand.
+    /// Nothing ever comes from an excluded subfolder, not even after it is included again: what was in it until then is inventory.
     #[test]
-    fn ausgeschlossene_unterordner_melden_nichts() {
+    fn excluded_subfolders_report_nothing() {
         let d = temp("ausser");
         for s in ["Spiel", "Spiel\\Alt", "Spielzeug"] {
             std::fs::create_dir_all(d.join(s)).unwrap();
         }
-        let mut o = ordner(&d, true);
-        o.ausser = vec!["SPIEL/".into(), String::new()];
-        let mut w = Watcher::new(&[o.clone()], Stand::new());
-        w.stand();
+        let mut o = folder(&d, true);
+        o.excluded = vec!["SPIEL/".into(), String::new()];
+        let mut w = Watcher::new(&[o.clone()], State::new());
+        w.state();
         for s in ["a.mp4", "Spiel\\b.mp4", "Spiel\\Alt\\c.mp4", "Spielzeug\\d.mp4"] {
             std::fs::write(d.join(s), s).unwrap();
         }
         assert!(w.poll().is_empty());
-        assert!(w.geaendert, "auch Ausgeschlossenes kommt in den Bestand");
-        assert_eq!(namen(w.poll()), ["a.mp4", "d.mp4"], "nur der ganze Name zaehlt, alles darunter auch");
-        // Neustart mit Nachholen, der Ordner ist noch ausgeschlossen
-        let stand = w.stand();
+        assert!(w.changed, "auch Ausgeschlossenes kommt in den Bestand");
+        assert_eq!(names(w.poll()), ["a.mp4", "d.mp4"], "nur der ganze Name zaehlt, alles darunter auch");
+        // Restart with catching up, the folder is still excluded
+        let state = w.state();
         std::fs::write(d.join("Spiel\\e.mp4"), "waehrend GPU2Pass zu war").unwrap();
-        let mut w = Watcher::new(&[o.clone()], stand);
+        let mut w = Watcher::new(&[o.clone()], state);
         assert!(w.poll().is_empty() && w.poll().is_empty());
-        // wieder eingeschlossen: nichts davon ist neu, was danach kommt schon
-        let stand = w.stand();
-        o.ausser.clear();
-        let mut w = Watcher::new(&[o], stand);
+        // included again: none of it is new, what comes after that is
+        let state = w.state();
+        o.excluded.clear();
+        let mut w = Watcher::new(&[o], state);
         assert!(w.poll().is_empty() && w.poll().is_empty(), "sonst wuerde der ganze Ordner auf einmal verarbeitet");
         std::fs::write(d.join("Spiel\\f.mp4"), "neu").unwrap();
         w.poll();
-        assert_eq!(namen(w.poll()), ["f.mp4"]);
+        assert_eq!(names(w.poll()), ["f.mp4"]);
         std::fs::remove_dir_all(d).unwrap();
     }
 
-    /// Netzlaufwerk kurz weg, Ordner gerade nicht lesbar: der Bestand darf danach nicht als neu gelten.
+    /// Network drive gone for a moment, folder can't be read right now: the inventory must not count as new afterwards.
     #[test]
-    fn unlesbarer_ordner_meldet_den_bestand_nicht_neu() {
+    fn unreadable_folder_does_not_report_its_inventory_as_new() {
         let d = std::env::temp_dir().join(format!("g2p-watch-weg-{}", std::process::id()));
         let sub = d.join("sub");
         std::fs::create_dir_all(&sub).unwrap();
@@ -474,8 +477,8 @@ mod tests {
             c.arg(&sub).args(if on { ["/deny", "*S-1-1-0:(RD)"] } else { ["/remove:d", "*S-1-1-0"] });
             ff::run(None, c).unwrap();
         };
-        let ordner = [ordner(&d, true)];
-        let mut w = Watcher::new(&ordner, Stand::new());
+        let folders = [folder(&d, true)];
+        let mut w = Watcher::new(&folders, State::new());
         lock(true);
         assert!(std::fs::read_dir(&sub).is_err(), "Sperre wirkt nicht");
         w.poll();
@@ -483,9 +486,9 @@ mod tests {
         std::fs::write(sub.join("neu.mp4"), "neu").unwrap();
         w.poll();
         let found = w.poll();
-        // Schon beim ersten Blick unlesbar: was dort liegt, ist beim ersten Lesen Bestand und nicht neu
+        // Unreadable at the very first look: what is there is inventory at the first reading and not new
         lock(true);
-        let mut late = Watcher::new(&ordner, Stand::new());
+        let mut late = Watcher::new(&folders, State::new());
         lock(false);
         late.poll();
         let late_found = late.poll();
@@ -494,60 +497,60 @@ mod tests {
         assert!(late_found.is_empty(), "{late_found:?}");
     }
 
-    /// Zweimal gleich gesehen heisst fertig: der erste Blick steckt in `new`, der zweite hier.
-    fn naechster_start(o: &[Ordner], stand: Stand) -> (Watcher, Vec<String>) {
-        let stand: Stand = serde_json::from_slice(&serde_json::to_vec(&stand).unwrap()).unwrap(); // wie ueber die Datei
-        let mut w = Watcher::new(o, stand);
-        let neu = namen(w.poll());
-        (w, neu)
+    /// Seen the same twice means finished: the first look is in `new`, the second one here.
+    fn next_start(o: &[Folder], state: State) -> (Watcher, Vec<String>) {
+        let state: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(); // as if through the file
+        let mut w = Watcher::new(o, state);
+        let new = names(w.poll());
+        (w, new)
     }
 
     #[test]
-    fn holt_nach_was_dazukam_aber_nie_den_bestand() {
+    fn catches_up_on_new_files_but_never_on_the_inventory() {
         let d = temp("nach");
-        let schreib = |n: &str, t: &str| std::fs::write(d.join(n), t).unwrap();
-        schreib("alt.mp4", "alter clip");
-        schreib("umbenannt.mp4", "noch ein alter");
-        schreib("gewachsen.mp4", "kurz");
+        let save_state = |n: &str, t: &str| std::fs::write(d.join(n), t).unwrap();
+        save_state("alt.mp4", "alter clip");
+        save_state("umbenannt.mp4", "noch ein alter");
+        save_state("gewachsen.mp4", "kurz");
         std::fs::create_dir_all(d.join("sub")).unwrap();
-        let o = [ordner(&d, true)];
-        let mut w = Watcher::new(&o, Stand::new());
-        assert!(w.poll().is_empty() && w.geaendert, "Bestand ist nicht neu, will aber gemerkt werden");
-        let stand = w.stand();
-        assert!(!w.geaendert);
+        let o = [folder(&d, true)];
+        let mut w = Watcher::new(&o, State::new());
+        assert!(w.poll().is_empty() && w.changed, "Bestand ist nicht neu, will aber gemerkt werden");
+        let state = w.state();
+        assert!(!w.changed);
 
-        // GPU2Pass ist zu: eine kommt dazu, eine zieht um, eine wird ueberschrieben, eine bekommt nur eine andere Zeit
-        schreib("neu.mp4", "aufgenommen");
+        // The program is closed: one is added, one moves, one is overwritten, one only gets another time
+        save_state("neu.mp4", "aufgenommen");
         std::fs::rename(d.join("umbenannt.mp4"), d.join("sub").join("besser.mp4")).unwrap();
-        schreib("gewachsen.mp4", "viel laenger als vorher");
+        save_state("gewachsen.mp4", "viel laenger als vorher");
         std::fs::File::options().write(true).open(d.join("alt.mp4")).unwrap().set_modified(std::time::SystemTime::now() + Duration::from_secs(3600)).unwrap();
-        let (mut w, neu) = naechster_start(&o, stand);
-        assert_eq!(neu, ["gewachsen.mp4", "neu.mp4"]);
-        let (_, neu) = naechster_start(&o, w.stand());
-        assert!(neu.is_empty(), "nur einmal: {neu:?}");
+        let (mut w, new) = next_start(&o, state);
+        assert_eq!(new, ["gewachsen.mp4", "neu.mp4"]);
+        let (_, new) = next_start(&o, w.state());
+        assert!(new.is_empty(), "nur einmal: {new:?}");
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn was_noch_wartet_geht_beim_beenden_nicht_verloren() {
+    fn what_still_waits_is_not_lost_when_quitting() {
         let d = temp("warte");
-        let mut o = [ordner(&d, false)];
-        o[0].warte = 3600;
-        let mut w = Watcher::new(&o, Stand::new());
+        let mut o = [folder(&d, false)];
+        o[0].wait_s = 3600;
+        let mut w = Watcher::new(&o, State::new());
         std::fs::write(d.join("a.mp4"), "x").unwrap();
         assert!(w.poll().is_empty() && w.poll().is_empty() && w.poll().is_empty(), "Wartezeit ist noch nicht um");
-        o[0].warte = 0;
-        let (_, neu) = naechster_start(&o, w.stand());
-        assert_eq!(neu, ["a.mp4"]);
+        o[0].wait_s = 0;
+        let (_, new) = next_start(&o, w.state());
+        assert_eq!(new, ["a.mp4"]);
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn wartezeit_zaehlt_ab_der_letzten_aenderung() {
+    fn waiting_time_counts_from_the_last_change() {
         let d = temp("ruhe");
-        let mut o = [ordner(&d, false)];
-        o[0].warte = 1;
-        let mut w = Watcher::new(&o, Stand::new());
+        let mut o = [folder(&d, false)];
+        o[0].wait_s = 1;
+        let mut w = Watcher::new(&o, State::new());
         std::fs::write(d.join("a.mp4"), "x").unwrap();
         w.poll();
         std::thread::sleep(Duration::from_millis(700));
@@ -556,63 +559,63 @@ mod tests {
         std::thread::sleep(Duration::from_millis(700));
         assert!(w.poll().is_empty(), "nach der Aenderung faengt es neu an");
         std::thread::sleep(Duration::from_millis(400));
-        assert_eq!(namen(w.poll()), ["a.mp4"]);
+        assert_eq!(names(w.poll()), ["a.mp4"]);
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn neue_unterordner_und_abgemeldete_ordner_sind_bestand() {
+    fn new_subfolders_and_removed_folders_are_inventory() {
         let d = temp("unter");
         let sub = d.join("Spiele");
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(sub.join("alt.mp4"), "x").unwrap();
-        let mut flach = Watcher::new(&[ordner(&d, false)], Stand::new());
-        let (_, neu) = naechster_start(&[ordner(&d, true)], flach.stand());
-        assert!(neu.is_empty(), "Unterordner dazugenommen: {neu:?}");
+        let mut flat = Watcher::new(&[folder(&d, false)], State::new());
+        let (_, new) = next_start(&[folder(&d, true)], flat.state());
+        assert!(new.is_empty(), "Unterordner dazugenommen: {new:?}");
 
-        // Beide ueberwacht: gemeldet wird einmal, auch bei anderer Schreibweise
-        let innen = Ordner { pfad: sub.to_string_lossy().to_uppercase(), ..ordner(&sub, true) };
-        let mut beide = Watcher::new(&[ordner(&d, true), innen], Stand::new());
+        // Both watched: reported once, also with another spelling
+        let inner = Folder { path: sub.to_string_lossy().to_uppercase(), ..folder(&sub, true) };
+        let mut both = Watcher::new(&[folder(&d, true), inner], State::new());
         std::fs::write(sub.join("neu.mp4"), "xy").unwrap();
         std::fs::write(d.join("oben.mp4"), "xyz").unwrap();
-        beide.poll();
-        assert_eq!(namen(beide.poll()), ["neu.mp4", "oben.mp4"]);
-        let mut stand = beide.stand();
-        stand.remove(&ordner_key(&sub));
-        let (_, neu) = naechster_start(&[ordner(&d, true)], stand);
-        assert!(neu.is_empty(), "der innere wurde abgemeldet: {neu:?}");
+        both.poll();
+        assert_eq!(names(both.poll()), ["neu.mp4", "oben.mp4"]);
+        let mut state = both.state();
+        state.remove(&folder_key(&sub));
+        let (_, new) = next_start(&[folder(&d, true)], state);
+        assert!(new.is_empty(), "der innere wurde abgemeldet: {new:?}");
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn nicht_erreichbarer_ordner_behaelt_seinen_bestand() {
+    fn unreachable_folder_keeps_its_inventory() {
         let d = temp("weg");
         std::fs::write(d.join("alt.mp4"), "alt").unwrap();
-        let o = [ordner(&d, true)];
-        let stand = Watcher::new(&o, Stand::new()).stand();
-        let fort = d.with_extension("fort");
-        std::fs::rename(&d, &fort).unwrap();
-        let mut w = Watcher::new(&o, stand.clone());
-        assert_eq!(w.weg(), [o[0].pfad.clone()]);
-        assert_eq!(w.stand(), stand, "auch nach einem Lauf ohne das Laufwerk");
-        std::fs::write(fort.join("neu.mp4"), "neu!").unwrap();
-        std::fs::rename(&fort, &d).unwrap();
+        let o = [folder(&d, true)];
+        let state = Watcher::new(&o, State::new()).state();
+        let elsewhere = d.with_extension("fort");
+        std::fs::rename(&d, &elsewhere).unwrap();
+        let mut w = Watcher::new(&o, state.clone());
+        assert_eq!(w.away(), [o[0].path.clone()]);
+        assert_eq!(w.state(), state, "auch nach einem Lauf ohne das Laufwerk");
+        std::fs::write(elsewhere.join("neu.mp4"), "neu!").unwrap();
+        std::fs::rename(&elsewhere, &d).unwrap();
         w.poll();
-        assert_eq!(namen(w.poll()), ["neu.mp4"]);
-        assert!(w.weg().is_empty());
+        assert_eq!(names(w.poll()), ["neu.mp4"]);
+        assert!(w.away().is_empty());
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn stand_ueberlebt_eine_kaputte_datei() {
+    fn state_survives_a_broken_file() {
         let d = temp("datei");
         let p = d.join("watched.json");
-        assert!(lies(&p).is_empty());
+        assert!(read_state(&p).is_empty());
         std::fs::write(&p, "{kaputt").unwrap();
-        assert!(lies(&p).is_empty());
-        let s = Stand::from([("d:\\clips".to_string(), Bekannt { unter: true, dateien: vec![("D:\\Clips\\ü.mp4".into(), 5, 7)], blind: vec![] })]);
-        schreib(&p, &s);
-        assert_eq!(lies(&p), s);
+        assert!(read_state(&p).is_empty());
+        let s = State::from([("d:\\clips".to_string(), Known { subfolders: true, files: vec![("D:\\Clips\\ü.mp4".into(), 5, 7)], blind: vec![] })]);
+        save_state(&p, &s);
+        assert_eq!(read_state(&p), s);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

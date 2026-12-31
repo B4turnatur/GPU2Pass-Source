@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// SSIMULACRA 2 on the card, for the live quality control (ssimu2.h starts these kernels, bauen.bat compiles them to PTX).
+// SSIMULACRA 2 on the card, for the live quality control (ssimu2.h starts these kernels, build.bat compiles them to PTX).
 // Written after the reference by Jon Sneyers, Cloudinary (BSD, github.com/cloudinary/ssimulacra2) and the XYB colour space of
 // libjxl (BSD). Differences: the blur is a real Gaussian cut off after five pixels instead of the recursive one of libjxl, and
 // everything is calculated in float. Pictures come straight from decoder and encoder, nothing leaves the card but the sums.

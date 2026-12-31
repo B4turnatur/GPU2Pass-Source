@@ -1,8 +1,8 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Vorläufiger Start aus kurzen AV1-Bildgruppen. Die vollständige Analyse
-//! entscheidet wie bisher über die tatsächlichen Szenen und Qualitätsstufen.
+//! Provisional start from short AV1 groups of pictures. The complete analysis
+//! still decides about the real scenes and quality levels.
 use super::*;
 
 type Measurement = (u64, (f64, f64, f64, f64));
@@ -40,14 +40,14 @@ impl Pending {
     }
 
     pub(super) fn confirm(self, sc: &Scene, preset: &str, cq: f64) -> Option<Measurement> {
-        // Auch bei einer abweichenden CQ erst auf den Schreiber warten.
+        // Wait for the writer first, even with a different CQ.
         let result = self.rx.recv().ok()?.ok()?;
         (self.range == sc.range && self.preset == preset && self.cq == cq).then_some(result)
     }
 }
 
-// Empfindlichere Schnitterkennung erhöht die Kosten einer Fehlprognose.
-// Eigene Schnittparameter verwenden weiter den durchgehenden Scan.
+// A more sensitive cut detection makes a wrong prediction more expensive.
+// Custom cut parameters still use the continuous scan.
 fn standard_scan(min: f64, max: f64, threshold: f64) -> bool {
     min == 2. && max == 10. && threshold == 8.
 }
@@ -97,9 +97,9 @@ impl Smart<'_> {
         let mut drops = Vec::new();
         for (k, g) in keys.windows(2).enumerate() {
             let (a, b) = (g[0], g[1]);
-            // Gleichmäßige Stichprobe für die Bewegung. Große Zwischenbilder
-            // zusätzlich bis zum verdächtigen Paket ab dem Keyframe dekodieren.
-            // Bei einem frühen Kandidaten auch die vorige Gruppe behalten.
+            // Even sample for the motion. Also decode large frames in between,
+            // from the key frame up to the suspicious packet.
+            // With an early candidate keep the previous group, too.
             let sample = k % 5 == 4;
             let end = if sample || (b + 1 < n && packets[b + 1].size >= limit) {
                 b
@@ -182,7 +182,7 @@ impl Smart<'_> {
                 && mv.len() <= map.len()
             {
                 let i = map[mv.len() - 1].0;
-                // scdet vergleicht zwei Differenzen. Über Lücken hinweg sind sie ungültig.
+                // scdet compares two differences. Across gaps they are invalid.
                 if i == map[mv.len() - 3].0 + 2 && self.t(i) - self.t(0) >= cfg.min_scene {
                     cut = Some(i);
                 }
