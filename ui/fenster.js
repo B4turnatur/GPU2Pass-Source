@@ -104,8 +104,9 @@ const Danach = (() => {
 // ───────── Fertige Dateien mit der Maus herausziehen ─────────
 const Ziehen = (() => {
   let an = false, zug = null;
-  async function los(files) {
-    const paths = fertige(files).flatMap(f => f.result.outputs);
+  const los = files => pfade(fertige(files).flatMap(f => f.result.outputs));
+  /** Dateien aus dem Fenster in ein anderes Programm ziehen. Es entsteht immer eine Kopie, das Original bleibt liegen. */
+  async function pfade(paths) {
     if (an || !paths.length) return false;
     an = true;
     try { if (await invoke('drag_files', { paths })) toast(paths.length === 1 ? 'Datei abgelegt.' : `${paths.length} Dateien abgelegt.`); } catch (e) { toast(e, true); }
@@ -123,5 +124,5 @@ const Ziehen = (() => {
   window.addEventListener('pointerup', () => { zug = null; });
   /** Zeile der Liste über den Rand des Fensters gezogen: fertige Dateien wandern hinaus statt umzusortieren. */
   const hinaus = (ev, f) => (ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight) && fertige(dragged(f)).length > 0;
-  return { los, hinaus, get an() { return an; } };
+  return { los, pfade, hinaus, get an() { return an; } };
 })();
