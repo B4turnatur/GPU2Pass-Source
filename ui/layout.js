@@ -146,25 +146,25 @@ applyColumns();
 // Single pictures may be made side by side: requested ones first, then the rows visible in the list.
 // They are kept on the disk, so they are there at once after the next start.
 const pictureUrl = p => `url("${fileUrl(p).replace(/["\\\n]/g, encodeURIComponent)}")`;
-const pictureQueue = { laeuft: false, bestellt: [], zuSehen: new Set(), einzeln: [], offen: 0 };
-const getPictures = (f, n) => new Promise((ok, bad) => { pictureQueue[n === 1 ? 'einzeln' : 'bestellt'].push({ f, n, ok, bad }); n === 1 ? pumpPosters() : pumpStrips(); });
+const pictureQueue = { running: false, series: [], visible: new Set(), single: [], active: 0 };
+const getPictures = (f, n) => new Promise((ok, bad) => { pictureQueue[n === 1 ? 'single' : 'series'].push({ f, n, ok, bad }); n === 1 ? pumpPosters() : pumpStrips(); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function callThumbs(path, n) {
   for (let i = 0; ; i++) try { return await invoke('thumbs', { path, n }); } catch (e) { if (i >= 2 || !/Abgebrochen/.test(e)) throw e; await sleep(400); }
 }
 async function pumpStrips() {
-  if (pictureQueue.laeuft) return;
-  pictureQueue.laeuft = true;
-  try { for (let b; (b = pictureQueue.bestellt.shift());) await callThumbs(b.f.path, b.n).then(b.ok, b.bad); } finally { pictureQueue.laeuft = false; }
+  if (pictureQueue.running) return;
+  pictureQueue.running = true;
+  try { for (let b; (b = pictureQueue.series.shift());) await callThumbs(b.f.path, b.n).then(b.ok, b.bad); } finally { pictureQueue.running = false; }
 }
 const POSTERS_AT_ONCE = clamp(Math.floor((navigator.hardwareConcurrency || 8) / 2), 4, 12);
 function pumpPosters() {
   const atWork = () => state.running || !!extra.current; // do not get in the way of running work: then one after the other, with a break
-  while (pictureQueue.offen < (atWork() ? 1 : POSTERS_AT_ONCE)) {
-    const b = pictureQueue.einzeln.shift(), f = b ? null : S.app.poster && has('thumbs') ? state.files.find(x => pictureQueue.zuSehen.has(x.id) && !posterOf(x) && !x.posterMissing && !x.posterLoading && x.info.duration >= 0.5) : null;
+  while (pictureQueue.active < (atWork() ? 1 : POSTERS_AT_ONCE)) {
+    const b = pictureQueue.single.shift(), f = b ? null : S.app.poster && has('thumbs') ? state.files.find(x => pictureQueue.visible.has(x.id) && !posterOf(x) && !x.posterMissing && !x.posterLoading && x.info.duration >= 0.5) : null;
     if (!b && !f) return;
-    pictureQueue.offen++;
-    (b ? callThumbs(b.f.path, 1).then(b.ok, b.bad) : poster(f)).finally(async () => { if (atWork()) await sleep(400); pictureQueue.offen--; pumpPosters(); });
+    pictureQueue.active++;
+    (b ? callThumbs(b.f.path, 1).then(b.ok, b.bad) : poster(f)).finally(async () => { if (atWork()) await sleep(400); pictureQueue.active--; pumpPosters(); });
   }
 }
 async function poster(f) {
@@ -179,7 +179,7 @@ function paintPoster(f) {
   if (el) el.style.backgroundImage = p ? pictureUrl(p) : '';
 }
 const posterObserver = new IntersectionObserver(list => {
-  for (const e of list) pictureQueue.zuSehen[e.isIntersecting ? 'add' : 'delete'](e.target.dataset.id);
+  for (const e of list) pictureQueue.visible[e.isIntersecting ? 'add' : 'delete'](e.target.dataset.id);
   clearTimeout(posterObserver.timer);
   posterObserver.timer = setTimeout(pumpPosters, 120); // scrolling quickly does not start anything
 }, { root: $('#queue-list'), rootMargin: '100%' }); // one page ahead, then everything is there while scrolling

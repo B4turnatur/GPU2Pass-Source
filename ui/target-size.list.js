@@ -192,7 +192,7 @@ const SizeList = (() => {
   }
   function paint() {
     if (!hooks.mbText) return;
-    L.male();
+    L.paint();
     const done = all.filter(e => e.stand === 'fertig'), long = all.filter(e => e.rat?.art === 'zu_lang' && e.stand === 'offen').length;
     foot.innerHTML = reading ? 'Videos werden gelesen …' : !all.length ? '' : `<span>${all.length} ${all.length === 1 ? 'Video' : 'Videos'} · ${fmtBytes(all.reduce((n, e) => n + e.info.groesse, 0))}</span>${done.length ? ` · <b>${done.length} fertig</b>` : ''}${long ? ` · <span class="schlecht">${long} zu lang</span>` : ''}${replaceable().length ? `<button type="button" class="btn small" data-gl="ersetzen" title="Alle fertigen Originale durch ihre Ergebnisse ersetzen. Vorher siehst du, welche.">${replaceable().length === 1 ? 'Original ersetzen …' : `${replaceable().length} Originale ersetzen …`}</button>` : ''}`;
     box.hidden = !all.length && !reading;
@@ -224,7 +224,7 @@ const SizeList = (() => {
   async function place(paths) { const l = await add(paths); if (l.length && (!active || active.stand === 'fertig')) hooks.show(l[0]); return l; }
   /** Finished ones whose original is still there. "Fits already" has no result of its own. */
   const replaceable = (l = all) => batch ? [] : l.filter(e => e.stand === 'fertig' && !e.ersetzt && pathKey(e.ergebnis.pfad) !== pathKey(e.pfad));
-  const replaceOriginals = l => Replace.open(replaceable(l).map(e => ({ orig: e.pfad, neu: e.ergebnis.pfad, vorher: e.info.groesse })), { hinweis: 'Auf Wunschgröße gebrachte Videos sind fürs Verschicken gedacht und sehen oft schwächer aus als das Original.', fertig: () => { if (active?.ersetzt) hooks.show(active); paint(); } });
+  const replaceOriginals = l => Replace.open(replaceable(l).map(e => ({ orig: e.pfad, neu: e.ergebnis.pfad, vorher: e.info.groesse })), { note: 'Auf Wunschgröße gebrachte Videos sind fürs Verschicken gedacht und sehen oft schwächer aus als das Original.', done: () => { if (active?.ersetzt) hooks.show(active); paint(); } });
   const copyFiles = l => invoke('copy_files', { paths: l.map(e => e.ergebnis.pfad) }).then(() => toast(l.length === 1 ? 'Liegt in der Zwischenablage. Mit Strg+V einfügen.' : 'Alle liegen in der Zwischenablage. Mit Strg+V einfügen.')).catch(e => toast(e, true));
   /** Read a folder again: add what is new, drop what has disappeared. '' = all dropped ones. */
   async function refresh(path = '') {

@@ -36,7 +36,7 @@ const Replace = (() => {
   d.addEventListener('cancel', ev => { if (working) ev.preventDefault(); }); // halfway through it would be unclear what has already been replaced
   const videos = n => `${fmtNum(n, 0)} ${n === 1 ? 'Video' : 'Videos'}`, head = t => `<div class="dlg-head"><h2 id="er-titel">${t}</h2><button class="btn small" data-zu>Schließen</button></div>`;
   /** `list` = pairs, `hinweis` = sentence at the top, for example for target size. `fertig(pairs)` runs afterwards with everything that was replaced. */
-  async function open(list, { hinweis: note = '', fertig: done = () => {} } = {}) {
+  async function open(list, { note: note = '', done: done = () => {} } = {}) {
     if ($('dialog[open]')) return;
     const pairs = list.filter(x => x.orig && x.neu && pathKey(x.orig) !== pathKey(x.neu)).map(x => ({ ...x }));
     if (!pairs.length) return toast('Hier gibt es nichts zu ersetzen.');

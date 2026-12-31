@@ -128,7 +128,7 @@ const FolderVideos = (() => {
   const shownItems = () => allHere().filter(FILTER.find(x => x[0] === filter)[2]).filter(x => search.toLowerCase().split(/\s+/).every(w => x.p.toLowerCase().includes(w))).sort(SORT[sort][1]);
   const selected = () => (folder.get(currentFolder?.pfad)?.l || []).filter(x => selection.has(x.k));
   /** What the buttons at the top mean: the selection, otherwise everything from the folder or the chosen subfolder. What the settings leave out does not count on its own. */
-  function inReach() {
+  function meant() {
     const w = selected(), l = w.length ? w : allHere(), have = running(), isFree = x => !['running', 'queued'].includes(have.get(x.k)?.status);
     return { offen: l.filter(x => x.art === 'offen' && x.g && isFree(x) && (w.length || !x.aus)), replaceable: l.filter(x => x.art === 'original' && isFree(x)) };
   }
@@ -145,15 +145,15 @@ const FolderVideos = (() => {
     const here = allHere(), have = running(), n = k => here.filter(FILTER.find(x => x[0] === k)[2]).length;
     if (filter !== 'alle' && !n(filter)) filter = 'alle';
     for (const k of selection) if (!z.l.some(x => x.k === k)) selection.delete(k);
-    const l = shownItems(), w = selected(), { offen: pending, replaceable: replaceableOnes } = inReach(), toolbar = box.querySelector('.ov-leiste'), actionBar = box.querySelector('.ov-tun');
+    const l = shownItems(), w = selected(), { offen: pending, replaceable: replaceable } = meant(), toolbar = box.querySelector('.ov-leiste'), actionBar = box.querySelector('.ov-tun');
     const set = (el, html) => { if (el.stand !== html) { const focused = el.contains(document.activeElement) && document.activeElement.dataset.ov; el.innerHTML = el.stand = html; if (focused) el.querySelector(`[data-ov="${focused}"]`)?.focus(); } };
     set(toolbar, `${branch ? `<button class="btn small ov-zweig" data-ov="ganz" title="Wieder den ganzen Ordner zeigen">${nameHere()}${picture('M7 7l10 10M17 7L7 17')}</button>` : ''}<div class="seg tight" role="group" aria-label="Anzeige">${FILTER.filter(([k]) => k === 'alle' || n(k)).map(([k, t]) => `<button data-ov="${k}" class="${filter === k ? 'on' : ''}" aria-pressed="${filter === k}">${t} <span class="pr-n">${fmtNum(n(k), 0)}</span></button>`).join('')}</div>
       <select data-ov="sort" aria-label="Reihenfolge">${Object.entries(SORT).map(([k, [t]]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <button class="icon" data-ov="neu" title="Ordner neu lesen" aria-label="Ordner neu lesen">${picture('M19 8a8 8 0 10.700 6M19.500 3.500V8H15')}</button>`);
     const sum = (w.length ? w : here).reduce((a, x) => a + (x.g || 0), 0);
     set(actionBar, `<p>${w.length ? `<b>${`${fmtNum(w.length, 0)} gewählt`}</b> <span>${fmtBytes(sum)}</span><button class="btn ghost small" data-ov="keine">Auswahl aufheben</button>` : z.liest && !z.r ? `<span>${z.alle ? `${fmtNum(z.von, 0)} von ${fmtNum(z.alle, 0)} Videos gelesen …` : 'Der Ordner wird gelesen …'}</span>` : `<span>${FolderCheck.videos(here.length)}</span> <span>${fmtBytes(sum)}</span>`}</p>
-      ${pending.length ? `<button class="btn" data-ov="liste" title="In die Liste bei „Verkleinern“ legen, mit den Einstellungen dieses Ordners. Gestartet wird noch nichts.">In die Liste legen</button><button class="btn${replaceableOnes.length ? '' : ' primary'}" data-ov="los" title="Mit den Einstellungen dieses Ordners, gleich jetzt">${pending.length === 1 ? 'Verarbeiten' : `${fmtNum(pending.length, 0)} verarbeiten`}</button>` : ''}
-      ${replaceableOnes.length ? `<button class="btn primary" data-ov="ersetzen" title="Die Originale durch ihre fertigen Ergebnisse ersetzen. Vorher siehst du, welche.">${replaceableOnes.length === 1 ? 'Original ersetzen …' : `${w.length || replaceableOnes.length < 3 ? '' : 'Alle '}${fmtNum(replaceableOnes.length, 0)} Originale ersetzen …`}</button>` : ''}`);
+      ${pending.length ? `<button class="btn" data-ov="liste" title="In die Liste bei „Verkleinern“ legen, mit den Einstellungen dieses Ordners. Gestartet wird noch nichts.">In die Liste legen</button><button class="btn${replaceable.length ? '' : ' primary'}" data-ov="los" title="Mit den Einstellungen dieses Ordners, gleich jetzt">${pending.length === 1 ? 'Verarbeiten' : `${fmtNum(pending.length, 0)} verarbeiten`}</button>` : ''}
+      ${replaceable.length ? `<button class="btn primary" data-ov="ersetzen" title="Die Originale durch ihre fertigen Ergebnisse ersetzen. Vorher siehst du, welche.">${replaceable.length === 1 ? 'Original ersetzen …' : `${w.length || replaceable.length < 3 ? '' : 'Alle '}${fmtNum(replaceable.length, 0)} Originale ersetzen …`}</button>` : ''}`);
     const run = box.querySelector('.ov-raster'), row = l.slice(0, limit).map(x => {
       x.poster = poster.get(x.k);
       const c = cards.get(x.k) || { el: document.createElement('div'), html: '' }, html = card(x, have.get(x.k)), on = selection.has(x.k);
@@ -210,20 +210,20 @@ const FolderVideos = (() => {
     await start(next);
     paint();
   }
-  const replaceOriginals = l => Replace.open(FolderCheck.pairs(l), { fertig: () => { selection.clear(); stale(); } });
+  const replaceOriginals = l => Replace.open(FolderCheck.pairs(l), { done: () => { selection.clear(); stale(); } });
   const compare = x => openCompare({ a: x.p, b: x.pfad, fpsA: x.i.fps || 30, sizeA: x.g, sizeB: x.neu || 0, title: basename(x.p), t: x.i.duration * .3 });
   function contextMenu(x, n, y, viaKey) {
     if (!selection.has(x.k)) { selection = new Set([x.k]); anchor = x.k; paint(); }
-    const w = selected(), { offen: pending, replaceable: replaceableOnes } = inReach();
+    const w = selected(), { offen: pending, replaceable: replaceable } = meant();
     menu(n, y, ListKit.fileEntries(w.map(asFile), { x: n, y, viaKey, ...withFiles, compare: w.length === 1 && x.art === 'original' && (() => compare(x)), remove: null,
-      first: [pending.length > 0 && { label: 'Jetzt verarbeiten', fn: () => process(pending, true) }, pending.length > 0 && { label: 'Nur in die Liste legen', fn: () => process(pending, false) }, replaceableOnes.length > 0 && { label: replaceableOnes.length === 1 ? 'Original ersetzen …' : 'Originale ersetzen …', fn: () => replaceOriginals(replaceableOnes) }] }), viaKey);
+      first: [pending.length > 0 && { label: 'Jetzt verarbeiten', fn: () => process(pending, true) }, pending.length > 0 && { label: 'Nur in die Liste legen', fn: () => process(pending, false) }, replaceable.length > 0 && { label: replaceable.length === 1 ? 'Original ersetzen …' : 'Originale ersetzen …', fn: () => replaceOriginals(replaceable) }] }), viaKey);
   }
   /** A picture as a file, the way list-kit.js and files.js know it. */
   const asFile = x => ({ path: x.p, info: { ...x.i, name: basename(x.p), size: x.g || 0 }, x }), withFiles = { play: l => play(l[0].x), result: f => f.x.pfad || '' };
   /** Selecting as in Explorer: click, Ctrl+click, Shift+click. */
-  function pick(k, { strg: ctrl = false, um: by = false } = {}) {
+  function pick(k, { ctrl: ctrl = false, shift: shift = false } = {}) {
     const l = shownItems().map(x => x.k), a = l.indexOf(anchor), b = l.indexOf(k);
-    if (by && a >= 0) selection = new Set([...ctrl ? selection : [], ...l.slice(Math.min(a, b), Math.max(a, b) + 1)]);
+    if (shift && a >= 0) selection = new Set([...ctrl ? selection : [], ...l.slice(Math.min(a, b), Math.max(a, b) + 1)]);
     else { if (ctrl) selection.has(k) ? selection.delete(k) : selection.add(k); else selection = new Set([k]); anchor = k; }
     paint();
   }
@@ -236,10 +236,10 @@ const FolderVideos = (() => {
     box.addEventListener('click', ev => {
       const b = ev.target.closest('[data-ov]:not(select)'), x = from(ev.target), ov = b?.dataset.ov;
       if (ov && FILTER.some(f => f[0] === ov)) { filter = ov; limit = PAGE; return paint(); }
-      if (ov) return { ganz: () => { showBranch(''); Watch.paintList(); }, neu: () => read(currentFolder), keine: () => { selection.clear(); paint(); }, mehr: () => { limit += PAGE; paint(); }, liste: () => process(inReach().offen, false), los: () => process(inReach().offen, true), ersetzen: () => replaceOriginals(inReach().replaceable) }[ov]?.();
+      if (ov) return { ganz: () => { showBranch(''); Watch.paintList(); }, neu: () => read(currentFolder), keine: () => { selection.clear(); paint(); }, mehr: () => { limit += PAGE; paint(); }, liste: () => process(meant().offen, false), los: () => process(meant().offen, true), ersetzen: () => replaceOriginals(meant().replaceable) }[ov]?.();
       if (!x) { if (selection.size && !ev.target.closest('.ov-kopf')) { selection.clear(); paint(); } return; }
       if (ev.target.closest('.ov-los')) return play(x);
-      pick(x.k, { strg: ev.ctrlKey || ev.metaKey || !!ev.target.closest('.ov-haken'), um: ev.shiftKey });
+      pick(x.k, { ctrl: ev.ctrlKey || ev.metaKey || !!ev.target.closest('.ov-haken'), shift: ev.shiftKey });
       cards.get(x.k)?.el.focus({ preventScroll: true });
     });
     ListKit.draggable(box, on => { const x = from(on); if (!x) return []; if (!selection.has(x.k)) pick(x.k); return selected().map(y => ({ path: y.p, raus: y.pfad })); });
@@ -250,9 +250,9 @@ const FolderVideos = (() => {
       if (!x || ev.altKey) return;
       const l = shownItems().slice(0, limit), i = l.findIndex(y => y.k === x.k), wide = getComputedStyle(box.querySelector('.ov-raster')).gridTemplateColumns.split(' ').length;
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + wide, ArrowUp: i - wide, Home: 0, End: l.length - 1 }[ev.key], key = ev.key.toLowerCase();
-      const fn = to !== undefined ? () => { const y = l[to]; if (!y) return; if (ev.shiftKey && !anchor) anchor = x.k; pick(y.k, { um: ev.shiftKey }); cards.get(y.k)?.el.focus(); }
+      const fn = to !== undefined ? () => { const y = l[to]; if (!y) return; if (ev.shiftKey && !anchor) anchor = x.k; pick(y.k, { shift: ev.shiftKey }); cards.get(y.k)?.el.focus(); }
         : ctrl && key === 'a' ? () => { selection = new Set(shownItems().map(y => y.k)); paint(); }
-        : ctrl ? null : { ' ': () => pick(x.k, { strg: true }), Escape: selection.size ? () => { selection.clear(); paint(); } : null, }[ev.key];
+        : ctrl ? null : { ' ': () => pick(x.k, { ctrl: true }), Escape: selection.size ? () => { selection.clear(); paint(); } : null, }[ev.key];
       if (!fn) { if (!selection.has(x.k)) pick(x.k); const w = selected(); return void ListKit.onKey(ev, w.map(asFile), { ...withFiles, compare: w.length === 1 && x.art === 'original' && (() => compare(x)), search: () => box.querySelector('.ov-suche').focus(), refresh: () => read(currentFolder), pasteInto: () => dirname(x.p) }); }
       ev.preventDefault(); ev.stopPropagation();
       fn();

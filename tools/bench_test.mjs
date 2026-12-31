@@ -57,12 +57,12 @@ assert.ok(z.length === 10 && z.every(t => t >= 0 && t < 100) && new Set(z.map(t 
 
 // Bitrate: 1000 bytes in every quarter of a second are 32 kbit/s, the empty second half counts as such
 const d = { dauer: 4, schritt: 0.25, teile: [...Array(8).fill(1000), ...Array(8).fill(0)] };
-assert.equal(R.guess(d, 1, 1), 32000);
-assert.equal(R.guess(d, 2, 1), 16000);
-assert.equal(R.guess(d, 0, 1), 32000, 'only what is there at the edge');
-assert.equal(R.guess(d, 3.5, 1), 0);
-assert.equal(R.guess(d, 9, 1), null);
-assert.equal(R.guess(d, 2, 4) * 4 / 8, 8000, 'all bytes');
+assert.equal(R.rateAt(d, 1, 1), 32000);
+assert.equal(R.rateAt(d, 2, 1), 16000);
+assert.equal(R.rateAt(d, 0, 1), 32000, 'only what is there at the edge');
+assert.equal(R.rateAt(d, 3.5, 1), 0);
+assert.equal(R.rateAt(d, 9, 1), null);
+assert.equal(R.rateAt(d, 2, 4) * 4 / 8, 8000, 'all bytes');
 
 const lauf = { karte: { name: 'NVIDIA GeForce RTX 3060', treiber: '610.10', speicher_gb: 12, version: '1.0.0' }, zeilen: [{ codec: 'av1', hoehe: 1080, fehlt: true },
   { codec: 'hevc', hoehe: 1080, mal: 5.04, sekunden: 2.78, turbo: true, karte: { speicher: 4 * 2 ** 30, last: 40.2, encoder: null } }, { codec: 'h264', hoehe: 1440, fehler: 'boom' }] };

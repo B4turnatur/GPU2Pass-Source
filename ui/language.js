@@ -125,7 +125,7 @@ const Language = (() => {
   }
   const observer = new MutationObserver(process);
   const revert = () => tree(document.documentElement, n => { const m = TEXT_MEMO.get(n); if (m && n.data === m.en) n.data = m.de; }, (el, a) => { const m = ATTR_MEMO.get(el)?.[a]; if (m && el.getAttribute(a) === m.en) el.setAttribute(a, m.de); });
-  /** Language of Windows: from the app (src/sprache.rs), in a browser the language of that one. */
+  /** Language of Windows: from the app (src/language.rs), in a browser the language of that one. */
   const fromWindows = () => /^de/i.test(window.__WINDOWS_SPRACHE__ || navigator.language) ? 'de' : 'en';
   /** 'auto' (like Windows), 'de' or 'en'. Takes effect at once; the event "language" on the window follows. */
   function setLanguage(next) {

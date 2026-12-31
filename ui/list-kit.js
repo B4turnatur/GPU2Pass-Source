@@ -16,7 +16,7 @@ const ListKit = (() => {
 
   // ───────── Head: the same buttons in the same order everywhere ─────────
   /** `n` = what there is here. A click reports as `data-norm` = dateien (files) | ordner (folder) | mehr (more). */
-  const buttons = ({ dateien: files = true, ordner: folder = true, mehr: more = true, moreTitle = 'Sortieren, aufräumen' } = {}) => `<div class="head-btns">
+  const buttons = ({ files: files = true, folder: folder = true, more: more = true, moreTitle = 'Sortieren, aufräumen' } = {}) => `<div class="head-btns">
       ${files ? `<button type="button" class="btn small" data-norm="dateien" title="Videodateien auswählen (Strg+O)" aria-label="Dateien dazulegen">${svg(ICONS.dateien)}<span>Dateien</span></button>` : ''}
       ${folder ? `<button type="button" class="btn small" data-norm="ordner" title="Einen ganzen Ordner dazulegen (Strg+Umschalt+O)" aria-label="Ordner dazulegen">${svg(ICONS.ordnerDazu)}<span>Ordner</span></button>` : ''}
       ${more ? `<button type="button" class="btn ghost small" data-norm="mehr" title="${moreTitle}" aria-label="${moreTitle}" aria-haspopup="menu">${dots}</button>` : ''}</div>`;
@@ -26,9 +26,9 @@ const ListKit = (() => {
   const numbers = z => `${z.fehler ? `<i class="err">${number(z.fehler)}<s>&nbsp;${Language.t(z.errorWord || 'Fehler')}</s></i>` : ''}${z.fertig ? `<i class="ok">${svg(ICONS.haken)}${number(z.fertig)}</i>` : ''}${z.fertig && z.offen ? `<i>${number(z.offen)}<s>&nbsp;${Language.t('offen')}</s></i>` : z.fertig ? '' : `<i>${z.n ? number(z.n) : ''}</i>`}`;
   const summary = z => [`${number(z.n)} ${z.n === 1 ? 'Datei' : 'Dateien'}`, z.fertig && `${number(z.fertig)} fertig`, z.offen && z.fertig && `${number(z.offen)} offen`, z.fehler && `${number(z.fehler)} ${z.errorWord || 'Fehler'}`, z.bytes && fmtBytes(z.bytes)].filter(Boolean).join(' · ');
   /** Content of the row. `haupt` = the dropped folder itself: two lines, with size. `klapp` = there is something to unfold. */
-  function folderRow({ name, eigen: own = true, pfad: path = '', haupt: main = false, klapp: foldable = true, z = { n: 0 }, klein: small = '', attr = '', auf: open = false, an: on = false, tab = -1 }) {
+  function folderRow({ name, own: own = true, path: path = '', isRoot: isRoot = false, foldable: foldable = true, z = { n: 0 }, small: small = '', attr = '', open: open = false, on: on = false, tab = -1 }) {
     const t = own ? ' translate="no"' : '';
-    return `<button type="button" class="q-falt${foldable ? '' : ' fest'}${on ? ' an' : ''}" data-pfad="${esc(path)}" ${attr} aria-expanded="${!!open}"${on ? ' aria-current="true"' : ''} tabindex="${tab}" title="${esc([path, summary(z)].filter(Boolean).join('\n'))}">${svg(ICONS.pfeil)}${svg(ICONS.ordner)}<b${t}>${esc(name)}</b>${main && z.bytes ? `<em>${fmtBytes(z.bytes)}</em>` : ''}<span>${small || (main && z.n && !z.fertig && !z.fehler ? `<i>${Language.t(nFiles(z.n))}</i>` : numbers(z))}</span></button>`;
+    return `<button type="button" class="q-falt${foldable ? '' : ' fest'}${on ? ' an' : ''}" data-pfad="${esc(path)}" ${attr} aria-expanded="${!!open}"${on ? ' aria-current="true"' : ''} tabindex="${tab}" title="${esc([path, summary(z)].filter(Boolean).join('\n'))}">${svg(ICONS.pfeil)}${svg(ICONS.ordner)}<b${t}>${esc(name)}</b>${isRoot && z.bytes ? `<em>${fmtBytes(z.bytes)}</em>` : ''}<span>${small || (isRoot && z.n && !z.fertig && !z.fehler ? `<i>${Language.t(nFiles(z.n))}</i>` : numbers(z))}</span></button>`;
   }
   const moreButton = attr => `<button type="button" class="icon mini q-mehr" ${attr} tabindex="-1" aria-haspopup="menu" title="Aktionen für diesen Ordner" aria-label="Aktionen für diesen Ordner">${dots}</button>`;
 
@@ -72,7 +72,7 @@ const ListKit = (() => {
   /** `o` = { path, name, files: all of them inside }, `c` as above, plus select(), sortEntries: entries for the submenu, refresh(), foldEntries */
   function folderEntries(o, c) {
     const { x, y, viaKey } = c, l = o.files, p = noSlash(o.path), k = pathKey(p), locked = !!c.locked, nodeOf = { pfad: p, titel: o.name };
-    const watched = p && S.app.watch_dirs.some(w => inside(k, pathKey(noSlash(w.pfad)))), knows = p && Library.M.merk.ordner.some(w => inside(k, pathKey(noSlash(w))));
+    const watched = p && S.app.watch_dirs.some(w => inside(k, pathKey(noSlash(w.pfad)))), knows = p && Library.M.memo.ordner.some(w => inside(k, pathKey(noSlash(w))));
     return [
       ...(c.first || []), '-',
       c.select && { label: `Alle auswählen (${number(l.length)})`, off: !l.length, fn: c.select },
@@ -223,7 +223,7 @@ const ListKit = (() => {
       };
       const branch = n => {
         const open = !closed.has(n.k) || !!text, h = heads.get(n.k) || { el: document.createElement('div'), html: '' };
-        const html = folderRow({ name: n.name, pfad: n.pfad, haupt: !n.tiefe, z: n.z, auf: open, attr: `data-knoten="${esc(n.k)}"` }) + moreButton(`data-knotenmenue="${esc(n.k)}"`);
+        const html = folderRow({ name: n.name, path: n.pfad, isRoot: !n.tiefe, z: n.z, open: open, attr: `data-knoten="${esc(n.k)}"` }) + moreButton(`data-knotenmenue="${esc(n.k)}"`);
         if (h.html !== html) h.el.innerHTML = h.html = html;
         h.el.className = `q-kopf no-kopf${n.tiefe ? ' no-unter' : ''}`;
         h.el.style.setProperty('--tiefe', Math.min(3, n.tiefe));
@@ -253,11 +253,11 @@ const ListKit = (() => {
     const foldAll = on => { for (const n of allNodes(root)) on ? closed.add(n.k) : closed.delete(n.k); save(); paint(); };
     const sortBy = k => { sort = k; save(); paint(); };
     const sortMenu = () => SORT.map(([k, t]) => ({ label: `${sort === k ? '✓ ' : ''}${t}`, fn: () => sortBy(k) }));
-    function pick(e, { strg: ctrl = false, um: by = false, nimm: pick = true } = {}) {
+    function only(e, { ctrl: ctrl = false, shift: shift = false, only: only = true } = {}) {
       const id = A.id(e), l = visibleEntries().map(A.id), a = l.indexOf(anchor), b = l.indexOf(id);
-      if (by && a >= 0) selection = new Set([...ctrl ? selection : [], ...l.slice(Math.min(a, b), Math.max(a, b) + 1)]);
+      if (shift && a >= 0) selection = new Set([...ctrl ? selection : [], ...l.slice(Math.min(a, b), Math.max(a, b) + 1)]);
       else { if (ctrl) { if (!selection.size && A.activeId?.() && A.activeId() !== id) selection.add(A.activeId()); selection.has(id) ? selection.delete(id) : selection.add(id); } else selection = new Set([id]); anchor = id; }
-      if (pick && !ctrl && !by) A.open?.(e);
+      if (only && !ctrl && !shift) A.open?.(e);
       paint();
     }
     const takeAll = l => { selection = new Set(l.map(A.id)); paint(); };
@@ -298,7 +298,7 @@ const ListKit = (() => {
       if (b?.dataset.knotenmenue) return folderMenu(b.dataset.knotenmenue, r.left, r.bottom + 4, !byMouse);
       if (b?.dataset.knoten !== undefined) { const k = b.dataset.knoten; closed.has(k) ? closed.delete(k) : closed.add(k); save(); return paint(); }
       if (b?.matches('.q-x') && e) return A.remove([e]);
-      if (e) { pick(e, { strg: ev.ctrlKey, um: ev.shiftKey }); rowEls.get(A.id(e))?.el.focus({ preventScroll: true }); } else if (selection.size && listEl === ev.target) { selection.clear(); paint(); }
+      if (e) { only(e, { ctrl: ev.ctrlKey, shift: ev.shiftKey }); rowEls.get(A.id(e))?.el.focus({ preventScroll: true }); } else if (selection.size && listEl === ev.target) { selection.clear(); paint(); }
     });
     draggable(listEl, on => {
       const e = find(on.closest('[data-id]')?.dataset.id);
@@ -327,10 +327,10 @@ const ListKit = (() => {
         ev.preventDefault(); ev.stopPropagation();
         const z = order[to], target = find(z?.dataset.id);
         if (!z) return;
-        if (target) { if (ev.shiftKey && !anchor && e) anchor = A.id(e); pick(target, { um: ev.shiftKey }); rowEls.get(A.id(target))?.el.focus(); } else z.focus();
+        if (target) { if (ev.shiftKey && !anchor && e) anchor = A.id(e); only(target, { shift: ev.shiftKey }); rowEls.get(A.id(target))?.el.focus(); } else z.focus();
         return;
       }
-      if (ev.key === ' ' && e) { ev.preventDefault(); ev.stopPropagation(); return pick(e, { strg: true }); }
+      if (ev.key === ' ' && e) { ev.preventDefault(); ev.stopPropagation(); return only(e, { ctrl: true }); }
       if (ev.key === 'Escape' && selection.size > 1) { ev.preventDefault(); ev.stopPropagation(); selection.clear(); return paint(); }
       if (n && ['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(ev.key)) {
         ev.preventDefault(); ev.stopPropagation();
@@ -343,7 +343,7 @@ const ListKit = (() => {
       if (n && ev.key === 'Delete') { ev.preventDefault(); ev.stopPropagation(); return A.remove(allIn(n)); }
       onKey(ev, l.map(asFile), { ...c, compare: can ? c.compare : null, locked: A.locked?.(l), remove: () => A.remove(l), selectAll: () => takeAll(visibleEntries()), search: toSearch, addFiles: A.addFiles, addFolder: A.addFolder, refresh: A.refresh && (() => A.refresh(n ? n.pfad : '')), pasteInto: () => n ? n.pfad : l[0] ? dirname(A.path(l[0])) : '' });
     });
-    return { male: paint, el: id => rowEls.get(id)?.el, baum: () => root };
+    return { paint: paint, el: id => rowEls.get(id)?.el, tree: () => root };
   }
   return { ICONS, svg, buttons, folderRow, numbers, moreButton, fileEntries, folderEntries, onKey, draggable, rootAfter, allNodes, listView };
 })();

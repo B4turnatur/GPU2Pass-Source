@@ -115,7 +115,7 @@ const FolderCheck = (() => {
       if (!b || b.dataset.zu !== undefined) return;
       if (b.dataset.art) { kind = b.dataset.art; d.querySelector('.pr-liste').scrollTop = 0; return paint(); }
       if (b.dataset.i) { const x = r[kind][b.dataset.i]; return invoke('reveal', { path: x.pfad || x.p }); }
-      if (b.dataset.ersetzen !== undefined) { d.close(); return Replace.open(pairs(r.original), { fertig: () => FolderVideos.stale() }); }
+      if (b.dataset.ersetzen !== undefined) { d.close(); return Replace.open(pairs(r.original), { done: () => FolderVideos.stale() }); }
       if (b.dataset.los !== undefined) {
         d.close();
         showArea('video');

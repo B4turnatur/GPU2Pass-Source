@@ -324,17 +324,17 @@ function runAgain(f) {
   start([f]);
 }
 /** Result for saving: of the scenes only what the comparison and the bitrate graph show, and only until `space.szenen` is used up (the storage is small). */
-function slim(r, space) {
+function slim(r, room) {
   if (!r.smart) return r;
-  const l = r.smart.scenes || [], round = v => Math.round(v * 1000) / 1000, fits = l.length <= space.szenen;
-  if (fits) space.szenen -= l.length;
+  const l = r.smart.scenes || [], round = v => Math.round(v * 1000) / 1000, fits = l.length <= room.szenen;
+  if (fits) room.szenen -= l.length;
   return { ...r, smart: { ...r.smart, scenes: fits ? l.map(s => ({ start_s: round(s.start_s), dauer_s: round(s.dauer_s), cq: s.cq, vmaf: round(s.vmaf), ...(s.metric && { metric: s.metric }), ...(s.vmaf_window != null && { vmaf_window: round(s.vmaf_window) }) })) : [] } };
 }
 /** The list for saving in the app or as a file (queue-file.js). */
 function queueToSave() {
-  const space = { szenen: 6000 }; // around 400 KB
+  const room = { szenen: 6000 }; // around 400 KB
   return state.files.map(f => ({ path: f.path, root: f.root, segs: isWhole(f) ? [] : f.segs, custom: f.custom, off: f.off, fassung: f.fassung, farbe: f.farbe || undefined, notiz: f.notiz || undefined, vorrang: f.vorrang || undefined, zeit: f.zeit, wo: f.wo, danach: f.danach || undefined, auto: f.auto || f.wo && ['queued', 'running'].includes(f.status) || undefined,
-    geo: isNoGeo(f.geo) ? undefined : f.geo, done: f.status === 'done' && f.result ? { result: slim(f.result, space), job: f.job } : undefined }));
+    geo: isNoGeo(f.geo) ? undefined : f.geo, done: f.status === 'done' && f.result ? { result: slim(f.result, room), job: f.job } : undefined }));
 }
 function saveQueue(now) {
   if (!state.loaded) return;
@@ -1309,10 +1309,10 @@ function probeDone() {
   endRun();
   render();
   if (!d?.ok) { if (d && !d.cancelled) { toast(d.error, true); log('Probe', d.error); } return; }
-  const r = d.result, guess = r.out_bytes * 8 / p.len / 1e6;
-  log('Probe', `${fmtNum(p.len)} s ab ${fmtTime(p.a)} → ${fmtBytes(r.out_bytes)} (${fmtNum(guess)} Mbit/s)${r.smart ? ` · ${scoreText(r.smart, r.smart.vmaf_mean)}` : ''}`);
+  const r = d.result, rate = r.out_bytes * 8 / p.len / 1e6;
+  log('Probe', `${fmtNum(p.len)} s ab ${fmtTime(p.a)} → ${fmtBytes(r.out_bytes)} (${fmtNum(rate)} Mbit/s)${r.smart ? ` · ${scoreText(r.smart, r.smart.vmaf_mean)}` : ''}`);
   openCompare({ a: p.f.path, b: p.out, fpsA: p.f.info.fps || 30, map: t => p.a + t * p.info.speed, speed: p.info.speed, geo: p.info.geo, scenes: r.smart?.scenes, sizeA: 0, sizeB: r.out_bytes,
-    title: `Probe · ${p.f.info.name}`, tagB: `Probe · ${fmtNum(guess)} Mbit/s${r.smart ? ` · ${scoreText(r.smart, r.smart.vmaf_mean)}` : ''}`,
+    title: `Probe · ${p.f.info.name}`, tagB: `Probe · ${fmtNum(rate)} Mbit/s${r.smart ? ` · ${scoreText(r.smart, r.smart.vmaf_mean)}` : ''}`,
     tagA: p.f.info.bitrate ? `Original · ${fmtNum(p.f.info.bitrate / 1e6)} Mbit/s` : 'Original' });
 }
 
@@ -1426,8 +1426,8 @@ function cmpTick(now) {
       if (Math.abs(cmpSync.drift) > 0.012) cmpSync.fix = true;
       else if (Math.abs(cmpSync.drift) < 0.003) cmpSync.fix = false;
     }
-    const guess = cmp.speed * cvb.playbackRate * (cmpSync.fix ? (cmpSync.drift > 0 ? 1.02 : 0.98) : 1);
-    if (cva.playbackRate !== guess) cva.playbackRate = guess;
+    const rate = cmp.speed * cvb.playbackRate * (cmpSync.fix ? (cmpSync.drift > 0 ? 1.02 : 0.98) : 1);
+    if (cva.playbackRate !== rate) cva.playbackRate = rate;
   }
   // Update the display only about 10 times a second: redrawing with every frame costs smooth playback on fast screens
   if (now - cmpSync.shown > 100) { cmpSync.shown = now; cmpPaint(); }

@@ -29,9 +29,9 @@ const movable = a => a.id !== 'einstellungen';
 const groupOf = id => { const i = AREA_GROUPS.findIndex(g => g.includes(id)); return i < 0 ? AREA_GROUPS.length : i; };
 /** All areas in the order of the bar; `all` = also the hidden ones. */
 function areaOrder(all = false) {
-  const own = S.app.leiste_folge, standard = AREA_GROUPS.flat(), space = (l, id) => { const i = l.indexOf(id); return i < 0 ? 99 : i; };
+  const own = S.app.leiste_folge, standard = AREA_GROUPS.flat(), rank = (l, id) => { const i = l.indexOf(id); return i < 0 ? 99 : i; };
   // An area that is new goes to the end of an order of one's own
-  const l = [...areas].sort((a, b) => (a.id === 'einstellungen') - (b.id === 'einstellungen') || space(own, a.id) - space(own, b.id) || space(standard, a.id) - space(standard, b.id));
+  const l = [...areas].sort((a, b) => (a.id === 'einstellungen') - (b.id === 'einstellungen') || rank(own, a.id) - rank(own, b.id) || rank(standard, a.id) - rank(standard, b.id));
   return all ? l : l.filter(a => FIXED_AREAS.includes(a.id) || !S.app.leiste_weg.includes(a.id));
 }
 const numberedAreas = () => areaOrder().filter(a => movable(a));

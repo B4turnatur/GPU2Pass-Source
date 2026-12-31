@@ -9,12 +9,12 @@
  * An area with pages on the left and a search above them that goes through all pages.
  * `onSwitch(next, old)` runs after switching, `beforeSearch()` fills fields that would otherwise only be filled when opened.
  */
-function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, erste: firstOne, wechsel: onSwitch = () => {}, vorSuche: beforeSearch = () => {} }) {
+function pagedArea({ box, nav, scroller: scroller, field: field, empty: empty, KEY, first: first, onSwitch: onSwitch = () => {}, beforeSearch: beforeSearch = () => {} }) {
   const pages = [...box.querySelectorAll('.ein-teil')], buttons = [...nav.querySelectorAll('button')], knows = id => pages.some(s => s.dataset.seite === id);
-  let current = knows(load(KEY)) ? load(KEY) : firstOne;
+  let current = knows(load(KEY)) ? load(KEY) : first;
   const name = id => Language.raw(nav.querySelector(`[data-seite="${id}"] span`));
   function paint() {
-    if (pages.find(s => s.dataset.seite === current).hidden) current = firstOne; // this app cannot do that part
+    if (pages.find(s => s.dataset.seite === current).hidden) current = first; // this app cannot do that part
     const searching = !!field.value.trim();
     for (const s of pages) s.classList.toggle('on', s.dataset.seite === current);
     for (const k of buttons) if (!searching && k.dataset.seite === current) k.setAttribute('aria-current', 'page'); else k.removeAttribute('aria-current');
@@ -72,16 +72,16 @@ function pagedArea({ box, nav, lauf: scroller, feld: field, leer: empty, KEY, er
     field.value = ''; search();
     return true;
   }
-  return { kennt: knows, name, male: paint, seite: page, suche: search, treffer: hits, onKey, knoepfe: () => buttons.filter(k => !k.hidden), get jetzt() { return current; } };
+  return { knows: knows, name, paint: paint, page: page, search: search, hits: hits, onKey, buttons: () => buttons.filter(k => !k.hidden), get current() { return current; } };
 }
 
 const SettingsArea = (() => {
   $('#btn-web').onclick = openWebsite;
   $('#btn-author').onclick = () => page('author');
   $('#btn-home').onclick = () => page('home');
-  const field = $('#ein-suche'), B = pagedArea({ box: $('#ansicht-einstellungen'), nav: $('#ein-nav'), lauf: $('#ein-lauf'), feld: field, leer: $('#ein-leer'), KEY: 'gpu2pass.einstellungen.v1', erste: 'allgemein' }), { suche: search } = B;
+  const field = $('#ein-suche'), B = pagedArea({ box: $('#ansicht-einstellungen'), nav: $('#ein-nav'), scroller: $('#ein-lauf'), field: field, empty: $('#ein-leer'), KEY: 'gpu2pass.einstellungen.v1', first: 'allgemein' }), { search: search } = B;
   let before = 'video';
-  const page = id => B.seite(id);
+  const page = id => B.page(id);
   /** Open the area, on a certain page if wanted. */
   function open(id) { if (id) page(id); showArea('einstellungen'); }
   function find(q) { field.value = q; showArea('einstellungen'); search(); field.focus(); }
@@ -89,6 +89,6 @@ const SettingsArea = (() => {
     keys: [['Strg + F', 'Einstellung suchen'], ['↑ / ↓', 'Seite wechseln'], ['Esc', 'zurück zum letzten Bereich']],
     onKey(ev) { if (B.onKey(ev)) return true; if (ev.key !== 'Escape') return false; showArea(before); return true; } });
   $('#btn-tasten').onclick = () => showKeys();
-  Palette.source(() => B.knoepfe().map(k => ({ group: 'Einstellungen', text: `Einstellungen: ${B.name(k.dataset.seite)}`, hints: 'Optionen Programm', fn: () => open(k.dataset.seite) })));
-  return { open, hits: B.treffer, find, name: B.name, set previous(id) { before = id; } };
+  Palette.source(() => B.buttons().map(k => ({ group: 'Einstellungen', text: `Einstellungen: ${B.name(k.dataset.seite)}`, hints: 'Optionen Programm', fn: () => open(k.dataset.seite) })));
+  return { open, hits: B.hits, find, name: B.name, set previous(id) { before = id; } };
 })();

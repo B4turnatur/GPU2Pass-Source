@@ -8,7 +8,7 @@ const Playback = (() => {
   const KEY = 'gpu2pass.wiedergabe.v1', SPEEDS_CMP = [0.25, 0.5, 1, 1.5, 2], AROUND_S = 2; // AROUND_S: repeat so many seconds before and after the spot
   const W = merge({ laut: 100, stumm: false }, load(KEY));
   W.laut = clamp(+W.laut || 0, 0, 100);
-  let speed_ = 1, source = 'b', previewLoop = false, piece = null, idleTimer = 0;
+  let pace = 1, source = 'b', previewLoop = false, piece = null, idleTimer = 0;
   const fullscreen = () => document.fullscreenElement;
 
   // ───────── Volume ─────────
@@ -109,9 +109,9 @@ const Playback = (() => {
 
   // ───────── Only in the comparison: speed, audio source, A/B ─────────
   $('#cmp-tempo').innerHTML = SPEEDS_CMP.map(x => `<option value="${x}">${String(x).replace('.', ',')}×</option>`).join('');
-  function setSpeed(x) { speed_ = x; $('#cmp-tempo').value = x; if (cmp.playing) cvb.playbackRate = x; }
+  function setSpeed(x) { pace = x; $('#cmp-tempo').value = x; if (cmp.playing) cvb.playbackRate = x; }
   $('#cmp-tempo').onchange = ev => setSpeed(+ev.target.value);
-  const faster = d => setSpeed(SPEEDS_CMP[clamp(SPEEDS_CMP.indexOf(speed_) + d, 0, SPEEDS_CMP.length - 1)]);
+  const faster = d => setSpeed(SPEEDS_CMP[clamp(SPEEDS_CMP.indexOf(pace) + d, 0, SPEEDS_CMP.length - 1)]);
   function audio(q = source === 'a' ? 'b' : 'a') { source = q; $$('#cmp-ton button').forEach(b => { b.classList.toggle('on', b.dataset.v === q); b.setAttribute('aria-pressed', b.dataset.v === q); }); applyVolume(); }
   $('#cmp-ton').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) audio(b.dataset.v); });
   /** Show the whole original or the whole result: switching back and forth is the best way to notice differences. */
@@ -132,5 +132,5 @@ const Playback = (() => {
   Palette.source(() => currentArea !== 'video' || !cur() ? [] : [{ group: 'Vorschau', text: 'Vollbild', hints: 'ganzer Bildschirm groß', fn: toggleFull }, { group: 'Vorschau', text: 'Bereich wiederholen', hints: 'Schleife loop', fn: loop }]);
   applyVolume();
   paintLoop();
-  return { toggleFull, muted, louder, SPEEDS: SPEEDS_CMP, loopBack, speed: () => speed_ };
+  return { toggleFull, muted, louder, SPEEDS: SPEEDS_CMP, loopBack, speed: () => pace };
 })();

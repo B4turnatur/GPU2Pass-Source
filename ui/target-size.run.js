@@ -30,18 +30,18 @@ const SizeRun = (() => {
     if (!a.still && !showsItself()) toast(a.kopieren ? 'Liegt in der Zwischenablage. Mit Strg+V einfügen.' : 'Gespeichert.', false, { label: 'Zeigen', fn: () => invoke('reveal', { path: path }) });
     a.ende({ pfad: path });
   }
-  async function give(a) {
+  async function prepare(a) {
     const r = await callModule('groesse', 'vorschau', a.plan).catch(e => ({ fehler: e }));
     if (r.fehler) return failed(a, r.fehler);
     if (r.art === 'original') return done(a, a.pfad); // nothing to encode, works next to other work
     queue.push(a);
-    due();
+    runNext();
     if (a.still || showsItself()) return;
     const ahead = running === a ? '' : running?.name || state.files.find(f => f.status === 'running')?.info.name || extra.current?.titel;
     toast(running === a ? 'Wird klein gemacht …' : ahead ? `Kommt gleich nach „${ahead}“ dran.` : 'Kommt gleich dran.');
   }
   /** The next one, as soon as nothing else is encoding. */
-  async function due() {
+  async function runNext() {
     if (!queue.length || running || extra.current || state.probe || start.busy) return;
     if (state.running) {
       if (!halt && !state.hold && !state.run?.join) { halt = true; state.hold = 'groesse'; rest = []; render(); }
@@ -53,7 +53,7 @@ const SizeRun = (() => {
       if (r) await done(a, r.outputs[0]); else a.ende({});
     } catch (e) { failed(a, e); }
     running = null;
-    if (queue.length) return due();
+    if (queue.length) return runNext();
     const l = rest.map(byId).filter(f => f && f.status === 'ready' && !f.off);
     halt = false; rest = [];
     const act = later;
@@ -63,10 +63,10 @@ const SizeRun = (() => {
   }
   // Goes on only if the pause is still mine: after "stop on errors" or a click on "stop afterwards" that choice counts
   listen('job-done', x => { if (halt && !isExtra(x.id) && state.running) rest = x.cancelled || state.stopAll || state.hold !== 'groesse' ? [] : state.files.filter(f => f.status === 'queued' && !f.off).map(f => f.id); });
-  listen('queue-done', () => setTimeout(due, 60));
-  setInterval(() => { if (queue.length) due(); }, 1000);
+  listen('queue-done', () => setTimeout(runNext, 60));
+  setInterval(() => { if (queue.length) runNext(); }, 1000);
 
   /** `a` = { pfad, name, plan, ausgabe: folder ('' = next to the original), kopieren, marke, still } → { pfad } | { fehler } | {} if cancelled */
-  const begin = a => new Promise(end => give({ ...a, ende: end }));
+  const begin = a => new Promise(end => prepare({ ...a, ende: end }));
   return { TARGETS, works, begin, afterAll, get queue() { return queue; }, get running() { return running; } };
 })();

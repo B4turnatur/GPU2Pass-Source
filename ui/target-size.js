@@ -8,7 +8,7 @@
 (() => {
   const L = SizeList, R = SizeControls, W = R.W, remember = R.remember, box = $('#ansicht-groesse'), call = (b, a) => callModule('groesse', b, a);
   const { TARGETS, works } = SizeRun, PIECES = [15, 30, 60], BARS = 96, MEASURE_UP_TO = 25000; // up to this many pictures are measured again on their own at the end
-  const guess = r => r >= 999500 ? `${fmtNum(r / 1e6, r >= 99.95e6 ? 0 : 1)} Mbit/s` : `${fmtNum(r / 1000, 0)} kbit/s`;
+  const rate = r => r >= 999500 ? `${fmtNum(r / 1e6, r >= 99.95e6 ? 0 : 1)} Mbit/s` : `${fmtNum(r / 1000, 0)} kbit/s`;
   const mbText = mb => fmtNum(mb, mb % 1 && mb < 100 ? 1 : 0), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const taken = () => state.running || !!extra.current;
   /** Words for the measured quality; the weakest second counts as much as the average */
@@ -74,10 +74,10 @@
   const place = mb => clamp(Math.log(Math.max(mb, 1)) / Math.log(axisMax()), 0, 1);
   const round = mb => { const s = mb < 10 ? .5 : mb < 100 ? 1 : mb < 1000 ? 5 : 50; return Math.max(1, Math.round(mb / s) * s); };
   /** kbit/s left for the picture at this size */
-  const space = mb => Math.max(20, mb * 7840 / samples.laenge - samples.ton_k);
+  const videoRate = mb => Math.max(20, mb * 7840 / samples.laenge - samples.ton_k);
   /** Quality of a version at another size, extrapolated from the measurement. More than the cap brings nothing. */
   function qualityAt(v, mb) {
-    const [exponent, top] = samples.abstand, cap = v.deckel_k || Infinity, k = Math.min(space(mb), cap) / Math.min(v.bild_k, cap);
+    const [exponent, top] = samples.abstand, cap = v.deckel_k || Infinity, k = Math.min(videoRate(mb), cap) / Math.min(v.bild_k, cap);
     const by = q => clamp(top - (top - q) * k ** -exponent, 0, 100);
     return { mittel: by(v.mittel), schwach: by(v.schwach) };
   }
@@ -171,7 +171,7 @@
     gr.dataset.stand = run ? 'laeuft' : result ? 'fertig' : 'offen';
     loadFilm(result ? result.pfad : e.pfad);
     $('#gr-name').textContent = $('#gr-name').title = info.name;
-    $('#gr-meta').textContent = [`${info.breite}×${info.hoehe}`, `${fmtNum(info.fps, info.fps % 1 ? 2 : 0)} fps`, info.codec.toUpperCase(), info.hdr && 'HDR', fmtTime(info.dauer, 0), fmtBytes(info.groesse), info.bitrate > 0 && guess(info.bitrate)].filter(Boolean).join(' · ');
+    $('#gr-meta').textContent = [`${info.breite}×${info.hoehe}`, `${fmtNum(info.fps, info.fps % 1 ? 2 : 0)} fps`, info.codec.toUpperCase(), info.hdr && 'HDR', fmtTime(info.dauer, 0), fmtBytes(info.groesse), info.bitrate > 0 && rate(info.bitrate)].filter(Boolean).join(' · ');
     strip.pictures(e.streifen || []);
     paintTargets();
     paintTabs(true);
@@ -403,11 +403,11 @@
     film.pause();
     if (result) { film.currentTime = clamp(film.currentTime + n / fps(), 0, film.duration || 0); j.t = inOriginal(film.currentTime); paintTime(); } else seekTo(j.t + n / fps());
   }
-  function margin(end) { if (view === 'bild' && samples && !result) return toSpot(end ? samples.stellen.length - 1 : 0); film.pause(); seekTo(end ? j.bis - .05 : j.von); }
+  function toEdge(end) { if (view === 'bild' && samples && !result) return toSpot(end ? samples.stellen.length - 1 : 0); film.pause(); seekTo(end ? j.bis - .05 : j.von); }
   function setSpeed(x) { pace = x; for (const v of [film, va, vb]) v.playbackRate = v.defaultPlaybackRate = x; $('#gr-tempo').textContent = `${String(x).replace('.', ',')}×`; }
   const faster = d => { const T = Playback.SPEEDS; setSpeed(T[clamp(T.indexOf(pace) + d, 0, T.length - 1)]); };
   const paintLoop = () => box.querySelector('[data-tu=schleife]').setAttribute('aria-pressed', loop);
-  function photo() { if (j) snapshot(result ? { path: result.pfad, t: film.currentTime, fps: fps() } : { path: j.pfad, t: j.t, fps: fps() }); }
+  function savePhoto() { if (j) snapshot(result ? { path: result.pfad, t: film.currentTime, fps: fps() } : { path: j.pfad, t: j.t, fps: fps() }); }
   const stage = $('#gr-buehne'), isFull = () => document.fullscreenElement === stage;
   async function full() { if (document.fullscreenElement) return document.exitFullscreen(); if (j) try { await stage.requestFullscreen(); } catch { toast('Vollbild ging gerade nicht. Bitte noch einmal versuchen.'); } }
   { // in full screen the bar disappears shortly after playback starts
@@ -436,8 +436,8 @@
   }
   /** The bare numbers of the chosen version */
   function numbersHtml() {
-    const v = currentVersion(), g = qualityAt(v, W.mb), k = Math.min(space(W.mb), v.deckel_k || Infinity), total = (k + samples.ton_k) * 125 * samples.laenge;
-    const l = [['Bitrate Bild', guess(k * 1000)], ['Bitrate Ton', samples.ton_k ? `${samples.ton_k} kbit/s` : 'kein Ton'], ['Bits je Bildpunkt', fmtNum(k * 1000 / (v.breite * v.hoehe * v.fps), 3)], ['Qualitätsstufe', fresh ? `etwa CQ ${Math.round(v.stufe)}` : '…'],
+    const v = currentVersion(), g = qualityAt(v, W.mb), k = Math.min(videoRate(W.mb), v.deckel_k || Infinity), total = (k + samples.ton_k) * 125 * samples.laenge;
+    const l = [['Bitrate Bild', rate(k * 1000)], ['Bitrate Ton', samples.ton_k ? `${samples.ton_k} kbit/s` : 'kein Ton'], ['Bits je Bildpunkt', fmtNum(k * 1000 / (v.breite * v.hoehe * v.fps), 3)], ['Qualitätsstufe', fresh ? `etwa CQ ${Math.round(v.stufe)}` : '…'],
       ['VMAF im Schnitt', fmtNum(g.mittel)], ['Schwächste Sekunde', fmtNum(g.schwach)], ['Bildgröße', `${v.breite}×${v.hoehe}`], ['Dateigröße', `etwa ${fmtBytes(total)}`]];
     return `<details class="gr-zahlen"${W.zahlen ? ' open' : ''}><summary>Alle Zahlen</summary><dl>${l.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></details>`;
   }
@@ -450,7 +450,7 @@
     if (plan.art === 'zu_lang') return adviceHtml(`Zu lang für ${mbText(W.mb)} MB`, 'Nimm ein kürzeres Stück oder schieb die Größe nach rechts.', plan.besser ? shorter(plan.besser) : '', 'matsch');
     if (plan.art === 'original' || plan.art === 'umpacken') return adviceHtml('Passt schon', `Das Video ist mit ${fmtBytes(plan.bytes)} kleiner als deine Größe. Das Bild bleibt, wie es ist.`);
     if (!v) return '';
-    const g = qualityAt(v, W.mb), tight = (g.mittel + g.schwach) / 2 < 62, enough = v.deckel_k && space(W.mb) > v.deckel_k * 1.15;
+    const g = qualityAt(v, W.mb), tight = (g.mittel + g.schwach) / 2 < 62, enough = v.deckel_k && videoRate(W.mb) > v.deckel_k * 1.15;
     if (tight) return adviceHtml('Das wird eng', plan.besser ? 'Für so viele Minuten ist die Größe knapp. Ein kürzeres Stück sieht viel besser aus.' : 'Schieb die Größe weiter nach rechts oder nimm ein kürzeres Stück.', plan.besser ? shorter(plan.besser) : '', 'matsch');
     if (enough) return adviceHtml(`Etwa ${mbText(Math.ceil((v.deckel_k + samples.ton_k) * samples.laenge / 7840))} MB reichen`, 'Mehr macht das Bild hier nicht mehr besser. Die Datei wird dann von selbst kleiner.');
     return '';
@@ -587,9 +587,9 @@
   // ───────── Controls ─────────
   function takePiece(s) { const l = j.info.dauer; j.stueck = s && s < l - .5 ? s : 0; j.von = j.stueck ? l - s : 0; j.bis = l; showView('film'); seekTo(j.von); changed(); }
   function take(i) { choice = i; auto = i !== samples.beste; saveChoice(); const wasMoving = moving; paint(); if (view !== 'bild') showView('bild'); if (wasMoving) setMoving(true); }
-  function limit(end) { if (!j || result || run) return; const t = j.t; if (end) j.bis = clamp(t, j.von + .5, j.info.dauer); else j.von = clamp(t, 0, j.bis - .5); j.stueck = null; changed(); }
-  const TU = { dazu: pick, ordnerdazu: () => L.addFolder(), nurdieses: () => go(j), ersetzen: () => L.replaceOriginals([j]), play, los: () => go(), messen: measure, gross: large, foto: photo, voll: full, lupe: () => lensOpen(lens.z > 1 ? 1 : fullSize()), zeigen: () => invoke('reveal', { path: result.pfad }), zurueck: () => changed(),
-    anfang: () => margin(false), ende: () => margin(true), zurueck1: () => nextFrame(-1), vor1: () => nextFrame(1), schleife: () => { loop = !loop; paintLoop(); },
+  function setLimit(end) { if (!j || result || run) return; const t = j.t; if (end) j.bis = clamp(t, j.von + .5, j.info.dauer); else j.von = clamp(t, 0, j.bis - .5); j.stueck = null; changed(); }
+  const TU = { dazu: pick, ordnerdazu: () => L.addFolder(), nurdieses: () => go(j), ersetzen: () => L.replaceOriginals([j]), play, los: () => go(), messen: measure, gross: large, foto: savePhoto, voll: full, lupe: () => lensOpen(lens.z > 1 ? 1 : fullSize()), zeigen: () => invoke('reveal', { path: result.pfad }), zurueck: () => changed(),
+    anfang: () => toEdge(false), ende: () => toEdge(true), zurueck1: () => nextFrame(-1), vor1: () => nextFrame(1), schleife: () => { loop = !loop; paintLoop(); },
     vorgabe: () => { R.reset(W.reiter); paintTabs(true); changed(); }, ordner: folder,
     tempo: b => { const r = b.getBoundingClientRect(); menu(r.left, r.bottom + 4, Playback.SPEEDS.map(x => ({ label: `${String(x).replace('.', ',')}×${x === pace ? ' ✓' : ''}`, fn: () => setSpeed(x) })), !byMouse); },
     ziehen: () => toast('Zum Herausziehen die Maustaste gedrückt halten. Mit der Tastatur geht Kopieren (Strg+C).'),
@@ -640,7 +640,7 @@
     if (k === ' ') { if (n?.matches('button:not(.tei-play, .tei-griff, #gr-play), summary, select, [type=checkbox]')) return false; play(); return true; }
     if (/^Arrow(Left|Right)$/.test(k) && !n?.matches('input, select')) { const d = k === 'ArrowRight' ? 1 : -1; nextFrame(ev.shiftKey && view === 'film' ? d * fps() : d); return true; }
     const fn = { v: () => showView(view === 'bild' ? 'film' : 'bild'), z: () => { if (view === 'bild') TU.lupe(); }, x: () => { if (view === 'bild') parts(divider > 50 ? 0 : 100); }, l: TU.schleife, m: Playback.muted, f: full, F11: full, '+': () => Playback.louder(5), '-': () => Playback.louder(-5),
-      ',': () => faster(-1), '.': () => faster(1), i: () => limit(false), o: () => limit(true), Home: () => margin(false), End: () => margin(true) }[k];
+      ',': () => faster(-1), '.': () => faster(1), i: () => setLimit(false), o: () => setLimit(true), Home: () => toEdge(false), End: () => toEdge(true) }[k];
     if (fn && !(n?.matches('input[type=range], select') && /^(Home|End)$/.test(k))) { fn(); return true; }
     if (/^[1-9]$/.test(k) && samples?.varianten[k - 1] && !run && !result) { take(k - 1); return true; }
     if (k === 'Enter' && !n) { if (!$('#gr-los').disabled && !$('#gr-los').hidden) go(); return true; }

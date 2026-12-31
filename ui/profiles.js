@@ -223,33 +223,33 @@ const Assistant = (() => {
     const mp4 = !['platz', 'archiv'].includes(purpose), CODEC_NAMES = { av1: 'AV1', hevc: 'HEVC', h264: 'H.264' };
     g.push({ platz: `${CODEC_NAMES[codec]} macht die kleinsten Dateien, die deine Karte kann.`, archiv: `${CODEC_NAMES[codec]} mit 10 Bit: klein und ohne Streifen in Farbverläufen.`, discord: 'H.264 in MP4 läuft in jedem Browser und auf jedem Handy.', whatsapp: 'H.264 in MP4 ist das Format, das WhatsApp ohne Umweg abspielt.',
       youtube: 'YouTube rechnet selbst noch einmal um. Je besser die Vorlage, desto besser das Ergebnis.', fernseher: 'Samsung und LG nennen HEVC bis 4K als passendes Format.', iphone: 'Apple nennt HEVC als Wiedergabeformat, das spart gegenüber H.264 viel Platz.', android: 'H.264 muss jedes Android-Gerät abspielen können.', plex: 'H.264 mit AAC in MP4 muss Plex auf den meisten Geräten nicht umrechnen.' }[purpose]);
-    const settings_ = { video: { codec, ten_bit: purpose === 'archiv' && codec !== 'h264' ? 'an' : 'auto', uhq: false, extra: '', scale_h: 0, fps: 0, preset: 6, speed: 1 }, audio: mp4 ? { mode: 'aac', bitrate_k: 160 } : { mode: 'copy' }, out: { container: mp4 ? 'mp4' : 'mkv', faststart: true, replace: false, only_smaller: purpose === 'platz' } };
+    const parts = { video: { codec, ten_bit: purpose === 'archiv' && codec !== 'h264' ? 'an' : 'auto', uhq: false, extra: '', scale_h: 0, fps: 0, preset: 6, speed: 1 }, audio: mp4 ? { mode: 'aac', bitrate_k: 160 } : { mode: 'copy' }, out: { container: mp4 ? 'mp4' : 'mkv', faststart: true, replace: false, only_smaller: purpose === 'platz' } };
     let warning = '';
-    const portrait = !!info && info.height > info.width, lines = h => portrait ? Math.round(h * info.height / info.width / 2) * 2 : h; // scale_h is the height, "720p" means the short side
+    const portrait = !!info && info.height > info.width, heightOf = h => portrait ? Math.round(h * info.height / info.width / 2) * 2 : h; // scale_h is the height, "720p" means the short side
     if (mb > 0) {
       const target = Math.max(1, Math.floor(mb * .95 * 10) / 10), audio = ['discord', 'whatsapp'].includes(purpose) && mb <= 20 ? 96 : 128;
-      Object.assign(settings_, { mode: 'simple' });
-      Object.assign(settings_.video, { rc: 'size', size_mb: target });
-      Object.assign(settings_.audio, { mode: 'aac', bitrate_k: audio, mix: true, stereo: true });
+      Object.assign(parts, { mode: 'simple' });
+      Object.assign(parts.video, { rc: 'size', size_mb: target });
+      Object.assign(parts.audio, { mode: 'aac', bitrate_k: audio, mix: true, stereo: true });
       g.push(`Die Bitrate richtet sich nach der Länge, damit die Datei unter ${fmtNum(mb, 0)} MB bleibt. Etwas Abstand zur Grenze ist eingerechnet.`);
       if (info?.duration > 1) {
         const kbit = target * 8388.608 / info.duration - audio, full = info.fps || 30, h60 = heightFor(kbit, info, full, codec, quality), h30 = heightFor(kbit, info, Math.min(30, full), codec, quality), shortSide = Math.min(info.width, info.height);
         const less = full > 31 && h60 < Math.min(720, shortSide), h = less ? h30 : h60;
-        if (h && h < shortSide) settings_.video.scale_h = lines(h);
-        if (less) settings_.video.fps = 30;
-        if (!h) { settings_.video.scale_h = lines(360); if (full > 31) settings_.video.fps = 30; warning = `Bei ${fmtTime(info.duration, 0)} Länge wird das Bild unter ${fmtNum(mb, 0)} MB sichtbar schlecht. Schneide es kürzer oder nimm eine höhere Grenze.`; }
+        if (h && h < shortSide) parts.video.scale_h = heightOf(h);
+        if (less) parts.video.fps = 30;
+        if (!h) { parts.video.scale_h = heightOf(360); if (full > 31) parts.video.fps = 30; warning = `Bei ${fmtTime(info.duration, 0)} Länge wird das Bild unter ${fmtNum(mb, 0)} MB sichtbar schlecht. Schneide es kürzer oder nimm eine höhere Grenze.`; }
         else g.push(h < shortSide || less ? `Bei ${fmtTime(info.duration, 0)} Länge reicht der Platz für ${h}p${less ? ' mit 30 Bildern' : ''}. Kleiner und scharf sieht besser aus als groß und matschig.` : 'Die Auflösung kann so bleiben, der Platz reicht.');
-      } else { settings_.video.scale_h = 720; g.push('Ohne Datei in der Liste ist die Länge unbekannt, deshalb 720p.'); }
-      return { teil: settings_, reasons: g, warnung: warning };
+      } else { parts.video.scale_h = 720; g.push('Ohne Datei in der Liste ist die Länge unbekannt, deshalb 720p.'); }
+      return { teil: parts, reasons: g, warnung: warning };
     }
-    if (purpose === 'youtube') Object.assign(settings_.audio, { bitrate_k: 320, mix: true });
+    if (purpose === 'youtube') Object.assign(parts.audio, { bitrate_k: 320, mix: true });
     const cvvdp = purpose === 'youtube' ? { hoch: 9.75, mittel: 9.7, klein: 9.6 }[quality] : purpose === 'archiv' ? { hoch: 9.7, mittel: 9.65, klein: 9.55 }[quality] : { hoch: 9.65, mittel: 9.55, klein: 9.35 }[quality];
-    Object.assign(settings_, { mode: 'smart', smart: { target: 'vmaf', cvvdp, metric: 'cvvdp', adaptive: true, turbo: true, rc: 'cq', refine: 1, floor_drop: 0, tol_low: .5, tol_high: 1.5 } });
+    Object.assign(parts, { mode: 'smart', smart: { target: 'vmaf', cvvdp, metric: 'cvvdp', adaptive: true, turbo: true, rc: 'cq', refine: 1, floor_drop: 0, tol_low: .5, tol_high: 1.5 } });
     g.push(`Zielqualität CVVDP ${fmtNum(cvvdp, 2)}: ${{ hoch: 'Beim normalen Ansehen siehst du keinen Unterschied.', mittel: 'Unterschiede gibt es höchstens im direkten Vergleich.', klein: 'Etwas Verlust ist sichtbar, dafür wird es deutlich kleiner.' }[quality]}`);
-    if (purpose === 'android') { settings_.video.scale_h = lines(1080); g.push('1080p reicht für ein Handy, größere Bilder schafft nicht jedes Gerät.'); }
-    if (purpose === 'fernseher') { settings_.video.scale_h = portrait ? 0 : 2160; g.push('Größer als 4K können die meisten Fernseher nicht.'); }
+    if (purpose === 'android') { parts.video.scale_h = heightOf(1080); g.push('1080p reicht für ein Handy, größere Bilder schafft nicht jedes Gerät.'); }
+    if (purpose === 'fernseher') { parts.video.scale_h = portrait ? 0 : 2160; g.push('Größer als 4K können die meisten Fernseher nicht.'); }
     if (purpose === 'platz') g.push('Wird eine Datei nicht kleiner, wird das Ergebnis verworfen.');
-    return { teil: settings_, reasons: g, warnung: warning };
+    return { teil: parts, reasons: g, warnung: warning };
   }
 
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg wide', id: 'dlg-assistent' });

@@ -53,7 +53,7 @@ const Watch = (() => {
     const out = on ? [] : state.files.filter(f => f.wo === o.pfad && ['ready', 'queued'].includes(f.status) && excluded(o, f.path));
     if (out.length) { mark('Ordner ausgeschlossen'); state.files = state.files.filter(f => !out.includes(f)); if (!cur()) nextSel(0); }
     FolderVideos.exclusion(o, on);
-    savedAt();
+    save();
     if (on) return toast(`„${name}“ wird wieder überwacht. Was schon darin liegt, bleibt, wie es ist.`);
     toast(`„${name}“ ist ausgeschlossen.${out.length ? ` ${out.length === 1 ? 'Ein Video daraus' : `${out.length} Videos daraus`} aus der Liste genommen.` : ''}`, false, { label: 'Rückgängig', fn: () => { const x = all().find(y => y.pfad === o.pfad); if (!x) return; if (out.length) undo(); exclude(x, rel, true); } });
   }
@@ -137,7 +137,7 @@ const Watch = (() => {
   const m = Object.assign(document.createElement('main'), { className: 'ansicht', id: 'ansicht-ueberwachen', hidden: true });
   $('#ansicht-mediathek').after(m);
   m.innerHTML = `<div class="uw"><aside class="uw-links">
-      <div class="pane-head"><h2>Überwachen</h2>${ListKit.buttons({ dateien: false, moreTitle: 'Prüfen, auf- und zuklappen' })}</div>
+      <div class="pane-head"><h2>Überwachen</h2>${ListKit.buttons({ files: false, moreTitle: 'Prüfen, auf- und zuklappen' })}</div>
       <div class="uw-an"><p class="uw-lage" id="uw-lage"></p><label class="switch" title="Alle Ordner überwachen"><input type="checkbox" id="uw-an" aria-label="Alle Ordner überwachen"><i></i></label></div>
       <div class="uw-liste" id="uw-liste"></div></aside>
     <section class="uw-rechts"><div id="uw-kopf"></div><div id="uw-videos" role="tabpanel" aria-label="Videos"></div><div id="uw-ordner"></div><section class="uw-karte uw-buch" id="uw-buch"></section></section></div>`;
@@ -157,7 +157,7 @@ const Watch = (() => {
       const st = `style="--tiefe:${Math.min(4, depth + 1)}"`;
       if (a.aus) return `<div class="q-kopf no-kopf no-unter uw-aus" ${st} data-ast="${esc(o.pfad)}" data-rel="${esc(a.rel)}" data-aus="1"><div class="q-falt fest" title="Ausgeschlossen: Videos darin werden nicht angerührt">${ListKit.svg(ListKit.ICONS.pfeil)}${ListKit.svg(ListKit.ICONS.ordner)}<b translate="no" title="${esc(a.name)}">${esc(a.name)}</b><span><button class="btn small uw-dazu" data-sperre="${esc(o.pfad)}" data-rel="${esc(a.rel)}" data-an="1" aria-label="Wieder einschließen: ${esc(a.name)}" title="Wieder überwachen und mitzählen">Einschließen</button></span></div></div>`;
       const open = a.children.length > 0 && openBranches.has(branch(o, a.k)), z = { n: a.offen + a.fertig + a.fehler, offen: a.offen, fertig: a.fertig, fehler: a.fehler, errorWord: 'nicht lesbar' };
-      return `<div class="q-kopf no-kopf no-unter" ${st} data-ast="${esc(o.pfad)}" data-rel="${esc(a.rel || '')}" data-z="${esc(a.k)}">${ListKit.folderRow({ name: a.hier ? 'Direkt im Ordner' : a.name, eigen: !a.hier, pfad: a.rel ? `${o.pfad}\\${a.rel}` : o.pfad, klapp: a.children.length > 0, auf: open, an: selected && FolderVideos.branch === a.k, z, tab: 0, attr: `data-zweig="${esc(o.pfad)}" data-z="${esc(a.k)}"` })}${a.hier ? '' : ListKit.moreButton('data-astmenue="1"')}</div>` + (open ? branchRows(o, a.children, depth + 1, selected) : '');
+      return `<div class="q-kopf no-kopf no-unter" ${st} data-ast="${esc(o.pfad)}" data-rel="${esc(a.rel || '')}" data-z="${esc(a.k)}">${ListKit.folderRow({ name: a.hier ? 'Direkt im Ordner' : a.name, own: !a.hier, path: a.rel ? `${o.pfad}\\${a.rel}` : o.pfad, foldable: a.children.length > 0, open: open, on: selected && FolderVideos.branch === a.k, z, tab: 0, attr: `data-zweig="${esc(o.pfad)}" data-z="${esc(a.k)}"` })}${a.hier ? '' : ListKit.moreButton('data-astmenue="1"')}</div>` + (open ? branchRows(o, a.children, depth + 1, selected) : '');
     }).join('');
   }
   /** Everything in a watched folder together, null = not read yet. */
@@ -178,7 +178,7 @@ const Watch = (() => {
     set($('#uw-liste'), l.map(x => {
       const st = stateText(x), u = x.unter ? FolderVideos.subfolders(x) : [], fold = x.unter && (!u || u.length > 0), open = fold && openBranches.has(branch(x, '')), z = sum(x);
       const small = `<i${st === 'wird überwacht' ? '' : ' class="err"'}>${st}</i>${st === 'wird überwacht' && deletesOriginals(x) ? '<i class="err">löscht Originale</i>' : ''}${z ? ListKit.numbers(z) : ''}`;
-      return `<div class="q-kopf no-kopf${st === 'wird überwacht' ? '' : ' ruht'}" data-ast="${esc(x.pfad)}">${ListKit.folderRow({ name: nameOf(x.pfad), pfad: x.pfad, haupt: true, klapp: fold, auf: open, an: x === o && !FolderVideos.branch, z: z || { n: 0 }, klein: small, tab: 0, attr: `data-o="${esc(x.pfad)}"` })}${ListKit.moreButton('data-astmenue="1"')}</div>`
+      return `<div class="q-kopf no-kopf${st === 'wird überwacht' ? '' : ' ruht'}" data-ast="${esc(x.pfad)}">${ListKit.folderRow({ name: nameOf(x.pfad), path: x.pfad, isRoot: true, foldable: fold, open: open, on: x === o && !FolderVideos.branch, z: z || { n: 0 }, small: small, tab: 0, attr: `data-o="${esc(x.pfad)}"` })}${ListKit.moreButton('data-astmenue="1"')}</div>`
         + (!open ? '' : u ? branchRows(x, u, 0, x === o) : `<p class="uw-liest">${x === o ? 'wird gelesen …' : ''}</p>`);
     }).join(''));
     if (spot && !$('#uw-liste').contains(document.activeElement)) [...m.querySelectorAll('#uw-liste button')].find(n => JSON.stringify({ ...n.dataset }) === spot)?.focus();
@@ -304,7 +304,7 @@ const Watch = (() => {
 
   // ───────── Controls ─────────
   /** Save after a change. `next` = watch.rs has to know about it. */
-  function savedAt(next = true) { if (next) watchSync(); settingsChanged('app.watch_dirs'); }
+  function save(next = true) { if (next) watchSync(); settingsChanged('app.watch_dirs'); }
   function add(paths) {
     const before = all().length;
     S.app.watch_dirs = sanitize([...all(), ...paths.map(path => ({ pfad: path }))]);
@@ -312,14 +312,14 @@ const Watch = (() => {
     currentPath = all()[before].pfad;
     tab = 'einstellungen'; // a new folder wants to be set up first
     S.app.watch_on = true;
-    savedAt();
+    save();
   }
   async function pick() { const l = [].concat(await T.dialog.open({ directory: true, multiple: true }) || []); if (l.length) add(l); }
   function removeEntries(o) {
     const i = all().indexOf(o);
     all().splice(i, 1);
-    savedAt();
-    toast('Wird nicht mehr überwacht.', false, { label: 'Rückgängig', fn: () => { if (knows(o.pfad)) return; all().splice(i, 0, o); currentPath = o.pfad; savedAt(); } });
+    save();
+    toast('Wird nicht mehr überwacht.', false, { label: 'Rückgängig', fn: () => { if (knows(o.pfad)) return; all().splice(i, 0, o); currentPath = o.pfad; save(); } });
   }
   async function showFile(b) {
     for (const p of [b.z, b.p]) if (p && await invoke('file_exists', { path: p })) return invoke('reveal', { path: p });
@@ -327,12 +327,12 @@ const Watch = (() => {
   }
   m.addEventListener('change', ev => {
     const n = ev.target, f = n.dataset.f, o = current();
-    if (n.id === 'uw-an') { S.app.watch_on = n.checked; return savedAt(); }
+    if (n.id === 'uw-an') { S.app.watch_on = n.checked; return save(); }
     if (n.dataset.tief && o) {
       if (n.type === 'number') n.value = clamp(+n.value || +n.min, +n.min, +n.max);
       setDeep(o, n.dataset.tief, n.value);
       if (n.type === 'number') { paintFolders(true); for (const b of m.querySelectorAll('[data-mb]')) b.classList.toggle('an', +b.dataset.mb === o.gross.mb); }
-      return savedAt(false);
+      return save(false);
     }
     if (!f || !o) return;
     if (f === 'orig' && n.value === 'loeschen') return askDelete(o);
@@ -340,7 +340,7 @@ const Watch = (() => {
     if (f === 'warte') o[f] = Math.round(o[f]);
     if (['number', 'text'].includes(n.type)) n.value = o[f];
     if (n.tagName === 'INPUT') paintFolders(true);
-    savedAt(['an', 'unter', 'warte', 'nach'].includes(f));
+    save(['an', 'unter', 'warte', 'nach'].includes(f));
   });
   // sliders: while dragging only the display, saved when released
   m.addEventListener('input', ev => {
@@ -380,20 +380,20 @@ const Watch = (() => {
     if (b.dataset.wie !== undefined) {
       const next = b.dataset.wie === 'groesse' && o.wie !== 'groesse' && o.orig === 'loeschen'; // the quality is not checked there, that was different when it was switched on
       takeMode(o, b.dataset.wie);
-      if (next) { o.orig = 'korb'; savedAt(false); return askDelete(current()); }
-      return savedAt(false);
+      if (next) { o.orig = 'korb'; save(false); return askDelete(current()); }
+      return save(false);
     }
-    if (act === 'korb') { o.orig = 'korb'; savedAt(false); return toast('Originale kommen ab jetzt in den Papierkorb.'); }
+    if (act === 'korb') { o.orig = 'korb'; save(false); return toast('Originale kommen ab jetzt in den Papierkorb.'); }
     if (act === 'pruefen') return FolderCheck.open([o]);
-    if (b.dataset.mb) { o.gross.mb = +b.dataset.mb; return savedAt(false); }
-    if (b.dataset.tief) { setDeep(o, b.dataset.tief, b.dataset.v); return savedAt(false); }
+    if (b.dataset.mb) { o.gross.mb = +b.dataset.mb; return save(false); }
+    if (b.dataset.tief) { setDeep(o, b.dataset.tief, b.dataset.v); return save(false); }
     if (act === 'alles') return o.wie === 'smart' ? openSmart(o) : openTargetSize(o);
-    if (b.dataset.start) { o.start = b.dataset.start; savedAt(false); m.querySelector(`[data-start="${o.start}"]`)?.focus(); }
+    if (b.dataset.start) { o.start = b.dataset.start; save(false); m.querySelector(`[data-start="${o.start}"]`)?.focus(); }
     if (act === 'weg') removeEntries(o);
     if (act === 'zeig') invoke('open_file', { path: o.pfad });
     if (act === 'ausser') pickOut(o);
-    if (act === 'waehle') { const z = await T.dialog.open({ directory: true }), x = current(); if (z && x?.pfad === o.pfad) { x[target] = z; savedAt(false); } }
-    if (act === 'leere') { o[target] = ''; savedAt(false); m.querySelector(`[data-ziel="${target}"]`)?.focus(); }
+    if (act === 'waehle') { const z = await T.dialog.open({ directory: true }), x = current(); if (z && x?.pfad === o.pfad) { x[target] = z; save(false); } }
+    if (act === 'leere') { o[target] = ''; save(false); m.querySelector(`[data-ziel="${target}"]`)?.focus(); }
     if (act === 'buch-weg') { journal = journal.filter(x => x.o !== o.pfad); store(KEY, journal); paint(); }
   });
 
@@ -415,7 +415,7 @@ const Watch = (() => {
     const l = (FolderVideos.folder.get(o.pfad)?.l || []).filter(v => FolderVideos.inBranch(v, z, o.pfad)), pendingOnes = l.filter(v => v.art === 'offen' && v.g), files = l.filter(v => !v.fehler).map(v => ({ path: v.p, info: { ...v.i, name: basename(v.p), size: v.g } }));
     menu(x, y, ListKit.folderEntries({ path, name: nameOf(path), files }, { x, y, viaKey, refresh: () => FolderVideos.stale(o.pfad), foldEntries: [{ label: 'Alle einklappen', off: !openBranches.size, fn: () => { openBranches.clear(); store(KEY_EXPANDED, []); paintList(); } }],
       first: [{ label: `Offene verarbeiten${pendingOnes.length ? ` (${fmtNum(pendingOnes.length, 0)})` : ''}`, off: !pendingOnes.length || state.running, fn: () => { currentPath = o.pfad; tab = 'videos'; paint(); FolderVideos.showBranch(z); FolderVideos.process(pendingOnes, true); } }, { label: 'Ordner prüfen', fn: () => FolderCheck.open([o]) }],
-      middle: root ? [{ label: o.an ? 'Diesen Ordner anhalten' : 'Diesen Ordner wieder überwachen', fn: () => { o.an = !o.an; savedAt(); } }] : [{ label: 'Ausschließen', fn: () => exclude(o, rel, false) }],
+      middle: root ? [{ label: o.an ? 'Diesen Ordner anhalten' : 'Diesen Ordner wieder überwachen', fn: () => { o.an = !o.an; save(); } }] : [{ label: 'Ausschließen', fn: () => exclude(o, rel, false) }],
       remove: root ? { label: 'Nicht mehr überwachen', fn: () => removeEntries(o) } : null }), viaKey);
   }
   m.addEventListener('contextmenu', ev => {
@@ -458,7 +458,7 @@ const Watch = (() => {
       if (!b || !x) return;
       x.orig = b.dataset.weg === 'ja' && dl.querySelector('input').checked ? 'loeschen' : 'korb';
       dl.close();
-      savedAt(false);
+      save(false);
     };
     dl.showModal();
     dl.querySelector('[data-weg=korb]').focus();
@@ -489,7 +489,7 @@ const Watch = (() => {
       n.classList.remove('im-ordner');
       parent.insertBefore(n, after);
       state.profile = profile;
-      savedAt(false);
+      save(false);
     };
     d.showModal();
   }
@@ -515,7 +515,7 @@ const Watch = (() => {
       if (ev.target.closest('[data-vorgabe]')) { R.reset(tab); show(true); }
     });
     show(true);
-    onClose = () => { const x = all().find(y => y.pfad === path); if (x) x.gross = SizeControls.sanitize(R.W); savedAt(false); };
+    onClose = () => { const x = all().find(y => y.pfad === path); if (x) x.gross = SizeControls.sanitize(R.W); save(false); };
     d.showModal();
   }
 

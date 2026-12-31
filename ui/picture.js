@@ -294,11 +294,11 @@ function syncPicture(C, f) {
   countBadge('#d-ton', [C.audio.first_only, C.audio.mix && !C.audio.first_only, has('gain') && C.audio.gain_db, C.audio.normalize, C.audio.stereo && VIRT.recode(C)].filter(Boolean).length);
   // target size: is it enough for this length?
   const sound = C.audio.mode === 'none' ? 0 : C.audio.mode === 'copy' ? (audio.reduce((a, x) => a + (x.bitrate || 160000), 0)) : C.audio.bitrate_k * 1000;
-  const guess = len ? v.size_mb * 8 * 1048576 / len - sound : 0, [, h] = f ? outDims(f, geoFor(f, C)) : [0, 0], height = v.scale_h ? Math.min(v.scale_h, h) : h;
+  const rate = len ? v.size_mb * 8 * 1048576 / len - sound : 0, [, h] = f ? outDims(f, geoFor(f, C)) : [0, 0], height = v.scale_h ? Math.min(v.scale_h, h) : h;
   const fine = height * height * 16 / 9 * Math.min(v.fps || 60, f?.info.fps || 30) * 0.045; // rough: this much is needed for a decent picture
   $('#size-hint').textContent = !f ? 'Passt die Bitrate so an, dass die Datei darunter bleibt.'
-    : guess <= 50000 ? `Zu klein für ${fmtDur(len)} – kürzer schneiden oder mehr MB erlauben.`
-    : `Ergibt bei ${fmtDur(len)} etwa ${fmtNum(guess / 1e6, guess < 1e6 ? 2 : 1)} Mbit/s fürs Bild${guess < fine ? ` – knapp für ${height}p, eine kleinere Auflösung sieht dann besser aus` : ''}.`;
+    : rate <= 50000 ? `Zu klein für ${fmtDur(len)} – kürzer schneiden oder mehr MB erlauben.`
+    : `Ergibt bei ${fmtDur(len)} etwa ${fmtNum(rate / 1e6, rate < 1e6 ? 2 : 1)} Mbit/s fürs Bild${rate < fine ? ` – knapp für ${height}p, eine kleinere Auflösung sieht dann besser aus` : ''}.`;
 }
 /** Shows on the collapsed section how much is switched on inside, otherwise something you cannot see has an effect. */
 function countBadge(box, n) {

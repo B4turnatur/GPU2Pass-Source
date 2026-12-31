@@ -72,7 +72,7 @@ const Bench = (() => {
         'Your result:', 'Built-in card test with generated clips (14 s each, CVVDP 9.55). Real videos give different numbers, and short clips run slower than long ones.', ...l.zeilen.map(row), ''].join('\n');
     },
     /** Bytes of the video track per slice → bitrate around second `t`, averaged over `breit` seconds; null = nothing there. */
-    guess(d, t, wide) {
+    rateAt(d, t, wide) {
       d.summe ||= d.teile.reduce((l, b) => (l.push(l.at(-1) + b), l), [0]);
       const to = x => { const y = Math.min(d.teile.length, Math.max(0, x / d.schritt)), i = Math.min(Math.floor(y), d.teile.length - 1); return d.summe[i] + (d.summe[i + 1] - d.summe[i]) * (y - i); };
       const a = Math.max(0, t - wide / 2), b = Math.min(d.dauer, t + wide / 2);
@@ -186,7 +186,7 @@ const Bench = (() => {
   /** … then exactly, counted from the packets of the file (MKV often does not state the bitrate of the audio). */
   async function exactBytes(r, f, C) {
     const segs = clone(f.segs), kept = keptLen(f), d = await bitrate(f.path, 'reihe');
-    Object.assign(r, { bild: segs.reduce((a, s) => a + (Calc.guess(d, (s.start + s.end) / 2, s.end - s.start) || 0) * (s.end - s.start) / 8, 0), ton: audioAfter(f, C, d.ton * kept / (d.dauer || 1), kept) });
+    Object.assign(r, { bild: segs.reduce((a, s) => a + (Calc.rateAt(d, (s.start + s.end) / 2, s.end - s.start) || 0) * (s.end - s.start) / 8, 0), ton: audioAfter(f, C, d.ton * kept / (d.dauer || 1), kept) });
     if (pending && choice.teil === 'reihe') paintSeries();
   }
   function piece(f) {
@@ -576,8 +576,8 @@ const Bench = (() => {
   function bitratePicture(a, b, map) {
     const W = 1600, H = 420, margin = 28, above = 56, below = 58, w = W - 2 * margin, h = H - above - below, t = Language.t, n = document.createElement('canvas'), c = n.getContext('2d');
     n.width = W; n.height = H;
-    const wide = Math.max(1, b.dauer / w), pointsOf = (d, time) => Array.from({ length: w + 1 }, (_, i) => Calc.guess(d, time(i / w * b.dauer), wide) ?? 0), la = pointsOf(a, map), lb = pointsOf(b, x => x), top = Math.max(1, ...la, ...lb);
-    const guess = r => r >= 999500 ? `${fmtNum(r / 1e6, r >= 99.95e6 ? 0 : 1)} Mbit/s` : `${fmtNum(r / 1000, 0)} kbit/s`;
+    const wide = Math.max(1, b.dauer / w), pointsOf = (d, time) => Array.from({ length: w + 1 }, (_, i) => Calc.rateAt(d, time(i / w * b.dauer), wide) ?? 0), la = pointsOf(a, map), lb = pointsOf(b, x => x), top = Math.max(1, ...la, ...lb);
+    const rate = r => r >= 999500 ? `${fmtNum(r / 1e6, r >= 99.95e6 ? 0 : 1)} Mbit/s` : `${fmtNum(r / 1000, 0)} kbit/s`;
     c.fillStyle = LIGHT['--panel']; c.fillRect(0, 0, W, H);
     c.fillStyle = LIGHT['--sunk']; c.fillRect(margin, above, w, h);
     c.fillStyle = LIGHT['--line']; c.fillRect(margin, above + h / 2, w, 1);
@@ -592,7 +592,7 @@ const Bench = (() => {
     }
     c.font = '16px "Segoe UI", sans-serif'; c.textBaseline = 'middle';
     let x = margin;
-    for (const [color, text] of [['--faint', t('Original')], ['--accent', t('Ergebnis')], ['', t(`höchstens ${guess(top)}`)]]) {
+    for (const [color, text] of [['--faint', t('Original')], ['--accent', t('Ergebnis')], ['', t(`höchstens ${rate(top)}`)]]) {
       if (color) { c.fillStyle = LIGHT[color]; c.fillRect(x, 21, 14, 14); x += 21; }
       c.fillStyle = LIGHT['--muted']; c.fillText(text, x, 29);
       x += c.measureText(text).width + 24;

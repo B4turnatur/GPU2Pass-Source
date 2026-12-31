@@ -95,8 +95,8 @@ const Groups = (() => {
   function tree(files = state.files) {
     const a = kind(), topNode = { k: '', files: [], children: [], tiefe: -1 };
     if (!a) { topNode.files = files; return topNode; }
-    const space = ['auto', 'ordner'].includes(a) ? [...empty.values()] : [], w = ['auto', 'ordner', 'spiel'].includes(a) ? roots([...files, ...space]) : null, sig = w ? `${a}|${[...w.keys()].join('|')}` : a, from = new Map();
-    for (const f of [...files, ...space]) {
+    const placeholders = ['auto', 'ordner'].includes(a) ? [...empty.values()] : [], w = ['auto', 'ordner', 'spiel'].includes(a) ? roots([...files, ...placeholders]) : null, sig = w ? `${a}|${[...w.keys()].join('|')}` : a, from = new Map();
+    for (const f of [...files, ...placeholders]) {
       let n = topNode;
       for (const g of chain(f, a, w, sig)) {
         let c = from.get(g.k);
@@ -241,8 +241,8 @@ const Groups = (() => {
   // ───────── Changing the order ─────────
   /** Rearrange files of a group among each other; they still share the same places in the whole list. */
   function fill(files, old, next) {
-    const space = new Map(old.map((f, i) => [f, next[i]]));
-    return files.map(f => space.get(f) || f);
+    const replacement = new Map(old.map((f, i) => [f, next[i]]));
+    return files.map(f => replacement.get(f) || f);
   }
   const leafNodes = (n = tree()) => [n, ...nodesOf(n)].filter(x => x.files.length);
   /** Move the selection up (-1), down (1) or to the start ('top') of its group. What the filter hides does not count. */

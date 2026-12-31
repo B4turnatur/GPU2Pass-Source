@@ -96,7 +96,7 @@ const Files = (() => {
       if (inQueue) await addPaths(r.videos.map(x => x.nach), r.videos.map(x => ({ path: x.nach, root: root }))); else changedElsewhere();
       button = step('Dateien kopiert', async () => {
         const u = await callUndo(r.id), gone = new Set(u.ok.map(x => pathKey(x.von)));
-        for (const k of gone) Library.M.da.delete(k);
+        for (const k of gone) Library.M.byKey.delete(k);
         removeEntries(f => gone.has(pathKey(f.path)));
         afterUndo('Dateien kopiert', u);
       });
@@ -124,7 +124,7 @@ const Files = (() => {
     return n;
   }
   /** The files have changed outside the queue: areas that show folders read again. */
-  function changedElsewhere() { FolderVideos.stale(); if (Library.M.geladen) Library.scan(); }
+  function changedElsewhere() { FolderVideos.stale(); if (Library.M.loaded) Library.scan(); }
   /** Take entries off the list, without a step of its own. */
   function removeEntries(gone) {
     const i = state.files.indexOf(cur());
@@ -145,7 +145,7 @@ const Files = (() => {
     try { if (l.some(p => pathKey(p) === pathKey(cur()?.path || ''))) { video.pause(); video.removeAttribute('src'); video.load(); } r = await call('papierkorb', { pfade: l }); } catch (e) { loadPreview(); return toast(e, true); } finally { running = false; }
     const gone = new Set(r.ok.map(pathKey)), before = [...state.files];
     for (const f of r.fehler) log(basename(f.von), f.text);
-    for (const k of gone) Library.M.da.delete(k);
+    for (const k of gone) Library.M.byKey.delete(k);
     if (!gone.has(pathKey(cur()?.path || ''))) loadPreview();
     if (!gone.size) return toast(r.fehler[0]?.text || 'Die Datei ließ sich nicht in den Papierkorb legen.', true);
     Groups.keepFolders(r.ok.map(dirname));
@@ -330,7 +330,7 @@ const Files = (() => {
     if (!m?.ordner?.some(p => by(p) !== p)) return;
     const folder = m.ordner.map(by);
     await call('merke', { teile: { ordner: folder } }).catch(e => log('Mediathek', String(e)));
-    Library.M.merk.ordner = folder;
+    Library.M.memo.ordner = folder;
   }
 
   // ───────── Cut, copy, paste ─────────
@@ -422,9 +422,9 @@ const Files = (() => {
   const open = f => invoke('open_file', { path: finishedFiles([f]).length ? f.result.outputs[0] : f.path });
   /** Folders as targets: those from the list you are looking at. Everywhere else also the watched ones and those of the library. */
   function targets() {
-    const list = currentArea === 'video' ? Groups.nodesOf().filter(n => n.pfad) : currentArea === 'groesse' ? ListKit.allNodes(SizeList.listView.baum()).map(n => ({ pfad: n.pfad, titel: n.name, tiefe: n.tiefe })) : [];
+    const list = currentArea === 'video' ? Groups.nodesOf().filter(n => n.pfad) : currentArea === 'groesse' ? ListKit.allNodes(SizeList.listView.tree()).map(n => ({ pfad: n.pfad, titel: n.name, tiefe: n.tiefe })) : [];
     if (list.length) return list;
-    return [...new Map([...S.app.watch_dirs.map(o => o.pfad), ...Library.M.merk.ordner, ...state.files.map(f => f.root).filter(Boolean)].map(p => [pathKey(noSlash(p)), { pfad: noSlash(p), titel: folderName(p), tiefe: 0 }])).values()];
+    return [...new Map([...S.app.watch_dirs.map(o => o.pfad), ...Library.M.memo.ordner, ...state.files.map(f => f.root).filter(Boolean)].map(p => [pathKey(noSlash(p)), { pfad: noSlash(p), titel: folderName(p), tiefe: 0 }])).values()];
   }
   function targetMenu(files, copy, x, y, keyboard) {
     const l = uniquePaths(files);
