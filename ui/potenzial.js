@@ -60,7 +60,7 @@ const Potenzial = (() => {
     if (l.art === 'ssimu2') return { q: NaN, stufe: 'unklar', grund: 'Mit SSIMULACRA 2 hängt die Größe stark vom Inhalt ab und lässt sich nicht vorher abschätzen. Eine Probe zeigt es.' };
     if (l.art !== 'vmaf') return { q: NaN, stufe: 'unklar', grund: 'Bei fester Qualitätsstufe lässt sich die Größe nicht vorher abschätzen. Eine Probe zeigt es.' };
     const v = verlauf(), pfad = pathKey(f.path), schon = v.von.get(pfad);
-    if (v.aus.get(pfad) === f.info.size) return { q: 1, stufe: 'kaum', grund: 'Diese Datei hat GPU2Pass schon verkleinert.' };
+    if (v.aus.get(pfad) === f.info.size || f.info.by_gpu2pass) return { q: 1, stufe: 'kaum', grund: 'Diese Datei hat GPU2Pass schon verkleinert.' };
     if (schon && schon.i === f.info.size && Math.abs((schon.v ?? l.wert) - l.wert) <= 2) return { q: schon.q, stufe: stufe(schon.q, true), grund: 'Diese Datei steht schon im Verlauf, mit ähnlicher Qualität.' };
     const aehnlich = v.art.filter(x => x.c === f.info.codec && x.z === l.codec && Math.abs(x.g - l.wert) <= 1 && nah(x.a, f.info.width * f.info.height, 1.15) && nah(x.p, l.punkte, 1.15) && nah(x.r, l.fps, 1.15) && nah(x.b, l.alles, 1.35)).map(x => x.q).sort((a, b) => a - b);
     if (aehnlich.length > 1 && aehnlich.at(-1) - aehnlich[0] <= 0.3) { const q = aehnlich[aehnlich.length >> 1]; return { q, stufe: stufe(q, true), grund: `Nach ${aehnlich.length} ähnlichen Dateien aus deinem Verlauf.` }; }

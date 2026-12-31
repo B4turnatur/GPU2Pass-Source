@@ -6,9 +6,12 @@
 //         smart.rs + smart/ (die Engine, siehe docs/ENGINE.md) · vorlauf.rs, voraus.rs (naechste Dateien schon anfangen)
 //         mediathek.rs (Bereich "Mediathek") · liste.rs (Helfer der Warteschlange) · module.rs (Andockstelle dafuer)
 //         target_size.rs (Bereich "Wunschgröße", --max-mb) · watch.rs (Ordner beobachten)
+//         bench.rs (area "Prüfstand") · credit.rs (entry in the details of finished videos)
 //         karte.rs (Grafikspeicher) · win.rs (Windows-Aufrufe) · ui/ (Oberflaeche, wird in die .exe eingebaut)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bench;
+mod credit;
 mod ff;
 mod filter;
 mod gang;

@@ -125,6 +125,8 @@ struct Wunsch {
     name: String,
     /// Titel, Datum und Aufnahmeort der Quelle übernehmen
     angaben: bool,
+    /// Name this program in the details of the result (credit.rs)
+    tag: bool,
 }
 
 /// Was aus dem Fenster an den Encoder darf. Alles andere legt der Plan fest.
@@ -145,7 +147,7 @@ impl Wunsch {
             video["tonemap"] = v.clone();
         }
         let w = Wunsch { von: zahl("von"), bis: zahl("bis"), mb: zahl("mb"), codec: text("format"), seite: zahl("seite") as u32, fps: zahl("fps"), max_h: zahl("max_h") as u32, video,
-            ton: a["ton"].as_object().map_or(json!({}), |o| Value::Object(o.clone())), huelle: text("huelle"), name: text("name"), angaben: a["angaben"] == true,
+            ton: a["ton"].as_object().map_or(json!({}), |o| Value::Object(o.clone())), huelle: text("huelle"), name: text("name"), angaben: a["angaben"] == true, tag: a["tag"] != false,
             wahl: a["wahl"]["seite"].as_u64().zip(a["wahl"]["fps"].as_f64()).map(|(s, f)| (s as u32, f, a["wahl"]["stufe"].as_f64().unwrap_or(0.0))) };
         if w.mb < 0.5 {
             return Err("Bitte eine Größe ab 0,5 MB angeben.".into());
@@ -635,7 +637,7 @@ fn auftrag_fuer(i: &MediaInfo, w: &Wunsch, p: &Plan, quelle: &Path, ziel: &Path)
             "refine": 1, "tol_low": 0.5, "tol_high": 1.5, "measure": "auto", "subsample": 0, "keep_work": false, "report": false },
         "audio": { "mode": ton, "bitrate_k": if packen { 160 } else { p.ton_k.max(64) }, "first_only": false, "mix": viele, "stereo": true },
         // Ohne die Angaben der Quelle: Handyvideos nennen darin oft den Aufnahmeort
-        "subs": false, "metadata": w.angaben, "overwrite": false, "on_exists": "rename", "faststart": true });
+        "subs": false, "metadata": w.angaben, "tag": w.tag, "overwrite": false, "on_exists": "rename", "faststart": true });
     if !packen {
         for (k, eigenes) in [("video", &w.video), ("audio", &w.ton)] {
             if eigenes.is_object() {

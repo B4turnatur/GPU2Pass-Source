@@ -123,7 +123,7 @@ const GroesseRegler = (() => {
     function auftrag(i) {
       const war = info;
       info = i;
-      try { return { mb: W.mb, format: W.codec, seite: W.seite, fps: W.fps, video: video(), ton: ton(), huelle: W.datei.huelle, angaben: W.datei.angaben }; } finally { info = war; }
+      try { return { mb: W.mb, format: W.codec, seite: W.seite, fps: W.fps, video: video(), ton: ton(), huelle: W.datei.huelle, angaben: W.datei.angaben, tag: S.app.tag }; } finally { info = war; }
     }
     return { W, merke, setze, gewechselt, video, ton, kann, auftrag,
       html: s => SEITEN[s](), neu(i, b = null) { info = i; B = b || { ...BILD }; }, get bild() { return B; }, set info(i) { info = i; },

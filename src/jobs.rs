@@ -230,6 +230,9 @@ pub struct Job {
     pub audio: AudioOpts,
     pub subs: bool,
     pub metadata: bool,
+    /// Name GPU2Pass Open in the details of the finished file (`credit.rs`). Never when only cutting
+    #[serde(default = "d_true")]
+    pub tag: bool,
     pub overwrite: bool,
     /// Ausgabe gibt es schon: "overwrite" | "rename" (durchnummerieren) | "skip" | "error". Leer = nach `overwrite`.
     #[serde(default)]
@@ -663,6 +666,9 @@ pub fn stream_args(job: &Job, input: usize, n_audio: usize, target: &Path, c: &m
     let m = if job.metadata { job.src.meta.unwrap_or(input).to_string() } else { "-1".to_string() };
     let chapters = if job.src.retimed || job.src.meta.is_some() { "-1" } else { m.as_str() };
     c.args(["-map_metadata", &m, "-map_chapters", chapters]);
+    if job.tag && job.mode != "copy" {
+        crate::credit::add(target, c);
+    }
     faststart_args(job, target, c);
 }
 
@@ -1199,7 +1205,7 @@ fn disk_full(err: &str) -> bool {
 }
 
 /// Stellt technischen Meldungen einen verstaendlichen Satz voran.
-fn explain(err: String) -> String {
+pub(crate) fn explain(err: String) -> String {
     let hint = if disk_full(&err) {
         "Der Datenträger ist voll."
     } else if err.contains("(os error 5)") || err.contains("Permission denied") {
@@ -2023,7 +2029,7 @@ fn other_drive(a: &Path, b: &Path) -> bool {
     matches!((root(a), root(b)), (Some(x), Some(y)) if x != y)
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),

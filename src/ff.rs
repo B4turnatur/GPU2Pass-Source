@@ -643,6 +643,8 @@ pub struct MediaInfo {
     pub vfr: bool,
     /// Drehung beim Abspielen im Uhrzeigersinn: 0 | 90 | 180 | 270. `width`/`height` sind die gespeicherten Masse davor.
     pub rotation: u32,
+    /// GPU2Pass encoded this file, says the entry in its details (`credit.rs`)
+    pub by_gpu2pass: bool,
 }
 
 impl MediaInfo {
@@ -704,7 +706,7 @@ pub fn probe_any(tools: &Tools, ctx: Option<&Ctx>, src: &Path) -> Result<MediaIn
 pub fn probe_tags(tools: &Tools, ctx: Option<&Ctx>, src: &Path) -> Result<(MediaInfo, Value), String> {
     let args = [
         "-v", "error", "-show_entries",
-        "format=format_name,duration,size,start_time,bit_rate:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,channels,bit_rate,field_order,color_transfer:format_tags:stream_tags=language,title:stream_disposition=attached_pic:stream_side_data",
+        "format=format_name,duration,size,start_time,bit_rate:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,channels,bit_rate,field_order,color_transfer:format_tags:stream_tags=language,title,encoder:stream_disposition=attached_pic:stream_side_data",
         "-of", "json",
     ];
     let schnell = crate::kurz::ffprobe(ctx, &tools.ffprobe, &args, src, prio()).and_then(|t| serde_json::from_str(&t).ok());
@@ -856,6 +858,7 @@ fn parse_probe(d: &Value) -> MediaInfo {
         // bei Halbbildern nennt ffprobe oft die doppelte Rate, das ist keine Schwankung
         vfr: avg > 0.0 && base > 0.0 && !interlaced && (base - avg).abs() / avg > 0.005,
         rotation: ((-turn / 90.0).round() as i64).rem_euclid(4) as u32 * 90,
+        by_gpu2pass: crate::credit::is_ours(&fmt["tags"], &v["tags"]),
     }
 }
 

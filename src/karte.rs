@@ -4,7 +4,11 @@
 //! Welche NVIDIA-Karte rechnet, und wie viel Grafikspeicher ist frei? (NVML, ohne Zusatzpakete und ohne Adminrechte)
 
 use crate::win::wide;
+use serde_json::{json, Value};
 use std::ffi::{c_char, c_void, CStr, OsStr};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 type Handle = *mut c_void;
 type Karte = *mut c_void;
@@ -40,6 +44,9 @@ struct Nvml {
     name: Option<String>,
     ende: Option<unsafe extern "C" fn() -> i32>,
     speicher: Option<unsafe extern "C" fn(Karte, *mut KartenSpeicher) -> i32>,
+    /// load of the card (compute, memory) and of its video encoder (load, period), in percent
+    load: Option<unsafe extern "C" fn(Karte, *mut [u32; 2]) -> i32>,
+    encoder: Option<unsafe extern "C" fn(Karte, *mut u32, *mut u32) -> i32>,
 }
 
 fn nvml_bibliothek() -> Option<Handle> {
@@ -102,7 +109,14 @@ impl Nvml {
             let name = nvml_fn!(lib, c"nvmlDeviceGetName", unsafe extern "C" fn(Karte, *mut c_char, u32) -> i32)
                 .filter(|f| f(karte, text.as_mut_ptr(), text.len() as u32 - 1) == 0)
                 .map(|_| CStr::from_ptr(text.as_ptr()).to_string_lossy().into_owned());
-            Some(Nvml { karte, name, ende, speicher: nvml_fn!(lib, c"nvmlDeviceGetMemoryInfo_v2", unsafe extern "C" fn(Karte, *mut KartenSpeicher) -> i32) })
+            Some(Nvml {
+                karte,
+                name,
+                ende,
+                speicher: nvml_fn!(lib, c"nvmlDeviceGetMemoryInfo_v2", unsafe extern "C" fn(Karte, *mut KartenSpeicher) -> i32),
+                load: nvml_fn!(lib, c"nvmlDeviceGetUtilizationRates", unsafe extern "C" fn(Karte, *mut [u32; 2]) -> i32),
+                encoder: nvml_fn!(lib, c"nvmlDeviceGetEncoderUtilization", unsafe extern "C" fn(Karte, *mut u32, *mut u32) -> i32),
+            })
         }
     }
 
@@ -116,6 +130,56 @@ impl Nvml {
 /// Name der Karte, auf der GPU2Pass rechnet.
 pub fn karte_name() -> Option<String> {
     Nvml::neu()?.name.clone()
+}
+
+/// Version of the NVIDIA driver, e.g. "621.47".
+pub fn driver_version() -> Option<String> {
+    let _open = Nvml::neu()?; // NVML has to be running
+    let mut text = [0 as c_char; 96];
+    // SAFETY: signature as in nvml.h, the text is longer than any version and filled with zeros.
+    unsafe {
+        let f = nvml_fn!(nvml_bibliothek()?, c"nvmlSystemGetDriverVersion", unsafe extern "C" fn(*mut c_char, u32) -> i32)?;
+        (f(text.as_mut_ptr(), text.len() as u32 - 1) == 0).then(|| CStr::from_ptr(text.as_ptr()).to_string_lossy().into_owned())
+    }
+}
+
+/// Watches the card while something is running (graphics card test): a look at memory and load every 150 ms.
+pub struct Watch {
+    stop: Arc<AtomicBool>,
+    thread: std::thread::JoinHandle<Value>,
+}
+
+impl Watch {
+    pub fn start() -> Watch {
+        let stop = Arc::new(AtomicBool::new(false));
+        let s = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let Some(n) = Nvml::neu() else { return Value::Null };
+            let (mut memory, mut load, mut encoder) = (0, Vec::new(), Vec::new());
+            while !s.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(150));
+                memory = n.mem().map_or(memory, |m| memory.max(m.belegt));
+                let (mut both, mut enc, mut period) = ([0; 2], 0, 0);
+                // SAFETY: as in `neu`; nvmlUtilization_t are two u32.
+                unsafe {
+                    load.extend(n.load.filter(|f| f(n.karte, &mut both) == 0).map(|_| both[0]));
+                    encoder.extend(n.encoder.filter(|f| f(n.karte, &mut enc, &mut period) == 0).map(|_| enc));
+                }
+            }
+            json!({ "speicher": (memory > 0).then_some(memory), "last": average(&load), "encoder": average(&encoder) })
+        });
+        Watch { stop, thread }
+    }
+
+    /// { speicher: most bytes in use, last, encoder: average load in percent }. What cannot be measured is null.
+    pub fn stop(self) -> Value {
+        self.stop.store(true, Ordering::SeqCst);
+        self.thread.join().unwrap_or(Value::Null)
+    }
+}
+
+fn average(l: &[u32]) -> Option<f64> {
+    (!l.is_empty()).then(|| (l.iter().sum::<u32>() as f64 / l.len() as f64 * 10.0).round() / 10.0)
 }
 
 /// Grafikspeicher in GiB: frei und gesamt. `G2P_VRAM=8` tut so, als hätte die Karte nur so viel (zum Ausprobieren).
@@ -135,3 +199,17 @@ impl Drop for Nvml {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn averages_and_missing_values() {
+        assert_eq!((average(&[]), average(&[10, 11, 11])), (None, Some(10.7)));
+        let w = Watch::start();
+        std::thread::sleep(Duration::from_millis(200));
+        let v = w.stop();
+        assert!(v.is_null() || v["last"].as_f64().is_none_or(|l| (0.0..=100.0).contains(&l)), "{v}");
+        assert_eq!(driver_version().is_some(), karte_name().is_some());
+    }
+}

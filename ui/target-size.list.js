@@ -21,7 +21,7 @@ const GroesseListe = (() => {
     R.info = i;
     // Gilt „1440p“ oder „120 fps“ für alle, bleibt ein kleineres Video, wie es ist
     return { pfad: e.pfad, von: e.von > .05 ? e.von : 0, bis: e.bis < i.dauer - .05 ? e.bis : 0, mb: s.mb, format: s.codec, seite: s.seite > Math.min(i.breite, i.hoehe) ? 0 : s.seite, fps: s.fps > i.fps + .5 ? 0 : s.fps,
-      video: R.video(messen), ton: R.ton(messen), ...!messen && { huelle: W.datei.huelle, name: e.bild.name.trim(), angaben: W.datei.angaben } };
+      video: R.video(messen), ton: R.ton(messen), ...!messen && { huelle: W.datei.huelle, name: e.bild.name.trim(), angaben: W.datei.angaben, tag: S.app.tag } };
   }
   const kenn = e => JSON.stringify(wunsch(e));
   /** Alles, was „Alle auf … bringen“ mitnimmt. Was dafür zu lang ist, bleibt liegen. */

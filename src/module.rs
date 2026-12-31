@@ -7,7 +7,7 @@
 
 use crate::ff::{Ctx, Tools};
 use crate::jobs::{JobResult, Sink};
-use crate::{liste, mediathek, target_size};
+use crate::{bench, liste, mediathek, target_size};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
@@ -35,6 +35,7 @@ pub fn befehl(api: &Api, modul: &str, name: &str, angaben: &Value) -> Result<Val
         "liste" => liste::befehl(api, name, angaben),
         "mediathek" => mediathek::befehl(api, name, angaben),
         "groesse" => target_size::befehl(api, name, angaben),
+        "bench" => bench::befehl(api, name, angaben),
         _ => Err(format!("Unbekanntes Modul: {modul}")),
     }
 }
@@ -42,6 +43,7 @@ pub fn befehl(api: &Api, modul: &str, name: &str, angaben: &Value) -> Result<Val
 pub fn auftrag(art: &str, tools: &Tools, ctx: &Ctx, ausgabe: &Path, plan: &Value, sink: &dyn Sink) -> Result<JobResult, String> {
     match art {
         "groesse" => target_size::auftrag(tools, ctx, ausgabe, plan, sink),
+        "bench" => bench::auftrag(tools, ctx, ausgabe, plan, sink),
         _ => Err(format!("Unbekannte Auftragsart: {art}")),
     }
 }
@@ -51,6 +53,7 @@ pub fn ende() {
     liste::ende();
     mediathek::ende();
     target_size::ende();
+    bench::ende();
 }
 
 pub fn unbekannt(name: &str) -> Result<Value, String> {

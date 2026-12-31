@@ -30,8 +30,8 @@
 
 main.ansicht { grid-row: 2; grid-column: 2; min-height: 0; min-width: 0; overflow: hidden; }
 /* Bereiche aus einem Stück liegen wie die Flächen bei „Verkleinern“ mit runden Ecken im Fenster */
-:is(#ansicht-start, #ansicht-werkzeuge, #ansicht-pruefstand, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { margin-block: var(--fuge); border-radius: var(--r); background: var(--panel); }
-:root[data-schwarz=true]:not([data-theme=light]) :is(#ansicht-werkzeuge, #ansicht-pruefstand, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { border-top: 1px solid var(--line); }
+:is(#ansicht-start, #ansicht-werkzeuge, #ansicht-bench, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { margin-block: var(--fuge); border-radius: var(--r); background: var(--panel); }
+:root[data-schwarz=true]:not([data-theme=light]) :is(#ansicht-werkzeuge, #ansicht-bench, #ansicht-monitor, #ansicht-ki, #ansicht-einstellungen) { border-top: 1px solid var(--line); }
 body:not([data-ansicht=video]):not(.arbeitet) { --fuss: 0px; grid-template-rows: var(--kopf) minmax(0, 1fr); }
 body:not([data-ansicht=video]):not(.arbeitet) > .bar { display: none; }
 /* Niedriges Fenster: alles muss ohne Rollen sichtbar bleiben, auch während unten gearbeitet wird */

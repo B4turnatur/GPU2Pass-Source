@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – "Ordner prüfen" in the area "Überwachen": which videos has GPU2Pass already made smaller, which not yet?
-// Recognised by the history, then by the suffix in the name. Gelesen wird in src/liste.rs → lesen().
+// Recognised by the entry in the details of the file (credit.rs), then by the history, then by the suffix in the name. Gelesen wird in src/liste.rs → lesen().
 'use strict';
 const Ordnerpruefung = (() => {
   const STAPEL = 24, FEHLER = { weg: 'nicht mehr da', wolke: 'liegt nur online', unlesbar: 'nicht lesbar' };
@@ -17,7 +17,7 @@ const Ordnerpruefung = (() => {
       if (!ergebnisse.has(pathKey(h.o))) ergebnisse.set(pathKey(h.o), h);
     }
     // Same path and same size as in the history: not replaced by something else since
-    const laut = x => { const h = ergebnisse.get(pathKey(x.p)); return h && h.b === x.g ? h : null; }, eigen = x => !x.fehler && !!(laut(x) || ohneZusatz(x.p));
+    const laut = x => { const h = ergebnisse.get(pathKey(x.p)); return h && h.b === x.g ? h : null; }, eigen = x => !x.fehler && !!(x.i.by_gpu2pass || laut(x) || ohneZusatz(x.p));
     const gleichLang = (x, y) => Math.abs(y.i.duration - x.i.duration) <= Math.max(.2, x.i.duration * .002);
     for (const x of [...l, ...mehr]) if (!x.fehler && ohneZusatz(x.p)) namen.set(`${pathKey(dirname(x.p))}|${ohneZusatz(x.p)}`, x);
     const fassung = x => {
@@ -29,7 +29,7 @@ const Ordnerpruefung = (() => {
     const raus = { fertig: [], original: [], offen: [], fehler: [] }, groesse = new Map([...l, ...mehr].map(x => [pathKey(x.p), x.g]));
     for (const x of l) {
       if (x.fehler) raus.fehler.push({ ...x, text: FEHLER[x.fehler] || x.fehler });
-      else if (eigen(x)) raus.fertig.push({ ...x, vorher: laut(x)?.i || 0, text: laut(x) ? 'Laut Verlauf von GPU2Pass encodiert' : 'Laut Namen von GPU2Pass encodiert' });
+      else if (eigen(x)) raus.fertig.push({ ...x, vorher: laut(x)?.i || 0, text: x.i.by_gpu2pass ? 'Von GPU2Pass encodiert' : laut(x) ? 'Laut Verlauf von GPU2Pass encodiert' : 'Laut Namen von GPU2Pass encodiert' });
       else {
         const f = fassung(x);
         if (f) raus.original.push({ ...x, text: 'Fertige Fassung', name: basename(f), pfad: f, neu: groesse.get(pathKey(f)) || verlauf.get(pathKey(x.p))?.b || 0 });
