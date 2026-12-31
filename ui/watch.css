@@ -1,7 +1,7 @@
 /* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Bereich „Überwachen“: links die Ordner, rechts die Einstellungen des gewählten und sein Protokoll. Farben und Rundungen aus style.css. */
+/* The area "Watch": folders on the left, the settings of the chosen one and its log on the right. Colours and corner radii from style.css. */
 #ansicht-ueberwachen { background: var(--bg); border-block: var(--fuge) solid var(--bg); }
 .uw { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: var(--fuge); height: 100%; }
 .uw > * { min-width: 0; min-height: 0; border-radius: var(--r); background: var(--panel); }
@@ -9,7 +9,7 @@
 .uw svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .uw-kreis { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--knopf); color: var(--accent); }
 
-/* Links */
+/* Left */
 .uw-links { display: flex; flex-direction: column; container-type: inline-size; }
 .uw-links .pane-head { flex: none; }
 .uw-an { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px 10px 16px; }
@@ -19,17 +19,17 @@
 .uw-aus .q-falt b { color: var(--faint); text-decoration: line-through; text-decoration-thickness: 1px; }
 .uw-lage { margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .uw-liste { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 0 8px 10px; }
-/* Unterordner: Pfeil am Ordner, darunter eine Zeile je Unterordner mit fertig (Haken) und offen */
+/* Subfolders: arrow on the folder, below it one row per subfolder with done (tick) and open */
 .uw-liest { padding: 4px 10px 8px 30px; color: var(--faint); font-size: 12.5px; }
 .uw-liest:empty { display: none; }
-/* Ausschließen: erst beim Draufzeigen, die Zahlen rücken dafür zur Seite */
+/* Exclude: only when hovering, the numbers move aside for it */
 .uw .uw-dazu { flex: none; height: 22px; margin-right: 4px; padding: 0 10px; font-size: 12px; } /* the row is only 27 px high */
 .ansichten [data-ansicht=ueberwachen] span { margin-top: -2px; padding-top: 2px; } /* otherwise the dots of the Ü are cut off */
 .uw-ausser { display: grid; gap: 2px; margin: 0 0 6px; padding: 0; list-style: none; }
 .uw-ausser li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 4px 2px 10px; border-radius: var(--r-s); background: var(--raise); font-size: 13px; }
 .uw-ausser span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Rechts */
+/* Right */
 .uw-rechts { overflow-y: auto; padding: 0 22px 22px; container: uw / inline-size; }
 .uw-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 18px 0 14px; }
 .uw-kopf > div { flex: 1 1 200px; min-width: 0; }
@@ -41,7 +41,7 @@
 .uw-karten.aus { opacity: .55; }
 .uw-spalte { display: grid; gap: 10px; min-width: 0; }
 .uw-wie, .uw-ziel { grid-column: 1 / -1; }
-/* Zeilen in zwei Spalten, solange Platz ist */
+/* rows in two columns as long as there is room */
 .uw-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
 .uw-breit { grid-column: 1 / -1; }
 .uw-wege { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 6px 0 8px; }
@@ -70,14 +70,14 @@
 .uw-karte .row > input[type=text] { flex: 0 1 180px; }
 .uw-karte select { max-width: 220px; }
 .uw-karte .unit input.tiny { width: 74px; }
-.uw-karte .unit i { min-width: 20px; } /* „MB“ und „s“ gleich breit, sonst stehen die Felder versetzt */
+.uw-karte .unit i { min-width: 20px; } /* "MB" and "s" equally wide, otherwise the fields do not line up */
 .uw-karte .hint { padding-bottom: 8px; }
 .uw-pfad { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .uw-pfad em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--muted); font-size: 13px; }
 .uw-pfad :is(.btn, .icon) { flex: none; }
 .uw-karte .row:has(> .uw-pfad) > span:first-child { flex: none; }
 
-/* Protokoll */
+/* Log */
 .uw-buch header { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .uw-buch header h3 { flex: 1; }
 .uw-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 190px) 108px 88px; align-items: center; gap: 14px; width: calc(100% + 16px); min-height: 38px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--text); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
@@ -90,7 +90,7 @@
 .uw-zeile .fehler { color: var(--bad); }
 .uw-nichts { padding: 10px 0 14px; color: var(--faint); }
 
-/* Noch kein Ordner */
+/* No folder yet */
 .uw-rechts.leer { display: grid; place-items: center; }
 .uw-start { display: grid; justify-items: center; gap: 12px; max-width: 460px; text-align: center; }
 .uw-start .uw-kreis { width: 72px; height: 72px; }
@@ -109,7 +109,7 @@
 :root[data-dichte=kompakt] .uw-karte .row { min-height: 36px; padding: 2px 0; }
 :root[data-dichte=luftig] .uw-karte .row { min-height: 54px; padding: 8px 0; }
 
-/* Fenster mit allen Einstellungen eines Ordners */
+/* Window with all settings of a folder */
 #dlg-uw { width: 520px; padding: 18px 0 0; overflow: hidden; }
 #dlg-uw[open] { display: flex; flex-direction: column; height: min(860px, calc(100vh - 60px)); }
 #dlg-uw .dlg-head { flex: none; gap: 12px; padding: 0 20px 14px; }
@@ -121,12 +121,12 @@
 .uw-regler { overflow-y: auto; gap: 10px; padding: 12px 16px 18px; scrollbar-gutter: stable; }
 .uw-regler > * { flex: none; }
 .uw-regler > .btn { align-self: center; }
-/* Was der Ordner selbst bestimmt oder nur zu einer einzelnen Datei gehört, fehlt hier */
+/* What the folder itself decides, or what only belongs to a single file, is missing here */
 .im-ordner :is(#set-profil, #scope, #scope-hint, #tracks, #ueberblick, #out-example) { display: none !important; }
 .im-ordner .group:has(.modes, [data-k="out.only_smaller"]) { display: none !important; }
 .im-ordner .row:has(> [data-k="out.dir_mode"], [data-k="out.dir"], > [data-k="out.on_exists"], [data-k="out.keep_tree"]) { display: none !important; }
 
-/* Warnung: Originale werden endgültig gelöscht */
+/* Warning: originals get deleted for good */
 .uw-warn { display: flex; align-items: center; gap: 13px; margin: 6px 0 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent); border-radius: var(--r-m); background: var(--bad-soft); }
 .uw-warn > svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--bad); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .uw-warn > div { flex: 1; min-width: 0; }
@@ -141,7 +141,7 @@
 .uw-haken input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--bad); }
 #dlg-uw-weg .btn.primary:disabled { opacity: .45; }
 
-/* Ordner prüfen */
+/* Check folder */
 #dlg-pruefung[open] { height: min(720px, calc(100vh - 60px)); }
 #dlg-pruefung .dlg-head { flex: none; gap: 12px; }
 #dlg-pruefung h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,13 +160,13 @@
 #dlg-pruefung .dlg-foot .hint { flex: 1; }
 @container uw (max-width: 760px) { .uw-warn { flex-wrap: wrap; } }
 
-/* Reiter: Videos, Einstellungen, Protokoll */
+/* Tabs: videos, settings, log */
 .uw-blaetter { margin: 0 -22px 12px; padding: 0 16px; }
 .uw-blaetter button { flex: 0 0 auto; padding: 0 16px; font-size: 14px; }
 .uw-buch { margin-top: 0; }
 @media (max-width: 1080px) { .uw-blaetter { margin-inline: -16px; padding-inline: 10px; } }
 
-/* Videos des Ordners als Bilder */
+/* Videos of the folder as pictures */
 .ov-kopf { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 -8px 8px; padding: 8px; background: var(--panel); }
 .ov-suche { flex: 0 1 190px; min-width: 110px; height: 34px; }
 .ov-leiste, .ov-tun { display: flex; align-items: center; gap: 8px; }
@@ -197,7 +197,7 @@
 .ov-rest { display: grid; justify-items: center; padding: 14px 0 0; }
 .ov-rest:empty { display: none; }
 
-/* Fenster zum Ansehen */
+/* Window for watching */
 #dlg-ov { width: 1100px; }
 #dlg-ov .dlg-head { gap: 12px; margin-bottom: 14px; }
 #dlg-ov h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

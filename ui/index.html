@@ -9,12 +9,12 @@
 <title>GPU2Pass Open</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="module.css">
-<link rel="stylesheet" href="profile.css">
-<link rel="stylesheet" href="potenzial.css">
-<link rel="stylesheet" href="mediathek.css">
-<link rel="stylesheet" href="einstellungen.css">
+<link rel="stylesheet" href="profiles.css">
+<link rel="stylesheet" href="potential.css">
+<link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="bench.css">
-<link rel="stylesheet" href="kleinteile.css">
+<link rel="stylesheet" href="misc.css">
 <link rel="stylesheet" href="target-size.css">
 <link rel="stylesheet" href="watch.css">
 </head>
@@ -37,7 +37,7 @@
 
 <main class="grid ansicht" id="ansicht-video">
 
-  <!-- ───────── Dateiliste ───────── -->
+  <!-- ───────── File list ───────── -->
   <aside class="pane queue">
     <div class="pane-head">
       <h2>Warteschlange</h2>
@@ -64,7 +64,7 @@
     <div class="queue-foot" id="queue-foot"></div>
   </aside>
 
-  <!-- ───────── Vorschau ───────── -->
+  <!-- ───────── Preview ───────── -->
   <section class="stage">
     <div class="monitor-kopf"><b id="filename" translate="no"></b><span class="fileinfo" id="fileinfo"></span></div>
     <div class="viewer" id="viewer">
@@ -112,7 +112,7 @@
     </div>
   </section>
 
-  <!-- ───────── Schnittpult: Abspielen, Zeitleiste, Schnitt, Ergebnis ───────── -->
+  <!-- ───────── Cutting desk: playing, timeline, cuts, result ───────── -->
   <section class="deck" id="deck" aria-label="Zeitleiste und Schnitt">
     <div class="transport">
       <div class="timecode"><span id="tc-now">0:00.00</span><i>/</i><span id="tc-dur">0:00.00</span></div>
@@ -157,11 +157,10 @@
     <div class="seglist" id="seglist"></div>
     <div class="deck-mehr">
     <div class="result" id="result" hidden></div>
-    <div id="platz-analyse"></div>
     </div>
   </section>
 
-  <!-- ───────── Einstellungen ───────── -->
+  <!-- ───────── Settings ───────── -->
   <aside class="pane settings" id="settings">
     <div class="set-kopf">
       <section class="group" id="set-profil">
@@ -658,7 +657,7 @@
   <pre id="log-body" translate="no"></pre>
 </section>
 
-<!-- ───────── Vergleich ───────── -->
+<!-- ───────── Comparison ───────── -->
 <section class="cmp" id="cmp" role="dialog" aria-modal="true" aria-labelledby="cmp-title" hidden>
   <header class="cmp-head">
     <h2 id="cmp-title">Vergleich</h2>
@@ -699,7 +698,7 @@
   </footer>
 </section>
 
-<!-- ───────── Dialoge ───────── -->
+<!-- ───────── Dialogs ───────── -->
 <dialog class="dlg" id="dlg-ask"><h2></h2><p></p><div class="dlg-foot"><button class="btn" data-r="0"></button><button class="btn primary" data-r="1"></button></div></dialog>
 <dialog class="dlg wide" id="dlg-history">
   <div class="dlg-head"><h2>Verlauf</h2><button class="btn small" data-close>Schließen</button></div>
@@ -721,70 +720,56 @@
 <div class="drop" id="drop" hidden><div><strong>Loslassen zum Einreihen</strong></div></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button class="btn small" id="toast-btn" hidden></button><button class="icon mini" id="toast-zu" title="Meldung schließen" aria-label="Meldung schließen" hidden>×</button></div>
 
-<script src="sprache.en.js"></script>
-<script src="sprache.50.mediathek.js"></script>
-<script src="sprache.50.bild.js"></script>
-<script src="sprache.50.liste.js"></script>
-<script src="sprache.52.einstellungen.js"></script>
-<script src="sprache.55.liste.js"></script>
-<script src="sprache.56.mediathek.js"></script>
-<script src="sprache.56.liste.js"></script>
-<script src="sprache.56.kern.js"></script>
-<script src="sprache.60.mediathek.js"></script>
-<script src="sprache.60.fixes.js"></script>
-<script src="sprache.60.kern.js"></script>
-<script src="sprache.61.turbo.js"></script>
-<script src="sprache.71.ersetzen.js"></script>
-<script src="sprache.73.tempo.js"></script>
-<script src="sprache.74.messen.js"></script>
-<script src="sprache.78.cvvdp.js"></script>
-<script src="sprache.79.ruhig.js"></script>
-<script src="sprache.80.target-size.js"></script>
-<script src="sprache.81.watch.js"></script>
-<script src="sprache.82.bench.js"></script>
-<script src="sprache.90.open.js"></script>
-<script src="sprache.js"></script>
+<script src="lang/en.common.js"></script>
+<script src="lang/en.shrink.js"></script>
+<script src="lang/en.target-size.js"></script>
+<script src="lang/en.watch.js"></script>
+<script src="lang/en.library.js"></script>
+<script src="lang/en.bench.js"></script>
+<script src="lang/en.settings.js"></script>
+<script src="lang/en.messages.js"></script>
+<script src="language.js"></script>
 <script src="app.js"></script>
 <script src="module.js"></script>
-<script src="streifen.js"></script>
-<script src="bild.js"></script>
+<script src="filmstrip.js"></script>
+<script src="picture.js"></script>
 <script src="extras.js"></script>
-<script src="auswahl.js"></script>
-<script src="rahmen.js"></script>
+<script src="selection.js"></script>
+<script src="layout.js"></script>
 <script src="palette.js"></script>
-<script src="norm.js"></script>
-<script src="mehr.js"></script>
-<script src="potenzial.js"></script>
-<script src="mediathek.js"></script>
+<script src="list-kit.js"></script>
+<script src="helpers.js"></script>
+<script src="potential.js"></script>
+<script src="library.js"></script>
 <script src="target-size.controls.js"></script>
 <script src="target-size.run.js"></script>
 <script src="target-size.list.js"></script>
 <script src="target-size.js"></script>
-<script src="profile.js"></script>
-<script src="ansicht.js"></script>
-<script src="automatik.js"></script>
-<script src="rettung.js"></script>
+<script src="profiles.js"></script>
+<script src="queue-view.js"></script>
+<script src="auto-pause.js"></script>
+<script src="recovery.js"></script>
 <script src="watch.js"></script>
 <script src="watch.check.js"></script>
 <script src="watch.videos.js"></script>
-<script src="ersetzen.js"></script>
-<script src="originale.js"></script>
-<script src="meldungen.js"></script>
-<script src="leiste.js"></script>
-<script src="wiedergabe.js"></script>
-<script src="kuerzel.js"></script>
-<script src="umbenennen.js"></script>
+<script src="replace.js"></script>
+<script src="originals.js"></script>
+<script src="notifications.js"></script>
+<script src="area-bar.js"></script>
+<script src="playback.js"></script>
+<script src="shortcuts.js"></script>
+<script src="rename.js"></script>
 <script src="filter.js"></script>
-<script src="gruppen.js"></script>
-<script src="dateien.js"></script>
-<script src="doppelt.js"></script>
-<script src="warteliste.js"></script>
-<script src="namen.js"></script>
-<script src="fenster.js"></script>
-<script src="einstellungen.js"></script>
+<script src="groups.js"></script>
+<script src="files.js"></script>
+<script src="duplicates.js"></script>
+<script src="queue-file.js"></script>
+<script src="output-name.js"></script>
+<script src="window.js"></script>
+<script src="settings.js"></script>
 <script src="bench.js"></script>
 <script src="bench.view.js"></script>
-<script src="vorarbeit.js"></script>
+<script src="head-start.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

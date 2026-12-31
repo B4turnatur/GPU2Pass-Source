@@ -1,6 +1,0 @@
-/* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
-   SPDX-License-Identifier: GPL-3.0-only
-   Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* Schätzung in der Warteschlange. Betont sind nur „viel“ und „kaum“, danach handelt man. Grün bleibt fertigen Dateien vorbehalten. */
-.pot[data-pot=viel] { color: var(--text); }
-.pot[data-pot=kaum] { color: var(--warn); }
