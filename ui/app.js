@@ -744,7 +744,7 @@ const deletes = C => replaces(C) && C.out.delete_original && has('replace_rules'
 const replaces = C => C.out.replace;
 const cropOk = C => C.mode === 'simple' || C.mode === 'smart' && has('smart_crop');
 const MODES = {
-  smart: ['Smart 2-Pass', 'Gibt jeder Szene genau so viele Daten, wie sie braucht. Kleinste Datei bei gleicher Qualität.'],
+  smart: ['Smart 2-Pass', 'Misst beim Verkleinern mit und zielt auf die Qualität, die du wählst.'],
   simple: ['Einfach encoden', 'Ein Durchgang mit fester Qualität, Bitrate oder Größe. Schnell, bildgenauer Schnitt, kann verkleinern, zuschneiden und verbessern.'],
   copy: ['Nur schneiden (ohne Encoden)', 'Ohne Encoden. Verlustfrei und in Sekunden fertig – der Schnitt landet am nächsten Keyframe davor.'],
 };
