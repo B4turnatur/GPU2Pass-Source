@@ -5,6 +5,7 @@
 // Aufbau: ff.rs (ffmpeg starten/untersuchen) · jobs.rs (Auftraege, Schneiden, einfaches Encoden, Vorschau)
 //         smart.rs + smart/ (die Engine, siehe docs/ENGINE.md) · vorlauf.rs, voraus.rs (naechste Dateien schon anfangen)
 //         mediathek.rs (Bereich "Mediathek") · liste.rs (Helfer der Warteschlange) · module.rs (Andockstelle dafuer)
+//         target_size.rs (Bereich "Wunschgröße", --max-mb) · watch.rs (Ordner beobachten)
 //         karte.rs (Grafikspeicher) · win.rs (Windows-Aufrufe) · ui/ (Oberflaeche, wird in die .exe eingebaut)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -22,9 +23,11 @@ mod module;
 mod mehr;
 mod smart;
 mod sprache;
+mod target_size;
 mod verzeichnis;
 mod voraus;
 mod vorlauf;
+mod watch;
 mod win;
 
 use ff::{Ctx, Tools};
@@ -326,6 +329,18 @@ fn thumbs(state: State<AppState>, path: String, n: usize) -> Result<Vec<String>,
     Ok(v.iter().map(|p| p.to_string_lossy().into_owned()).collect())
 }
 
+/// Ordner beobachten (leere Liste = aus); neue fertige Videos kommen als Ereignis "watch-found", nicht erreichbare Ordner als "watch-weg".
+#[tauri::command]
+fn watch_set(app: AppHandle, dirs: Vec<watch::Ordner>) {
+    let ablage = ff::data_dir().map(|d| d.join("watched.json"));
+    watch::set(dirs, ablage, move |m| {
+        let _ = match m {
+            watch::Meldung::Neu(l) => app.emit("watch-found", l),
+            watch::Meldung::Weg(l) => app.emit("watch-weg", l),
+        };
+    });
+}
+
 /// Dateien, mit denen das Programm gestartet wurde. Spaetere kommen als Ereignis "open-paths".
 #[tauri::command]
 fn startup_paths(state: State<AppState>) -> Vec<String> {
@@ -444,6 +459,14 @@ fn lies_voraus(state: State<AppState>, path: String) -> Result<(), String> {
 fn plane_voraus(state: State<AppState>, laufend: Option<Job>, naechste: Vec<Job>) -> Result<(), String> {
     vorlauf::plane(&state.tools()?, laufend.as_ref(), &naechste);
     Ok(())
+}
+
+/// Einen Auftrag eines Moduls (siehe module.rs) starten; gleiche Ereignisse, Pause und Abbruch wie sonst.
+#[tauri::command]
+fn start_extra(app: AppHandle, state: State<AppState>, id: String, art: String, ausgabe: String, plan: Value) -> Result<(), String> {
+    vorlauf::halt();
+    let work: Arbeit = Box::new(move |t, c, s| module::auftrag(&art, t, c, Path::new(&ausgabe), &plan, s));
+    run_queue(app, state, vec![(id, work)])
 }
 
 /// Kurze Anfrage an ein Modul (siehe module.rs).
@@ -686,8 +709,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             init_tools, probe, keyframes, expand_paths, file_exists, reveal, open_file, make_proxy, video_end, start_queue, cancel_queue,
             frame, save_frame, replace_original, set_low_priority, probe_dir, finish_action, taskbar, pause_queue, resume_queue, detect_crop,
-            waveform, thumbs, startup_paths, notify, free_space, write_text, read_text, modul, save_image, open_page, copy_files, drag_files,
-            klein, groesse, verstecken, lies_voraus, plane_voraus
+            waveform, thumbs, watch_set, startup_paths, notify, free_space, write_text, read_text, modul, save_image, open_page, copy_files, drag_files,
+            klein, groesse, verstecken, lies_voraus, plane_voraus, start_extra
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

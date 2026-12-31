@@ -354,7 +354,7 @@ const Mediathek = (groesse0 => {
   const voraus = (l, von, bis) => { const n = bis - von + 1; return n > 0 ? [...l.slice(bis + 1, bis + 1 + 2 * n), ...l.slice(Math.max(0, von - n), von)] : []; };
   const braucht = e => e && lesbar(e) && echt(e.k) && !M.bilder.has(e.k) && !fehlt(e);
   function pumpen() {
-    const hoechstens = state.running ? 1 : GLEICHZEITIG; // der laufenden Arbeit nicht in die Quere kommen
+    const hoechstens = state.running || extra.jetzt ? 1 : GLEICHZEITIG; // der laufenden Arbeit nicht in die Quere kommen
     while (pumpe.laufen < hoechstens && pumpe.offen.length) {
       const e = pumpe.offen.shift();
       if (!braucht(e)) continue;
@@ -706,6 +706,7 @@ const Mediathek = (groesse0 => {
   function weitergeben(l, x, y, taste) {
     const gut = brauchbar(l), viele = gut.length > 1;
     menu(x, y, [
+      { label: 'Wunschgröße', off: !gut.length, fn: () => { zeigeAnsicht('groesse'); ansicht().ablegen(gut.map(e => e.p)); } }, '-',
       { label: 'Im Explorer zeigen', off: viele, fn: () => invoke('reveal', { path: l[0].p }) }, { label: 'Mit dem Standardprogramm öffnen', off: viele, fn: () => invoke('open_file', { path: l[0].p }) },
       { label: 'Kopieren (Strg+C)', fn: () => inAblage(l) }, viele ? null : { label: 'Pfad kopieren', fn: () => navigator.clipboard.writeText(l[0].p).then(() => toast('Pfad kopiert.')).catch(e => toast(e, true)) }], taste);
   }

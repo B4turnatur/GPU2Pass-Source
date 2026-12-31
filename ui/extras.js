@@ -194,15 +194,36 @@ async function enoughSpace(files, join, quiet) {
 }
 
 // ───────── Ordner überwachen ─────────
+function watchSync() {
+  if (!has('watch')) return;
+  Ueberwacht.laden();
+  invoke('watch_set', { dirs: Ueberwacht.auftrag() }).catch(e => { toast(e, true); log('Überwachen', String(e)); });
+}
 /** Hat GPU2Pass diese Datei selbst geschrieben? Sonst würde sich das Überwachen endlos selbst füttern. */
 function isOwnOutput(path) {
   const k = pathKey(path), bare = p => pathKey(p).replace(/\.[^.\\]+$/, '');
   return /\.g2p-neu$/.test(bare(path)) || hist.slice(0, 500).some(h => h.o && pathKey(h.o) === k) || [...state.run?.outs || []].some(o => bare(path).startsWith(bare(o)))
     || state.files.some(f => f.result?.outputs?.some(o => pathKey(o) === k));
 }
+listen('watch-found', async paths => {
+  if (!S.app.watch_on) return;
+  paths = paths.filter(p => !isOwnOutput(p));
+  if (!paths.length) return;
+  const n = await addPaths(paths, null, true);
+  if (n && ansichtJetzt !== 'ueberwachen') toast(`${n} ${n === 1 ? 'neues Video' : 'neue Videos'} aus dem überwachten Ordner.`);
+  autoStart();
+});
+/** Gefundenes verarbeiten – nur diese Dateien, nicht was der Nutzer selbst noch in der Liste stehen hat. */
+function autoStart() {
+  const todo = state.files.filter(f => f.auto && f.status === 'ready' && !f.off && !Ueberwacht.gesperrt(f.path));
+  if (todo.length && state.loaded && !state.running && !start.busy && state.tools && !$('dialog[open]')) start(todo, true);
+}
+setInterval(autoStart, 3000); // z. B. wenn gerade noch eine Probe lief
+
 // ───────── Einstellungen sichern, holen, suchen ─────────
 /** Alles, was außerhalb der Oberfläche von den Einstellungen abhängt, neu setzen (nach Zurücksetzen oder Importieren). */
 function neuAnwenden() {
+  Ueberwacht.laden();
   applyTheme();
   document.documentElement.dataset.leiste = S.app.leiste_art;
   maleAnsichten();
@@ -210,6 +231,7 @@ function neuAnwenden() {
   Originale.sync();
   Meldungen.symbol();
   Meldungen.zuSync();
+  watchSync();
   invoke('set_low_priority', { on: S.app.low_prio });
 }
 const JSON_FILTER = [{ name: 'GPU2Pass-Einstellungen', extensions: ['json'] }];
@@ -231,7 +253,7 @@ $('#btn-import').onclick = async () => {
   const text = `Übernommen werden: ${[isObj(d.settings) && 'alle Einstellungen', names.length && `${names.length} ${names.length === 1 ? 'Profil' : 'Profile'}`].filter(Boolean).join(', ')}.` +
     (clash.length ? ` Diese eigenen Profile werden überschrieben: ${clash.join(', ')}.` : '');
   if (!await ask({ title: 'Einstellungen übernehmen?', text, ok: 'Übernehmen' })) return;
-  const here = { dir: S.ffmpeg_dir, app: Object.fromEntries(['sichern_dir', 'ton_datei'].map(k => [k, S.app[k]])) }; // Pfade dieses PCs bleiben
+  const here = { dir: S.ffmpeg_dir, app: Object.fromEntries(['watch_dirs', 'sichern_dir', 'ton_datei'].map(k => [k, S.app[k]])) }; // Pfade dieses PCs bleiben
   if (isObj(d.settings)) { S = merge(DEFAULTS, d.settings); S.ffmpeg_dir = here.dir; Object.assign(S.app, here.app); }
   names.forEach(n => Object.defineProperty(profiles, n, { value: merge(JOB_DEFAULTS, d.profiles[n]), enumerable: true, configurable: true, writable: true }));
   store(KEY_PROF, profiles);

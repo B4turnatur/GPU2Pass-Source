@@ -10,7 +10,7 @@ use crate::ff::{self, Ctx, CANCELLED};
 use crate::jobs::with_stem_suffix;
 use crate::media::write_text;
 use crate::module::Api;
-use crate::win;
+use crate::{watch, win};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -303,6 +303,7 @@ fn bewege(ctx: &Ctx, p: &Paar, kopie: bool, ordner: &mut Vec<String>, stand: &mu
         return Err(GIBT_ES.into());
     }
     ordner_anlegen(nach.parent().ok_or("Das Ziel hat keinen Ordner.")?, ordner)?;
+    watch::own(nach); // ein überwachter Ordner soll sie nicht für eine neue Aufnahme halten
     let r = if kopie {
         kopiere(ctx, von, nach, stand)
     } else {
@@ -317,6 +318,7 @@ fn bewege(ctx: &Ctx, p: &Paar, kopie: bool, ordner: &mut Vec<String>, stand: &mu
             r => r.map_err(|e| klartext(&e)),
         }
     };
+    watch::own_done(nach);
     r
 }
 
@@ -442,6 +444,7 @@ pub(crate) fn weglegen(p: &Path) -> Result<(), String> {
         return Err("Die Datei ist nicht mehr da.".into());
     }
     let keep = with_stem_suffix(p, &format!(".sicherung-{}", std::process::id()));
+    watch::own(&keep);
     std::fs::hard_link(p, &keep).map_err(|_| "Auf diesem Laufwerk gibt es keinen sicheren Papierkorb. Die Datei bleibt, wo sie ist.".to_string())?;
     let namen = win::link_count(&keep);
     let r = ff::to_trash(p);
@@ -451,6 +454,7 @@ pub(crate) fn weglegen(p: &Path) -> Result<(), String> {
     }
     if namen.is_none() || win::link_count(&keep) != namen {
         umbenennen(&keep, p).map_err(|e| format!("Die Datei heißt jetzt {} ({e})", keep.display()))?;
+        watch::own_done(p);
         return Err("Hier gibt es keinen Papierkorb, die Datei wäre endgültig weg. Sie bleibt, wo sie ist.".into());
     }
     let _ = std::fs::remove_file(&keep);
@@ -507,7 +511,9 @@ fn zurueckholen(p: &Path) -> Result<(), String> {
     let (_, info) = funde.into_iter().max().ok_or("Die Datei liegt nicht mehr im Papierkorb.")?;
     let inhalt = info.with_file_name(info.file_name().unwrap().to_string_lossy().replacen("$I", "$R", 1));
     ordner_anlegen(p.parent().ok_or("Das Ziel hat keinen Ordner.")?, &mut Vec::new())?;
+    watch::own(p);
     umbenennen(&inhalt, p).map_err(|e| klartext(&e))?;
+    watch::own_done(p);
     let _ = std::fs::remove_file(info); // nur noch die leere Beschreibung
     Ok(())
 }

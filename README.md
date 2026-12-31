@@ -10,7 +10,9 @@ This is the free and open edition of [GPU2Pass](https://github.com/B4turnatur/GP
 ## What's in it
 
 - **Shrink:** quality target, size limit, constant quality or bitrate, trimming, cropping, rotating, audio tracks, HDR
+- **Target size:** fit one or many videos below a limit in MB, compare several versions of your own video first
 - **Library:** find, sort and compare your videos
+- **Watch:** new videos in a folder are encoded on their own, each folder with its own settings
 - **Comparison:** original and result side by side, picture by picture
 - **Command line** for your own scripts
 

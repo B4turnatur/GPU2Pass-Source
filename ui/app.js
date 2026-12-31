@@ -37,7 +37,7 @@ const DEFAULTS = {
     faststart: true, keep_time: true, only_smaller: true, min_save: 0, replace: false, replace_min: 0, replace_vmaf: 0, delete_original: false },
   // gilt fürs ganze Programm, nicht je Datei
   app: { recursive: true, skip_done: true, min_mbit: 0, min_size_mb: 0, auto_clear: false, stop_on_error: false, confirm_delete: true, restore: true, low_prio: false, vorarbeiten: true, sound: true, when_done: 'none', probe_s: 10,
-    lang: 'auto', theme: 'dark', akzent: 'limette', poster: true, notify: true, strip: true, wach: true, gruppe: '', liste_hoch: 'auto', klein_vorn: false,
+    lang: 'auto', theme: 'dark', akzent: 'limette', poster: true, notify: true, strip: true, wach: true, gruppe: '', liste_hoch: 'auto', klein_vorn: false, watch_on: false, watch_dirs: [],
     zeit_an: false, zeit_von: '22:00', zeit_bis: '06:00', zeit_we: false, pause_vollbild: false, pause_programme: '', pause_akku: false, pause_heiss: false, pause_grad: 83,
     fuehrung: true, sichern: false, sichern_dir: '', sichern_tage: 30, melden_je: 'ende', ton_datei: '', symbol: false, symbol_zu: false,
     liste_ansicht: 'karten', liste_spalten: ['aufloesung', 'format', 'groesse'], kontrast: 'auto', groesse: 100, dichte: 'normal', fertig_zu: false, liste_gross: false, liste_gross_art: 'details', startseite: false, leiste_art: 'namen', leiste_folge: [], leiste_weg: [] },
@@ -219,6 +219,7 @@ async function addNow(paths, saved = null, watch = false, wurzel = null, fuer = 
   for (let i = 0; !state.tools && !state.toolsBad && i < 200; i++) await new Promise(r => setTimeout(r, 50)); // gleich nach dem Start wird ffmpeg noch gesucht, vorher wäre keine Datei lesbar
   let list = await invoke('expand_paths', { paths, recursive: S.app.recursive });
   list = list.map(x => typeof x === 'string' ? { path: x, root: '' } : x);
+  if (watch) list = list.filter(x => !Ueberwacht.gesperrt(x.path)); // aus ausgeschlossenen Unterordnern kommt nie etwas von selbst
   if (wurzel) for (const x of list) x.root ||= wurzel(x.path);
   if (!list.length && !saved) return watch ? null : toast('Darin sind keine Videodateien.', true);
   const known = new Set(state.files.map(f => pathKey(f.path))), before = list.length;
@@ -236,19 +237,23 @@ async function addNow(paths, saved = null, watch = false, wurzel = null, fuer = 
   const probes = [], probe = i => (probes[i] ??= invoke('probe', { path: list[i].path }).then(info => ({ info }), e => ({ e }))); // acht auf einmal
   let added = 0, skipped = 0, failed = 0, gemalt = 0;
   for (let i = 0; i < list.length; i++) {
-    const { path, root } = list[i], raus = warum => { skipped++; log(basename(path), `Ausgelassen: ${warum}`); };
+    const { path, root } = list[i], ordner = fuer || (watch ? Ueberwacht.zu(path) : null);
+    const raus = warum => { skipped++; log(basename(path), `Ausgelassen: ${warum}`); if (watch && ordner) Ueberwacht.notiere(ordner.pfad, path, basename(path), 'aus', warum); };
     for (let j = i; j < Math.min(i + 8, list.length); j++) probe(j);
     if (list.length > 8 && i % 5 === 0) toast(`Dateien werden gelesen … ${i} von ${list.length}`);
     if (!saved && (root || watch) && (S.app.skip_done || watch) && suffix && stem(path).toLowerCase().endsWith(suffix)) { raus('schon verkleinert'); continue; }
+    if (ordner && Ueberwacht.passt(ordner, basename(path))) { raus(Ueberwacht.passt(ordner, basename(path))); continue; }
     const { info, e } = await probe(i);
     if (e !== undefined) {
       failed++;
       log(basename(path), String(e));
+      if (watch && ordner) Ueberwacht.notiere(ordner.pfad, path, basename(path), 'fehler', firstLine(e));
       if (!saved && list.length === 1) toast(`${basename(path)}: ${firstLine(e)}`, true);
       continue;
     }
     if (!saved && (root || watch) && S.app.min_mbit > 0 && info.bitrate > 0 && info.bitrate < S.app.min_mbit * 1e6) { raus('schon sparsam genug'); continue; }
     if (!saved && (root || watch) && S.app.min_size_mb > 0 && info.size < S.app.min_size_mb * 1048576) { raus(`nur ${fmtBytes(info.size)}`); continue; }
+    if (ordner && Ueberwacht.passt(ordner, info.name, info)) { raus(Ueberwacht.passt(ordner, info.name, info)); continue; }
     if (!(info.duration > 0)) info.duration = 0.04; // Länge unbekannt oder Standbild
     const f = { id: 'f' + (++seq), path, root, info, status: working() ? 'queued' : 'ready', segs: wholeSeg(info), act: 0, custom: null, off: false,
       geo: noGeo(), keys: null, proxy: null, prog: null, result: null, error: '', view: null };
@@ -257,14 +262,20 @@ async function addNow(paths, saved = null, watch = false, wurzel = null, fuer = 
       f.root = old.root || '';
       f.off = !!old.off;
       for (const k of ['fassung', 'farbe', 'notiz', 'wo']) if (typeof old[k] === 'string') f[k] = old[k];
+      if (typeof old.danach === 'string' && Ueberwacht.kennt(f.wo)) f.danach = old.danach === 'loeschen' && Ueberwacht.zu(path)?.orig !== 'loeschen' ? 'papierkorb' : old.danach; // eine geladene Liste darf nichts zum Löschen vormerken
+      if (old.auto === true && S.app.watch_on) { const o = Ueberwacht.zu(path); f.auto = !!o && o.nach && o.start === 'sofort' && !Ueberwacht.gesperrt(path); } // GPU2Pass ging zu, bevor sie dran war
       if (old.zeit === null || Number.isFinite(old.zeit)) f.zeit = old.zeit;
       if ([1, -1].includes(old.vorrang)) f.vorrang = old.vorrang;
       if (old.custom) f.custom = merge(JOB_DEFAULTS, old.custom);
+      if (isObj(old.custom?.groesse)) f.custom.groesse = GroesseRegler.saubere(old.custom.groesse);
       if (old.geo) f.geo = { ...noGeo(), ...old.geo };
       const segs = (old.segs || []).filter(s => s.end - s.start > 0.04 && s.start >= 0 && s.end <= info.duration + 0.05);
       if (segs.length) f.segs = segs;
       if (isObj(old.done?.result)) Object.assign(f, { status: 'done', result: old.done.result, job: old.done.job });
     }
+    if (watch && ordner?.start === 'sofort') f.auto = true;
+    if (ordner) Ueberwacht.wende(f, ordner);
+    if (ordner && watch) Ueberwacht.notiere(ordner.pfad, path, info.name, 'neu', fmtBytes(info.size));
     state.files.push(f);
     step?.drop.add(f);
     added++;
@@ -312,7 +323,7 @@ function again(f) { f.status = working() ? 'queued' : 'ready'; f.result = f.prog
 /** Knopf „Nochmal“ beim Ergebnis: läuft die Liste schon, kommt die Datei wieder hinein, sonst geht es sofort los. */
 function gleichNochmal(f) {
   if (working()) return again(f);
-  if (state.running) return toast('Erst wenn der laufende Durchgang fertig ist.');
+  if (state.running || extra.jetzt) return toast('Erst wenn der laufende Durchgang fertig ist.');
   f.nochmal = true;
   start([f]);
 }
@@ -845,6 +856,7 @@ function syncForm() {
   $('#smart-hint').textContent = has('smart_scale') ? ''
     : 'Auflösung und Bildrate bleiben beim Smart 2-Pass wie im Original – sonst lässt sich die Qualität nicht ehrlich messen.';
   syncBild(C, f);
+  Ueberwacht.zeichne();
   const why = soundNeeds(C);
   $('#audio-hint').hidden = !(C.audio.mode === 'copy' && why && VIRT.sound(C) && C.mode !== 'audio');
   $('#audio-hint').textContent = `${why} geht nicht mit kopiertem Ton – statt „Kopieren“ wird dafür AAC genommen.`;
@@ -916,6 +928,7 @@ function wirkt(k) {
   if (k === 'app.strip') stripSoon();
   if (AUSSEHEN.includes(k)) applyTheme();
   if (k === 'app.startseite' || k.startsWith('app.leiste')) maleAnsichten();
+  if (k.startsWith('app.watch')) watchSync();
   if (k === 'app.poster') posterAn();
   if (k.startsWith('app.sichern')) Originale.sync();
   if (k.startsWith('app.symbol')) { Meldungen.symbol(); Meldungen.zuSync(); }
@@ -925,7 +938,7 @@ amFormular('change', ev => {
   if (k === 'ffmpeg_dir') initTools();
   if (k === 'out.delete_original' && n.checked) {
     const C = cfg();
-    ask({ title: 'Wirklich ohne Papierkorb?', text: 'Ersetzte Originale sind dann sofort und endgültig weg.', ok: 'Direkt löschen', bad: true })
+    ask({ title: 'Wirklich ohne Papierkorb?', text: 'Ersetzte Originale sind dann sofort und endgültig weg. Das gilt auch für Videos aus überwachten Ordnern, dort wird nicht noch einmal gefragt.', ok: 'Direkt löschen', bad: true })
       .then(yes => { if (!yes) { C.out.delete_original = false; settingsChanged(k); } });
   }
   if (k === 'smart.probes' && !probesOf(n.value).length) { setK(k, DEFAULTS.smart.probes); n.value = DEFAULTS.smart.probes; settingsChanged(k); }
@@ -1009,7 +1022,9 @@ function buildJob(f) {
   const name = replace ? `${stem(f.path)}.g2p-neu` : Namen.name(f, C);
   const probes = probesOf(C.smart.probes), rules = has('replace_rules'), pct = v => clamp(Number(v) || 0, 0, 99);
   const geo = geoFor(f, C), subs = f.info.subs_list || [], tracks = has('tracks') && !C.audio.first_only ? C.audio.tracks.filter(n => n < f.info.audio.length) : [];
-  const onExists = replace ? 'overwrite' : C.out.on_exists, danach = replace || Fassungen.geschwister(f).length ? '' : f.danach || '';
+  // Wunschgröße aus einem überwachten Ordner: rechnet wie der Bereich „Wunschgröße“. Mehrere Stücke kann das nicht, dann bleibt es bei der festen Größe
+  const [breite, hoehe] = srcDims(f), wunsch = simple && C.groesse && f.segs.length < 2 ? GroesseRegler.fuer(C.groesse).auftrag({ breite, hoehe, hdr: f.info.hdr, ton: f.info.audio.length }) : null;
+  const onExists = replace ? 'overwrite' : C.out.on_exists, danach = replace || Fassungen.geschwister(f).length ? '' : Ueberwacht.originalNach(f);
   const job = {
     id: f.id, input: f.path, output: `${dir}\\${name}.${extOf(C)}`,
     segments: isWhole(f) ? [] : f.segs.map(s => ({ start: s.start, end: s.end })), join: C.out.join, mode: C.mode,
@@ -1039,7 +1054,9 @@ function buildJob(f) {
     // Wird doch nicht ersetzt, bekommt das Ergebnis den üblichen Namen
     fallback_output: replace ? `${dir}\\${Namen.name(f, C, undefined, '.g2p')}.${extOf(C)}` : '',
   };
-  if (simple && C.groesse) job.video.size_mb = C.groesse.mb * 1e6 / 1048576; // dort zählt ein MB 1.000.000 Bytes
+  if (wunsch) wunsch.format = codecFuer(wunsch.format);
+  if (wunsch) Object.assign(job, { mode: 'groesse', groesse: wunsch, only_smaller: false, video: { ...job.video, codec: wunsch.format, speed: wunsch.video.speed || 1, crop: wunsch.video.crop || null, rotate: wunsch.video.rotate || 0, flip: wunsch.video.flip || '' } });
+  else if (simple && C.groesse) job.video.size_mb = C.groesse.mb * 1e6 / 1048576; // dort zählt ein MB 1.000.000 Bytes
   return job;
 }
 
@@ -1064,6 +1081,7 @@ function setPaused(on) {
   if (on) clock.since = performance.now(); else { clock.lost += performance.now() - clock.since; clock.since = 0; }
 }
 async function togglePause() {
+  if (extra.jetzt) return extraPause();
   if (!state.running || !has('pause') || state.stopAll) return;
   Automatik.vonHand(!state.paused);
   await pausiere(!state.paused);
@@ -1080,7 +1098,7 @@ function cancelRun() {
   const paused = state.paused;
   return invoke('cancel_queue').then(() => paused && invoke('resume_queue')).catch(e => toast(e, true)); // eine Pause darf den nächsten Lauf nicht festhalten
 }
-/** Vor endgültigem Löschen fragen. */
+/** Vor endgültigem Löschen fragen. Bei überwachten Ordnern wurde schon beim Einschalten gefragt. */
 async function confirmDelete(files) {
   const n = files.filter(f => deletes(cfg(f)) || f.danach === 'loeschen').length;
   if (!n || !S.app.confirm_delete) return true;
@@ -1090,7 +1108,7 @@ async function confirmDelete(files) {
 /** `only` = nur diese Dateien, sonst alles Offene. `quiet` = von selbst gestartet (überwachter Ordner): keine Rückfragen. */
 async function start(only = null, quiet = false) {
   if (state.running) return cancelRun();
-  if (start.busy) return;
+  if (start.busy || extra.jetzt) return extraLaeuft();
   const join = S.mode === 'join', todo = only || (join ? joinList() : Gruppen.folge().filter(f => !f.off && f.status !== 'done'));
   if (join && todo.length < 2) return toast('Zum Zusammenfügen braucht es mindestens zwei Videos.');
   if (!todo.length) {
@@ -1108,7 +1126,7 @@ async function start(only = null, quiet = false) {
   state.running = true;
   state.hold = state.stopAll = false;
   state.fazit = null;
-  const weiter = quiet && !join && state.weiter; // „Teilen“ hatte sich nur dazwischengeschoben: derselbe Durchgang zählt weiter
+  const weiter = quiet && !join && state.weiter; // „Wunschgröße“ hatte sich nur dazwischengeschoben: derselbe Durchgang zählt weiter
   state.weiter = null;
   state.run = weiter || { done: 0, ok: 0, bad: 0, in: 0, out: 0, work: 0, t0: clock(), outs: new Set(), join: join ? todo : null, liste: [] };
   Rettung.beginne();
@@ -1165,7 +1183,7 @@ function endRun() {
   invoke('taskbar', { fraction: -1, error: false });
 }
 function finishRun() {
-  const r = state.run, stopped = state.stopAll, held = state.hold && state.files.some(f => f.status === 'queued' && !f.off), still = held && !stopped && state.hold === 'teilen'; // teilen.js macht gleich mit dem Rest weiter
+  const r = state.run, stopped = state.stopAll, held = state.hold && state.files.some(f => f.status === 'queued' && !f.off), still = held && !stopped && state.hold === 'groesse'; // target-size.run.js macht gleich mit dem Rest weiter
   endRun();
   Vorarbeit.ende();
   Rettung.ende();
@@ -1187,13 +1205,14 @@ function finishRun() {
   Meldungen.nachListe(r);
   if (held || !(r.ok + r.bad)) return;
   const danach = () => Danach.tu(S.app.when_done);
-  danach();
+  if (!GroesseLauf.danach(danach)) danach(); // wartet noch etwas in „Wunschgröße“, schaltet der PC erst danach ab
 }
 const byId = id => state.files.find(f => f.id === id);
 let paintQueued = false;
 // Mit Zeitgeber statt requestAnimationFrame: das ruht bei minimiertem Fenster, und dann bliebe der Balken in der Taskleiste stehen
 const renderSoon = () => { if (!paintQueued) { paintQueued = true; setTimeout(() => { paintQueued = false; state.files.forEach(f => { if (f.status === 'running') paintRow(f); }); Gruppen.laufend(); renderBar(); }, 50); } };
 listen('job-start', id => {
+  if (istExtra(id)) return;
   if (state.stopAll) invoke('cancel_queue').catch(() => {}); // „Abbrechen“ kam, bevor der Auftrag angelaufen war
   const f = byId(id), prog = { phase: 'Start', fraction: 0, detail: '' };
   if (id === 'join') state.run?.join?.forEach(x => { x.t0 = clock(); x.prog = prog; });
@@ -1203,12 +1222,13 @@ listen('job-start', id => {
   render();
 });
 listen('job-progress', p => {
+  if (istExtra(p.id)) return;
   if (p.id === 'probe') { if (state.probe) state.probe.prog = p; }
   else if (p.id === 'join') state.run?.join?.forEach(f => { f.prog = p; });
   else { const f = byId(p.id); if (f) f.prog = p; }
   renderSoon();
 });
-listen('job-log', p => log(p.id === 'probe' ? 'Probe' : p.id === 'join' ? 'Zusammenfügen' : byId(p.id)?.info.name, p.line));
+listen('job-log', p => log(istExtra(p.id) ? extra.jetzt.titel : p.id === 'probe' ? 'Probe' : p.id === 'join' ? 'Zusammenfügen' : byId(p.id)?.info.name, p.line));
 function joinDone(d) {
   const run = state.run, r = d.result;
   for (const f of run.join) {
@@ -1220,6 +1240,7 @@ function joinDone(d) {
   if (d.ok) { run.ok++; run.last = r.outputs[0]; remember({ path: run.join[0].path, name: `${run.join.length} Dateien zusammengefügt` }, r, 'join'); } else if (!d.cancelled) run.bad++;
 }
 listen('job-done', d => {
+  if (istExtra(d.id)) return;
   if (d.id === 'probe') { if (state.probe) state.probe.done = d; return; }
   if (d.id === 'join') { joinDone(d); return render(); }
   const f = byId(d.id), r = d.result, run = state.run;
@@ -1228,6 +1249,7 @@ listen('job-done', d => {
     f.result = r;
     f.error = d.error;
     if (d.ok && !r.skipped) remember({ path: f.path, name: f.info.name, codec: f.info.codec, w: r.discarded ? 0 : workOf(f) }, r, f.job?.mode, f.job);
+    Ueberwacht.fertig(f, r, d.ok ? '' : d.error, d.cancelled);
     if (run && d.ok && !r.skipped) run.work += workOf(f);
     if (!d.cancelled) Meldungen.datei(f, r, d.ok ? '' : d.error);
     if (d.ok) Meldungen.nachDatei(f, r);
@@ -1251,7 +1273,7 @@ listen('job-done', d => {
 });
 /** Von mehreren Fassungen einer Datei zählt nur die erste, sonst wäre dieselbe Quelle doppelt gespart. Zählt dieses Ergebnis als „gespart“? Nicht bei Schnitten, Ton, GIF … – dort ist weniger da, nicht besser gepackt. */
 const counts = (r, mode, job) => !!r && !job?.fassung && !r.trimmed && (job?.speed || 1) === 1 && !r.skipped && !r.discarded && !r.joined && !['audio', 'gif', 'join', 'copy'].includes(mode);
-listen('queue-done', () => { if (state.probe) probeDone(); else if (state.running) feed(); });
+listen('queue-done', () => { if (extra.jetzt) extraFertig(); else if (state.probe) probeDone(); else if (state.running) feed(); });
 listen('proxy-progress', p => { const f = state.files.find(x => x.path === p.path); if (f) { f.proxyFrac = p.fraction; if (cur() === f && f.proxying) proxyBusy(f); } });
 
 // ───────── Probe: kurzes Stück encoden und gleich vergleichen ─────────
@@ -1611,6 +1633,7 @@ async function replaceNow(f, gefragt = false) {
     const neu = f.result.outputs[0], p = await invoke('replace_original', { orig: f.path, new: neu, permanent });
     Object.assign(f.result, { outputs: [p], replaced: true, deleted: permanent, note: permanent ? 'Original ersetzt – das alte wurde endgültig gelöscht.' : S.app.sichern ? 'Original ersetzt – das alte liegt im Sicherungsordner.' : 'Original ersetzt – das alte liegt im Papierkorb.' });
     log(f.info.name, f.result.note);
+    Ueberwacht.ersetzt(neu, p);
     await adopt(f, p);
     toast(f.result.note);
   } catch (e) {
@@ -1842,14 +1865,19 @@ const titel = (text, art = '') => { const t = $('#bar-title'); if (t.dataset.t !
 function renderBar() {
   Wach.sync();
   Meldungen.symbol();
-  const fazit = state.running || !state.files.length && !state.fazit?.out ? null : state.fazit, kaputt = fazit?.bad && state.files.some(f => f.status === 'error');
+  const fazit = state.running || extra.jetzt || !state.files.length && !state.fazit?.out ? null : state.fazit, kaputt = fazit?.bad && state.files.some(f => f.status === 'error');
   $('#btn-fazit').hidden = !(kaputt || fazit?.out);
   $('#btn-fazit').textContent = kaputt ? 'Fehler zeigen' : 'Im Ordner zeigen';
-  const reif = state.running ? 0 : Ersetzen.bereit().length; // bei einem einzelnen steht der Knopf schon beim Ergebnis
+  const reif = state.running || extra.jetzt ? 0 : Ersetzen.bereit().length; // bei einem einzelnen steht der Knopf schon beim Ergebnis
   $('#btn-ersetzen').hidden = reif < 2;
   $('#btn-ersetzen').textContent = `${reif} Originale ersetzen …`;
   $('#bar-sub').classList.remove('schlecht');
-  document.body.classList.toggle('arbeitet', state.running);
+  if (extra.jetzt) delete $('#bar-title').dataset.t; // module.js schreibt den Titel selbst
+  document.body.classList.toggle('arbeitet', state.running || !!extra.jetzt);
+  if (extra.jetzt) {
+    extraLeiste();
+    return paintLauf({ frac: extra.jetzt.prog?.fraction ?? 0 });
+  }
   if (!state.running) paintLauf(null);
   const btn = $('#btn-start'), n = state.files.length, C = cfg(), p = state.probe, run = state.run;
   btn.textContent = state.running ? 'Abbrechen' : S.mode === 'join' ? 'Zusammenfügen' : 'Start';
@@ -1857,7 +1885,7 @@ function renderBar() {
   if (!state.running) btn.disabled = !n || !state.tools;
   $('#bar-prog').hidden = !state.running;
   $('#btn-probe').hidden = state.running;
-  $('#btn-probe').disabled = !canProbe();
+  $('#btn-probe').disabled = !canProbe() || !!extra.jetzt;
   $('#btn-pause').hidden = !state.running || !has('pause');
   $('#btn-pause').textContent = state.paused ? 'Weiter' : 'Pause';
   $('#btn-pause').disabled = state.stopAll;
@@ -1944,7 +1972,7 @@ $('#btn-add-dir').onclick = async () => {
   if (picked) addPaths([].concat(picked));
 };
 $('#btn-more').onclick = ev => { const r = ev.currentTarget.getBoundingClientRect(); listMenu(r.left, r.bottom + 4, !byMouse); };
-$('#btn-start').onclick = () => start();
+$('#btn-start').onclick = () => extra.jetzt ? extraAbbrechen() : start();
 $('#btn-probe').onclick = probeRun;
 $('#btn-fazit').onclick = () => {
   const f = state.fazit?.bad && state.files.find(x => x.status === 'error');

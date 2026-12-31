@@ -117,6 +117,7 @@ const Ersetzen = (() => {
     arbeitet = false;
     store(KEY_HIST, hist);
     render();
+    GroesseListe.sichere(); GroesseListe.male();
     fertig(gut);
     if (schlecht.length) {
       d.innerHTML = `${kopf('Originale ersetzen')}<p class="er-satz"><span>${gut.length} von ${l.length} ersetzt.</span> <span>Diese hier haben nicht geklappt:</span></p><div class="er-liste">${schlecht.map(([x, e]) => `<div class="er-zeile"><span><b translate="no">${esc(basename(x.orig))}</b><small class="warnt">${esc(e)}</small></span></div>`).join('')}</div><div class="dlg-foot"><button class="btn primary" data-zu>Schließen</button></div>`;
@@ -130,7 +131,10 @@ const Ersetzen = (() => {
   function trageEin(x, p, endgueltig, note) {
     const neu = pathKey(x.neu), orig = pathKey(x.orig);
     for (const f of state.files) if (f.result?.outputs?.length === 1 && pathKey(f.result.outputs[0]) === neu && pathKey(f.path) === orig) { Object.assign(f.result, { outputs: [p], replaced: true, deleted: endgueltig, note }); adopt(f, p); } else if (pathKey(f.path) === orig && f.status !== 'running') { f.off = true; adopt(f, p); } // dort liegt jetzt schon das Fertige
+    for (const e of GroesseListe.alle) if (e.ergebnis && pathKey(e.ergebnis.pfad) === neu && pathKey(e.pfad) === orig) { e.ergebnis.pfad = e.pfad = p; e.info = { ...e.info, name: basename(p) }; e.ergebnis.messbar = false; e.ersetzt = true; }
+    GroesseListe.umbenannt(q => q && pathKey(q) === orig ? p : q);
     for (const h of hist) if (h.o && pathKey(h.o) === neu) h.o = p;
+    Ueberwacht.ersetzt(x.neu, p);
     log(basename(x.orig), note);
   }
 

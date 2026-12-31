@@ -5,7 +5,7 @@
 //! Endgueltig geloescht wird hier nie etwas.
 use crate::ff::Ctx;
 use crate::jobs::{finish_file, with_stem_suffix};
-use crate::{ff, mediathek, win};
+use crate::{ff, mediathek, watch, win};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -80,6 +80,7 @@ pub fn ersetze_mit_sicherung(orig: &Path, new: &Path, target: &Path, dir: &Path)
     std::fs::create_dir_all(dir).map_err(|e| format!("der Sicherungsordner {} lässt sich nicht anlegen ({e})", dir.display()))?;
     let name = dir.join(orig.file_name().ok_or("das Original hat keinen Namen")?);
     let ab = std::iter::once(name.clone()).chain((2..1000).map(|n| with_stem_suffix(&name, &format!(" ({n})")))).find(|p| !p.exists()).ok_or("im Sicherungsordner ist kein Name mehr frei")?;
+    watch::own(&ab);
     if let Err(e) = std::fs::rename(orig, &ab) {
         // Anderes Laufwerk: Umbenennen geht dort nicht. Kopieren und loeschen waere ein endgueltiges Loeschen, das macht GPU2Pass nicht von selbst
         const ANDERES_LAUFWERK: i32 = 17;
@@ -89,11 +90,14 @@ pub fn ersetze_mit_sicherung(orig: &Path, new: &Path, target: &Path, dir: &Path)
     if let Err(why) = r {
         return Err(match finish_file(&ab, orig) {
             Ok(()) => {
+                watch::own_done(orig);
                 why
             }
             Err(e) => format!("{why} – das Original liegt jetzt unter {} ({e})", ab.display()),
         });
     }
+    watch::own_done(&ab);
+    watch::own_done(target);
     Ok(ab)
 }
 
@@ -233,6 +237,7 @@ pub fn zurueck(t: u64) -> Result<Value, String> {
     if let Some(dir) = nach.parent() {
         std::fs::create_dir_all(dir).map_err(|x| format!("{}: {x}", dir.display()))?;
     }
+    watch::own(&nach);
     let k = koerbe(std::slice::from_ref(&e));
     let von = match (&e.ablage, finde(&e, &k)) {
         (Some(a), _) if a.is_file() => a.clone(),
@@ -248,6 +253,7 @@ pub fn zurueck(t: u64) -> Result<Value, String> {
     if let Some(d) = von.parent().filter(|d| d.file_name().is_some_and(|n| n == ORDNER)) {
         let _ = std::fs::remove_dir(d); // geht nur, wenn er jetzt leer ist
     }
+    watch::own_done(&nach);
     l.remove(i);
     schreib(&p, &l)?;
     Ok(json!(nach))
@@ -278,6 +284,7 @@ pub fn wegraeumen(welche: &[u64]) -> Result<Value, String> {
 /// Papierkorb, aber nur einer, der die Datei wirklich behaelt: eine zweite Verknuepfung haelt sie so lange fest (wie jobs::replace_original).
 fn in_papierkorb(p: &Path) -> Result<(), String> {
     let halt = with_stem_suffix(p, &format!(".sicherung-{}", std::process::id()));
+    watch::own(&halt);
     std::fs::hard_link(p, &halt).map_err(|_| "Auf diesem Laufwerk lässt sich nicht sicherstellen, dass die Datei im Papierkorb landet.".to_string())?;
     let namen = win::link_count(&halt);
     let r = ff::to_trash(p);

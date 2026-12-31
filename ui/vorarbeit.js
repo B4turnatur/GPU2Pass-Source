@@ -55,7 +55,7 @@ const Vorarbeit = (() => {
   /** Durchgang zu Ende oder angehalten. */
   function ende() { liegen = new Set(state.files.map(f => f.id)); angemeldet = 'x'; nichts(); }
 
-  const frei = () => S.app.vorarbeiten && !state.running && !start.busy && !state.probe && !S.app.zeit_an;
+  const frei = () => S.app.vorarbeiten && !state.running && !start.busy && !state.probe && !extra.jetzt && !S.app.zeit_an;
   /** Nach jeder Änderung an Liste oder Einstellungen. */
   function spaeter() {
     if (state.running) return;

@@ -605,6 +605,12 @@ pub fn is_text_sub(codec: &str) -> bool {
     !matches!(codec, "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "dvb_teletext" | "xsub" | "eia_608" | "")
 }
 
+/// Is this the name of a tag that holds the place of the recording?
+pub fn names_place(tag: &str) -> bool {
+    let k = tag.to_lowercase();
+    ["location", "gps", "xyz", "latitude", "longitude"].iter().any(|x| k.contains(x))
+}
+
 /// Was die Oberflaeche und die Auftraege ueber eine Datei wissen muessen.
 #[derive(Clone, Serialize, Default)]
 pub struct MediaInfo {
@@ -629,6 +635,9 @@ pub struct MediaInfo {
     /// Farbkurve laut Datei ("smpte2084", "arib-std-b67", "bt709" ...)
     #[serde(skip)]
     pub trc: String,
+    /// The file says where it was recorded. Phones and drones write that into the header.
+    #[serde(skip)]
+    pub place: bool,
     pub interlaced: bool,
     /// schwankende Bildrate
     pub vfr: bool,
@@ -815,6 +824,7 @@ fn parse_probe(d: &Value) -> MediaInfo {
         duration: num(&fmt["duration"]).max(0.0),
         start: num(&fmt["start_time"]),
         bitrate: num(&fmt["bit_rate"]),
+        place: fmt["tags"].as_object().into_iter().flatten().any(|(k, _)| names_place(k)),
         codec: text(&v["codec_name"]),
         width: num(&v["width"]) as u32,
         height: num(&v["height"]) as u32,

@@ -1,0 +1,212 @@
+/* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+   SPDX-License-Identifier: GPL-3.0-only
+   Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
+/* Wunschgröße: Bild oben, rechts die Fassungen, unten über die ganze Breite das Maßband. Farben und Bausteine aus style.css.
+   Die Balken des Maßbands sind so hoch, wie gut dieses Video bei der jeweiligen Größe aussieht. Links der Nadel gehören sie dir. */
+#ansicht-groesse { background: var(--bg); border-block: var(--fuge) solid var(--bg); container: groesse / size; }
+.gr { display: grid; grid-template: "kopf kopf" auto "buehne wahl" minmax(0, 1fr) "band wahl" auto "mass mass" auto / minmax(0, 1fr) 352px; gap: var(--fuge); height: 100%; }
+.gr > * { min-width: 0; min-height: 0; border-radius: var(--r); background: var(--panel); }
+.gr[data-stand=leer] { grid-template: "buehne" minmax(0, 1fr) "mass" auto / minmax(0, 1fr); }
+.gr[data-stand=leer] :is(.gr-kopf, .gr-band, .gr-wahl, .gr-los, .gr-spieler) { display: none; }
+.gr[data-stand=leer] .gr-mass { grid-template-columns: auto minmax(0, 1fr); padding-right: 40px; }
+.gr.mit-liste:not([data-stand=leer]) { grid-template: "liste kopf kopf" auto "liste buehne wahl" minmax(0, 1fr) "liste band wahl" auto "mass mass mass" auto / 292px minmax(0, 1fr) 352px; }
+
+/* ───────── Liste: mehrere Videos und Ordner. Zeilen (.q-item) wie in „Verkleinern“ ───────── */
+.gr-liste { grid-area: liste; container-type: inline-size; }
+.gr-liste .pane-head { flex: none; }
+.gr-liste .q-bild { background-position: center; background-size: cover; }
+.gr-liste .q-state.warnt { color: color-mix(in srgb, var(--bad) 62%, var(--muted)); } /* schwächer als „Zu lang“, nichts Gelbes */
+.gr-liste .gl-fuss { flex: none; }
+.gl-fuss [data-gl=ersetzen] { display: block; width: 100%; height: 34px; margin-top: 8px; color: var(--text); }
+.gr-liste .schlecht { color: var(--bad); }
+#gr-zeit { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#gr-fuer { width: fit-content; margin-top: 7px; }
+#gr-fuer button { height: 24px; padding: 0 10px; font-size: 12.5px; }
+#gr-nur { height: 26px; margin-top: 2px; font-size: 12.5px; }
+.gr-leer-knoepfe { display: flex; gap: 10px; margin-top: 16px; }
+.gr-leer-knoepfe .btn { height: 42px; margin-top: 0 !important; padding: 0 22px; font-size: 15px; }
+
+.gr-kopf { grid-area: kopf; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 18px; }
+.gr-kopf h2 { flex: none; }
+.gr-name { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.gr-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--muted); }
+.gr-name small { flex: none; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.gr-kopf .btn.small { height: 34px; }
+
+/* ───────── Bühne ───────── */
+.gr-buehne { grid-area: buehne; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: clip; }
+.gr-buehne > .gr-schau { position: relative; min-height: 0; overflow: clip; border-radius: var(--r) var(--r) 0 0; background: #0a0a0a; }
+.gr[data-stand=leer] .gr-schau { border-radius: var(--r); background: var(--panel); }
+.gr-spieler .strich { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gr-spieler { gap: 10px; padding: 5px 10px 5px 16px; }
+.gr-spieler .timecode { min-width: 0; }
+.gr-spieler .btn.small { height: 30px; padding: 0 11px; font-variant-numeric: tabular-nums; }
+.gr-spieler .btn.an { background: var(--accent-soft); color: var(--accent); }
+.gr-spieler [data-tu=schleife][aria-pressed=true] { color: var(--accent); }
+.gr-buehne:fullscreen { border-radius: 0; background: #000; }
+.gr-buehne:fullscreen > .gr-schau { border-radius: 0; }
+.gr-buehne:fullscreen .gr-spieler { background: var(--panel); }
+.gr-buehne.ruhig { cursor: none; }
+.gr-buehne.ruhig .gr-spieler { opacity: 0; }
+.gr-film { position: absolute; inset: 0; }
+.gr-film :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.gr-film .tei-play:focus-visible { border-radius: var(--r); }
+.gr-vgl { position: absolute; inset: 0; background: transparent; --lupe: 1; --ox: 50%; --oy: 50%; }
+.gr-vgl .cmp-layer :is(img, video) { inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scale(var(--lupe)); transform-origin: var(--ox) var(--oy); }
+.gr-vgl.nah { cursor: grab; }
+.gr-vgl.nah.schiebt { cursor: grabbing; }
+.gr-vgl .cmp-div { pointer-events: auto; cursor: ew-resize; }
+.gr-vgl .cmp-div::before { content: ""; position: absolute; inset: 0 -20px; }
+.gr-vgl .cmp-div:focus-visible { outline: none; }
+.gr-vgl .cmp-div:focus-visible i { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gr-vgl .cmp-tag { padding: 5px 12px; border-radius: 99px; font-weight: 600; font-family: var(--zahl); backdrop-filter: none; }
+.gr-misst { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: flex; align-items: center; gap: 9px; padding: 7px 15px 7px 12px; border-radius: 99px; background: rgba(20, 20, 20, .86); color: #eee; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.gr-misst i { display: flex; width: 16px; height: 12px; background: linear-gradient(var(--accent) 0 0) 0 100% / 3px 40%, linear-gradient(var(--accent) 0 0) 6.5px 100% / 3px 70%, linear-gradient(var(--accent) 0 0) 100% 100% / 3px 100%; background-repeat: no-repeat; animation: gr-misst 1.1s var(--ease) infinite alternate; }
+@keyframes gr-misst { from { background-size: 3px 100%, 3px 50%, 3px 30%; } }
+
+/* Noch kein Video */
+.gr-leer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 6px; padding: 20px 24px; overflow-y: auto; text-align: center; }
+.gr-leer h1 { margin: 0; font: 600 32px/1.15 var(--zahl); letter-spacing: -.01em; text-wrap: balance; }
+.gr-leer p { max-width: 58ch; color: var(--muted); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+.gr-leer .btn.primary { margin-top: 16px; }
+
+/* ───────── Streifen ───────── */
+.gr-band { grid-area: band; padding: 13px 14px 10px; }
+.gr-band .tei-streifen { margin-top: 0; }
+.gr-band .tei-zeile { margin: 13px 8px 0; }
+.gr-band .tei-zeile .btn.small { height: 28px; padding: 0 11px; }
+.gr-band.fest :is(#gr-streifen, #gr-stueck) { opacity: .5; }
+
+/* ───────── Fassungen ───────── */
+.gr-wahl { grid-area: wahl; display: flex; flex-direction: column; overflow: clip; }
+.gr-wahl[inert] { opacity: .5; }
+.gr-reiter { flex: none; display: flex; padding: 6px 8px 0; box-shadow: inset 0 -1px var(--line); }
+.gr-reiter button { position: relative; flex: 1 1 auto; height: 38px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); font-size: 13.5px; cursor: pointer; transition: color .15s; }
+.gr-reiter button:hover, .gr-reiter [aria-selected=true] { color: var(--text); }
+.gr-reiter [aria-selected=true] { font-weight: 600; }
+.gr-reiter [aria-selected=true]::after { content: ""; position: absolute; inset: auto 6px 0; height: 3px; border-radius: 3px; background: var(--accent); }
+.gr-reiter .eigen::before { content: ""; position: absolute; right: 1px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); } /* hier weicht etwas vom Üblichen ab */
+.gr-seite { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px 6px 14px 12px; overflow: hidden auto; scrollbar-gutter: stable; }
+.gr-seite > * { flex: none; }
+.gr-blatt { display: flex; flex-direction: column; gap: 9px; padding: 13px 14px 14px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
+.gr-blatt .row > span { flex: 1; }
+.gr-blatt select { max-width: 172px; }
+.gr-blatt .row.col > input[type=text] { width: 100%; }
+.gr-blatt .lbl { display: flex; justify-content: space-between; }
+.gr-blatt .seg button { flex: 1; }
+.gr-pfad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--muted) !important; font-size: 12.5px; }
+.gr-zurueck { align-self: center; }
+.gr-fest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gr-fest label { display: grid; gap: 4px; min-width: 0; }
+.gr-fest span { padding-left: 6px; color: var(--muted); font-size: 12.5px; }
+.gr-fest select { width: 100%; max-width: none; }
+.gr-zahlen { border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
+.gr-zahlen summary { padding: 11px 14px; border-radius: var(--r); cursor: pointer; font-weight: 600; }
+.gr-zahlen dl { display: grid; gap: 5px; margin: 0; padding: 0 14px 13px; font-variant-numeric: tabular-nums; }
+.gr-zahlen dl div { display: flex; justify-content: space-between; gap: 12px; }
+.gr-zahlen dt { color: var(--muted); }
+.gr-zahlen dd { margin: 0; font-weight: 600; }
+.gr-fassungen { display: grid; gap: 6px; }
+.gr-fassungen > * { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 14px 7px 7px; border: 1px solid transparent; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); color: var(--text); text-align: left; }
+.gr-fassungen button { cursor: pointer; transition: background .15s, border-color .15s; }
+.gr-fassungen button:hover { background: var(--raise); }
+.gr-fassungen .on, .gr-fassungen .on:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 13%, var(--sheet)); }
+.gr-aus { height: 56px; border-radius: 10px; background: var(--raise-2) 50% 56% / 1100px auto no-repeat; } /* stark vergrößerter Ausschnitt: So sieht man die Fassung und nicht nur das Motiv */
+.gr-fassungen b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gr-fassungen small { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); font-size: 12.5px; }
+.gr-fassungen em { color: var(--accent); font-style: normal; font-weight: 600; }
+.gr-fassungen output { color: var(--text); font: 600 22px var(--zahl); font-variant-numeric: tabular-nums; transition: opacity .2s; }
+.gr-fassungen .on output { color: var(--accent); }
+.gr-fassungen.alt output { opacity: .6; } /* hochgerechnet, gleich kommt die Messung */
+.gr-fassungen.wartet > div { animation: gr-wartet 1.4s ease-in-out infinite alternate; }
+.gr-fassungen.wartet > div:nth-child(2) { animation-delay: .18s; }
+.gr-fassungen.wartet > div:nth-child(3) { animation-delay: .36s; }
+.gr-fassungen.wartet :is(b, small) { width: 74%; height: 11px; border-radius: 99px; background: var(--raise-2); }
+.gr-fassungen.wartet small { width: 46%; height: 9px; margin-top: 8px; }
+@keyframes gr-wartet { from { opacity: .45; } }
+.gr-seite > .hint { padding: 0 6px; }
+.gr-rat { padding: 12px 14px 13px; border-radius: var(--r); background: var(--sheet); box-shadow: inset 0 1px var(--glanz); }
+.gr-rat b { font: 600 15px var(--zahl); }
+.gr-rat p { margin-top: 2px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.gr-rat[data-art=matsch] b { color: var(--warn); }
+.gr-rat .btn { margin-top: 10px; }
+.gr-fertig { display: flex; flex-direction: column; gap: 8px; }
+.gr-fertig h3 { padding: 0 6px; }
+.gr-gemessen { display: flex; align-items: center; gap: 12px; }
+.gr-gemessen b { font: 600 26px/1 var(--zahl); color: var(--text); font-variant-numeric: tabular-nums; }
+.gr-fertig > .btn.small { align-self: flex-start; height: 30px; margin-left: 6px; }
+.gr-fertig p { padding: 0 6px; color: var(--muted); line-height: 1.45; }
+.gr-klein b { display: block; color: var(--accent); font: 600 44px/1.05 var(--zahl); letter-spacing: -.015em; }
+.gr-klein span { font-size: 15px; }
+.gr-fertig .btn { flex: none; height: 38px; }
+.gr-fertig [data-tu=ziehen] { cursor: grab; }
+
+/* ───────── Maßband ───────── */
+.gr-mass { grid-area: mass; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 34px; padding: 11px 20px 11px 24px; }
+.gr-zahl { min-width: 138px; }
+.gr-zahl label { display: flex; align-items: baseline; gap: 7px; cursor: text; }
+.gr-zahl input { field-sizing: content; min-width: 1.3ch; max-width: 5.500ch; height: auto; padding: 0 2px; border: 0; border-radius: var(--r-s); background: transparent; box-shadow: none; font: 600 50px/1.02 var(--zahl); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.gr-zahl input:hover { background: var(--knopf); }
+.gr-zahl input:focus { outline: 2px solid var(--accent); }
+.gr-zahl span { color: var(--muted); font: 600 20px var(--zahl); }
+.gr-zahl small { display: block; padding-left: 3px; color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gr-lineal { position: relative; height: clamp(106px, 14cqh, 140px); cursor: ew-resize; touch-action: none; border-radius: var(--r-s); --x: .5; }
+.gr-lineal:focus-visible { outline-offset: 6px; }
+.gr-balken { position: absolute; inset: 40px 0 24px; display: flex; gap: 3px; }
+.gr-balken i { flex: 1; border-radius: 2px; background: var(--line-2); clip-path: inset(calc((1 - var(--h, .2)) * 100%) 0 0 0 round 2px); transition: clip-path .55s var(--ease), background .12s; }
+.gr-balken .an { background: var(--accent); }
+.gr-balken .dran { background: color-mix(in srgb, var(--accent) 32%, var(--panel)); }
+.gr-lineal.zieht .gr-balken i { transition: none; }
+.gr-nadel { position: absolute; top: 36px; bottom: 13px; left: calc(var(--x) * 100%); width: 2px; margin-left: -1px; border-radius: 2px; background: var(--text); pointer-events: none; }
+.gr-nadel::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: radial-gradient(circle, var(--fill) 3.500px, var(--knob) 4.300px); box-shadow: 0 0 0 1px rgba(0, 0, 0, .28), 0 2px 6px var(--shadow); transition: transform .15s var(--ease); }
+.gr-lineal:hover .gr-nadel::after { transform: scale(1.1); }
+.gr-lineal.zieht .gr-nadel::after { transform: scale(1.2); }
+.gr[data-stand=laeuft] .gr-lineal { cursor: default; }
+.gr[data-stand=laeuft] .gr-nadel::after { opacity: 0; }
+.gr-ziele button { position: absolute; top: 0; translate: -50% 0; padding: 2px 7px 3px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; line-height: 1.25; text-align: center; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.gr-ziele button :is(b, span) { display: block; font-variant-numeric: tabular-nums; }
+.gr-ziele button b { font-weight: 500; }
+.gr-ziele button span { font: 600 13px var(--zahl); color: var(--text); }
+.gr-ziele button:hover { background: var(--knopf); color: var(--text); }
+.gr-ziele button.on :is(b, span) { color: var(--accent); }
+.gr-ziele .unten { top: auto; bottom: -3px; display: flex; gap: 5px; padding: 2px 8px; translate: 8px 0; z-index: 1; } /* neben seiner Stelle, damit der Knopf des Reglers ihn nicht verdeckt */
+.gr-ziele .unten[data-rand=r] { translate: calc(-100% - 8px) 0; }
+.gr-orig { position: absolute; bottom: 0; translate: -50% 0; color: var(--faint); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.gr-orig[data-rand=r] { translate: -100% 0; }
+.gr-orig[data-rand=l] { translate: 0 0; }
+.gr-los { width: 204px; text-align: center; }
+.gr-los .btn { width: 100%; height: 50px; min-width: 0; padding: 0 14px; font-size: 17px; }
+#gr-prozent { display: block; height: 50px; color: var(--accent); font: 600 42px/50px var(--zahl); font-variant-numeric: tabular-nums; }
+.gr-los small { display: block; min-height: 18px; margin-top: 7px; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* Schmal oder niedrig */
+@container groesse (max-width: 1080px) {
+  .gr { grid-template-columns: minmax(0, 1fr) 312px; }
+  .gr.mit-liste:not([data-stand=leer]) { grid-template-columns: 208px minmax(0, 1fr) 292px; }
+  .gr-liste .q-item { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; padding: 6px; }
+  .gr.mit-liste .gr-spieler :is(#gr-lupe, #gr-tempo) { display: none; } /* Z, Komma und Punkt gehen weiter */
+  .gr-spieler :is(.timecode > :not(:first-child), [data-tu=foto], .laut) { display: none; }
+  .gr-reiter button { padding: 0 3px; font-size: 13px; }
+  .gr-fassungen > * { grid-template-columns: 68px minmax(0, 1fr) auto; gap: 10px; padding-right: 11px; }
+  .gr-mass { gap: 24px; padding: 12px 14px 12px 16px; }
+  .gr-zahl { min-width: 112px; }
+  .gr-zahl input { font-size: 40px; }
+  .gr-los { width: 172px; }
+  .gr-los .btn { padding: 0 10px; font-size: 15px; }
+  .gr-ziele button:not(.unten) b { display: none; }
+  .gr-ziele button:not(.unten) { top: 14px; }
+}
+@container groesse (max-height: 620px) {
+  .gr-leer h1 { font-size: 25px; }
+  .gr-leer .btn.primary { margin-top: 10px; }
+  .gr-mass { padding-block: 9px; }
+  .gr-lineal { height: 96px; }
+  .gr-balken { inset: 36px 0 24px; }
+  .gr-nadel { top: 32px; }
+  .gr-band { padding-block: 9px 7px; }
+  .gr-band .tei-zeile { margin-top: 11px; }
+  .gr-spieler { padding-block: 1px; }
+  .gr-band .tei-streifen { height: 36px; }
+  .gr-aus { height: 42px; }
+  .gr-seite { gap: 8px; padding-top: 9px; }
+}

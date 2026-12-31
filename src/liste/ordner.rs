@@ -12,7 +12,7 @@
 //!    Bricht der PC mittendrin ab, liegt schlimmstenfalls alles doppelt da.
 use crate::ff::{Ctx, CANCELLED};
 use crate::module::Melder;
-use crate::win;
+use crate::{watch, win};
 use serde_json::{json, Value};
 use std::ffi::c_void;
 use std::io::Read;
@@ -419,6 +419,9 @@ pub fn bewege(melden: &Melder, von: &Path, nach: &Path) -> Result<Value, String>
     }
     let b = aufnehmen(von).map_err(|e| klartext(&e))?;
     let paare: Vec<(String, String)> = b.dateien.iter().map(|(r, ..)| (von.join(r).to_string_lossy().into_owned(), nach.join(r).to_string_lossy().into_owned())).collect();
+    for (_, n) in &paare {
+        watch::own(Path::new(n)); // ein überwachter Ordner soll sie nicht für neue Aufnahmen halten
+    }
     let rest = match umbenennen(von, nach) {
         Ok(()) => None,
         Err(e) if e.raw_os_error() == Some(17) => {
@@ -436,6 +439,9 @@ pub fn bewege(melden: &Melder, von: &Path, nach: &Path) -> Result<Value, String>
         }
         Err(e) => return Err(klartext(&e)),
     };
+    for (_, n) in &paare {
+        watch::own_done(Path::new(n));
+    }
     Ok(json!({ "ok": paare.iter().map(|(a, b)| json!({ "von": a, "nach": b })).collect::<Vec<_>>(), "rest": rest }))
 }
 

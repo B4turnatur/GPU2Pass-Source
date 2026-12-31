@@ -15,6 +15,8 @@ use std::time::Duration;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Links {
     Nie,
+    /// Verknüpfte Dateien zählen, verknüpfte Ordner nicht
+    Dateien,
     Alle,
 }
 
