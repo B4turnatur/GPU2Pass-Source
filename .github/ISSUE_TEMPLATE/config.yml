@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How the engine works
+    url: https://github.com/B4turnatur/GPU2Pass-Source/blob/main/docs/ENGINE.md
+    about: Pointers into the code, known limits and open questions
+  - name: The earlier GPU2Pass (up to 7.5) with editor and recording
+    url: https://github.com/B4turnatur/GPU2Pass/issues/new/choose
+    about: That is another program with its own place for reports

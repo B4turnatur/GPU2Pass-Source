@@ -37,7 +37,7 @@ const VALUES = ['7', '', '7 %', '7,5 MB', 'Datei', 'D:', '7 Dateien', 'Dateien',
 const L = load(), open = new Map();
 let checked = 0;
 for (const x of allTexts(root).flatMap(x => x.file.endsWith('.html') ? [x] : x.text.split('\n').map(text => ({ ...x, text })))) { // messages are translated line by line
-  if (x.file === 'src/queue/command_line.rs') continue; // the command line has its own English texts
+  if (x.file === 'src/queue/command_line.rs' || x.file === 'src/setup.rs') continue; // command line and installer have their own English texts
   const text = x.text.trim().replace(/\s+/g, ' ').replace(/^(\.\s|[\s·–,|•])+(?=\p{L}|\{)/u, '').replace(/[\s·]+$/, '');
   if (/^Turbo: 9 /.test(text)) continue; // only in a test
   if (!GERMAN.test(text) || TECHNICAL.some(r => r.test(text)) || PARTS.has(text)) continue;

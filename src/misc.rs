@@ -52,7 +52,7 @@ fn address(what: &str) -> Option<&'static str> {
     Some(match what {
         "web" => "https://www.gpu2pass.com/",
         "home" => "https://github.com/B4turnatur/GPU2Pass-Source",
-        "issue" => "https://github.com/B4turnatur/GPU2Pass-Source/issues/new",
+        "issue" => "https://github.com/B4turnatur/GPU2Pass-Source/issues/new/choose",
         "author" => "https://github.com/B4turnatur",
         _ => return None,
     })

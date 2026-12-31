@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GPU2Pass Setup",
+  "version": "1.0.1",
+  "identifier": "de.gpu2pass.source.setup",
+  "build": { "frontendDist": "../setup-ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "setup",
+        "title": "GPU2Pass Setup",
+        "width": 820,
+        "height": 540,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
+        "center": true,
+        "theme": "Dark",
+        "backgroundColor": "#111111"
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false, "icon": ["../icons/icon.ico"] }
+}

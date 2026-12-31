@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+     SPDX-License-Identifier: GPL-3.0-only
+     Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>GPU2Pass Setup</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 14h11l16 18-16 18H8l16-18zM31 14h11l16 18-16 18H31l16-18z" fill="currentColor"/></svg>
+    <b data-tauri-drag-region>GPU2Pass</b><span class="ver" id="ver" data-tauri-drag-region></span>
+  </div>
+  <button class="wbtn" id="min" title="Minimieren"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg></button>
+  <button class="wbtn close" id="x" title="Schließen"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7l-7 7"/></svg></button>
+</header>
+
+<div class="frame">
+  <aside class="hero" data-tauri-drag-region>
+    <!-- Decoration: the picture stays, the bars below it sink and turn green (setup.js) -->
+    <svg class="picture" viewBox="0 0 208 124" aria-hidden="true">
+      <defs><clipPath id="round"><rect width="208" height="124" rx="14"/></clipPath></defs>
+      <g clip-path="url(#round)">
+        <rect width="208" height="124" fill="#333"/>
+        <circle cx="156" cy="38" r="16" fill="#8a8a8a"/>
+        <path d="M-6 124l58-70 34 40 22-24 54 54z" fill="#4a4a4a"/>
+        <path d="M74 124l52-48 26 22 24-18 44 44z" fill="#3f3f3f"/>
+      </g>
+      <circle cx="104" cy="62" r="24" fill="var(--accent)"/>
+      <path d="M98 51.5l17 10.5-17 10.5z" fill="var(--accent-ink)" stroke="var(--accent-ink)" stroke-width="2.5" stroke-linejoin="round"/>
+    </svg>
+    <div class="bars" id="bars" aria-hidden="true"></div>
+    <p class="claim" data-tauri-drag-region>Große Videos, kleine Dateien.</p>
+    <p class="by" data-tauri-drag-region>von Baturnatur · Open Source</p>
+  </aside>
+
+  <main>
+    <!-- 1 · Install -->
+    <section class="page" id="p-welcome">
+      <h1 id="w-title">GPU2Pass installieren</h1>
+      <p class="lead" id="w-lead">Alles Nötige ist dabei. Adminrechte brauchst du nicht.</p>
+      <div class="checks" id="sys"></div>
+
+      <div class="sheet" id="choices">
+        <label class="field" for="dir">Ordner</label>
+        <div class="path">
+          <input id="dir" type="text" spellcheck="false">
+          <button class="btn" id="pick">Ändern …</button>
+        </div>
+        <label class="row"><span>Verknüpfung auf dem Desktop</span><span class="switch"><input type="checkbox" id="o-desk" checked><i></i></span></label>
+        <label class="row"><span>Im Startmenü</span><span class="switch"><input type="checkbox" id="o-start" checked><i></i></span></label>
+      </div>
+
+      <div class="err" id="w-err" role="alert" hidden></div>
+      <div class="actions">
+        <span class="hint" id="space"></span>
+        <button class="btn primary" id="go">Installieren</button>
+      </div>
+    </section>
+
+    <!-- 2 · Progress -->
+    <section class="page middle" id="p-run" hidden>
+      <div class="pct" id="pct">0 %</div>
+      <h1 id="r-title">Wird installiert …</h1>
+      <div class="meter" id="meter" role="progressbar" aria-labelledby="r-title" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+      <p class="lead" id="r-file">&nbsp;</p>
+    </section>
+
+    <!-- 3 · Done -->
+    <section class="page middle" id="p-done" hidden>
+      <svg class="circle" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.6l3.6 3.6 7.4-8"/></svg>
+      <h1 id="d-title">Fertig!</h1>
+      <p class="lead" id="d-lead">GPU2Pass ist installiert. Viel Spaß beim Verkleinern.</p>
+      <div class="actions">
+        <button class="btn primary" id="launch">GPU2Pass starten</button>
+        <button class="btn" id="close2">Schließen</button>
+      </div>
+    </section>
+
+    <!-- Uninstall -->
+    <section class="page middle" id="p-uninst" hidden>
+      <svg class="circle away" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14M10 7V5.5h4V7M7 7.5l.8 11h8.4l.8-11M10.5 11v4.5M13.5 11v4.5"/></svg>
+      <h1>GPU2Pass entfernen?</h1>
+      <p class="lead">Programm, Verknüpfungen und der Eintrag unter „Apps“ werden gelöscht. Deine Videos und Einstellungen bleiben.</p>
+      <div class="where" id="u-dir"></div>
+      <div class="err" id="u-err" role="alert" hidden></div>
+      <div class="actions">
+        <button class="btn danger" id="u-go">Entfernen</button>
+        <button class="btn" id="u-no">Abbrechen</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="language.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

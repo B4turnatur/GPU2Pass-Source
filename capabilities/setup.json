@@ -1,0 +1,6 @@
+{
+  "identifier": "setup",
+  "description": "Permissions of the installer window",
+  "windows": ["setup"],
+  "permissions": ["core:default", "dialog:default", "core:window:allow-start-dragging", "core:window:allow-minimize"]
+}

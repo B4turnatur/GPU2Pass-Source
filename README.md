@@ -1,48 +1,85 @@
-# GPU2Pass
+<div align="center">
 
-Quality targeted video encoding on NVIDIA cards, by [Baturnatur](https://github.com/B4turnatur).
+<img src="docs/images/banner.png" alt="GPU2Pass: Big videos. Small files. Next to it the window with queue, preview and timeline." width="100%">
 
-You say how good the result has to look. GPU2Pass measures the picture with **CVVDP while NVENC is still encoding it** and steers the
-running encoder with that score. Pieces that miss the target get a second, planned pass. AV1, HEVC and H.264, SDR and HDR.
+<br><br>
 
-This is GPU2Pass, rebuilt as free and open source software and cut down to encoding and the library. The earlier closed program with editor and
-recording (up to version 7.5) is a separate one, you find it [here](https://github.com/B4turnatur/GPU2Pass).
+[![Version](https://img.shields.io/github/v/release/B4turnatur/GPU2Pass-Source?style=flat-square&label=Version&color=a8e85a)](https://github.com/B4turnatur/GPU2Pass-Source/releases/latest)
+![License](https://img.shields.io/badge/License-GPL--3.0-1c1c1c?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1c1c1c?style=flat-square)
+![NVIDIA](https://img.shields.io/badge/NVIDIA-NVENC-1c1c1c?style=flat-square)
+![Formats](https://img.shields.io/badge/AV1-HEVC%20%7C%20H.264-1c1c1c?style=flat-square)
+
+<a href="https://www.gpu2pass.com/download"><img src="https://img.shields.io/badge/Download%20installer-a8e85a?style=for-the-badge" alt="Download the installer" height="38"></a>
+&nbsp;
+<a href="https://www.gpu2pass.com/portable"><img src="https://img.shields.io/badge/Portable%20ZIP-3a3a3a?style=for-the-badge" alt="Download the portable ZIP" height="38"></a>
+
+**[www.gpu2pass.com](https://www.gpu2pass.com)**
+
+[Get started](#get-started) · [What's in it](#whats-in-it) · [Measured](#measured-honestly) · [How it works](docs/ENGINE.md) · [Build](#build) · [License and credit](#license-and-credit)
+
+</div>
+
+GPU2Pass shrinks videos on your NVIDIA card. You say how good the result has to look, it measures the picture with **CVVDP while NVENC is still encoding** and steers
+the running encoder with that score. AV1, HEVC and H.264, SDR and HDR. Free and open source, by **[Baturnatur](https://github.com/B4turnatur)**.
+
+<img src="docs/images/shrink.webp" alt="The Shrink area: four videos went from 378.6 MB to 25 MB, the measured quality is next to each one." width="100%">
+
+## Get started
+
+| | Installer | Portable |
+|---|---|---|
+| **Download** | [GPU2Pass-setup.exe](https://www.gpu2pass.com/download) | [GPU2Pass-portable.zip](https://www.gpu2pass.com/portable) |
+| **How** | run it, no admin rights needed | unzip the folder, start `GPU2Pass.exe` |
+| **Settings** | in `%LOCALAPPDATA%\GPU2Pass-Source` | in the `data` folder next to the program |
+| **For** | everyday use, Start menu, "Apps" entry | USB sticks, trying it out, leaving no trace |
+
+Then drag your videos into the window and press **Start**. The small file appears next to the original, which stays untouched.
+
+| Graphics card | AV1 | HEVC | H.264 |
+|---|:-:|:-:|:-:|
+| GeForce RTX 50 and RTX 40 | ✅ | ✅ | ✅ |
+| GeForce RTX 30, RTX 20 and GTX 16 | – | ✅ | ✅ |
+| GeForce GTX 10 and older | – | – | – |
+
+Windows 10 or 11 with NVIDIA driver 610 or newer. So far it has only been tested on an RTX 5070 Ti, a short
+[report about your card](https://github.com/B4turnatur/GPU2Pass-Source/issues/new?template=graphics-card.yml) helps a lot.
+
+> [!NOTE]
+> The program is not signed yet, so Windows may show a warning. Choose "More info", then "Run anyway". The checksums are on the
+> [release page](https://github.com/B4turnatur/GPU2Pass-Source/releases/latest).
 
 ## What's in it
 
-- **Shrink:** quality target, size limit, constant quality or bitrate, trimming, cropping, rotating, audio tracks, HDR
-- **Target size:** fit one or many videos below a limit in MB, compare several versions of your own video first
-- **Library:** find, sort and compare your videos
-- **Watch:** new videos in a folder are encoded on their own, each folder with its own settings
-- **Test bench:** try several quality levels on a short piece, a blind test, a speed test for your card, quality reports
-- **Comparison:** original and result side by side, picture by picture
-- **Command line** for your own scripts
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/target-size.webp" alt="Target size: original and result share the picture, below is the ruler with the limits of Discord and WhatsApp"><br><b>Target size</b><br>Make one or many videos fit below a limit in MB, and see the result before you start.</td>
+<td width="50%" valign="top"><img src="docs/images/compare.webp" alt="Comparison of original and result with a slider"><br><b>Comparison</b><br>Original and result frame by frame, with a slider, side by side or as a difference.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/watch.webp" alt="Watch: videos of a folder as pictures, four are done"><br><b>Watch</b><br>New videos in a folder are encoded on their own, each folder with its own settings.</td>
+<td valign="top"><img src="docs/images/library.webp" alt="Library with previews of twelve videos"><br><b>Library</b><br>Find, sort and compare your videos, spot the largest, duplicate and broken ones.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/test-bench.webp" alt="Test bench: four quality levels with estimated size and score"><br><b>Test bench</b><br>Several quality levels on a short piece, a blind test, a speed test for your card, quality reports.</td>
+<td valign="top"><br><b>And also</b><br><br>• quality target, percentage, bitrate or constant quality<br>• trimming, cropping, rotating, audio tracks, HDR<br>• working hours, pauses for games, carries on after a crash<br>• English and German, light and dark<br>• no account, no telemetry, never online by itself<br>• 105 of 105 test formats, from DivX and DV to ProRes and 8K</td>
+</tr>
+</table>
 
-No AI features, no account, no telemetry.
-
-## Command line
+### Command line
 
 ```
-gpu2pass.exe shrink clip.mp4                       CVVDP 9.55, the default
-gpu2pass.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
-gpu2pass.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
-gpu2pass.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
-gpu2pass.exe --help
+GPU2Pass.exe shrink clip.mp4                       CVVDP 9.55, the default
+GPU2Pass.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
+GPU2Pass.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
+GPU2Pass.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
+GPU2Pass.exe shrink clip.mp4 --max-mb 10           as good as it gets below 10 MB
+GPU2Pass.exe --help
 ```
 
-## Which metric?
+The installer works without a window too: `GPU2Pass-1.0.1-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
 
-| | CVVDP (default) | VMAF | SSIMULACRA 2 |
-|---|---|---|---|
-| Usual target | 9.55 | 93 | 60 |
-| Pictures measured | every 3rd, fewer above 75 fps | every one | every 3rd |
-| Made for HDR | yes | no | no, falls back to VMAF |
-| Limits | up to 240 fps, above that VMAF | | fast games get much larger |
-
-CVVDP 9.55 and VMAF 93 give files of about the same size. CVVDP costs some speed. In a small blind test with one viewer CVVDP won on two of
-three films, on two clips of a fast game it was VMAF or a tie. So try both on your own material.
-
-## Measured
+## Measured, honestly
 
 GPU2Pass doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Five clips of 30 seconds, all AV1 with 10 bit,
 each program at five or more quality levels. Then we compared **the size each one needs for the same score**. Plus means GPU2Pass needs more:
@@ -63,13 +100,7 @@ each program at five or more quality levels. Then we compared **the size each on
 | SSIMULACRA 2 | +2 % | +14 % |
 | Butteraugli | +4 % | +15 % |
 
-| 30 seconds at the same size, time to finish | GPU2Pass | HandBrake NVENC | HandBrake SVT-AV1 |
-|---|---|---|---|
-| Fast game, 2560×1440, 120 fps | 6.6 s | 14.0 s | 40.8 s |
-| Fast game, 2560×1440, 60 fps | 3.5 s | 7.5 s | 19.3 s |
-| Charge, 3840×1608, 24 fps | 3.1 s | 6.0 s | 12.9 s |
-| Wing It!, 1920×1080, 24 fps | 1.9 s | 2.4 s | 4.7 s |
-| Tears of Steel, 1920×800, 24 fps | 2.0 s | 2.1 s | 3.3 s |
+<img src="docs/images/speed.png" alt="Time for 30 seconds of video at the same file size. Fast game at 120 fps: GPU2Pass 6.6 seconds, HandBrake NVENC 14.0, SVT-AV1 40.8. At 60 fps: 3.5, 7.5 and 19.3. Charge: 3.1, 6.0 and 12.9. Wing It!: 1.9, 2.4 and 4.7. Tears of Steel: 2.0, 2.1 and 3.3." width="100%">
 
 The lead is large with big, fast video. With small 24 fps clips it shrinks to nothing, probably because starting up takes up more of the time there.
 
@@ -81,6 +112,20 @@ The lead is large with big, fast video. With small 24 fps clips it shrinks to no
 - Averages over the overlapping range of the curves, straight lines between the points over the logarithm of the size. One computer, RTX 5070 Ti.
 
 If size is all that counts, use SVT-AV1. If you want to set a quality target and don't want to wait, this is for you.
+
+All curves, for every clip and metric: [gpu2pass.com/benchmarks](https://www.gpu2pass.com/benchmarks)
+
+## Which metric?
+
+| | CVVDP (default) | VMAF | SSIMULACRA 2 |
+|---|---|---|---|
+| Usual target | 9.55 | 93 | 60 |
+| Pictures measured | every 3rd, fewer above 75 fps | every one | every 3rd |
+| Made for HDR | yes | no | no, falls back to VMAF |
+| Limits | up to 240 fps, above that VMAF | | fast games get much larger |
+
+CVVDP 9.55 and VMAF 93 give files of about the same size. CVVDP costs some speed. In a small blind test with one viewer CVVDP won on two of
+three films, on two clips of a fast game it was VMAF or a tie. So try both on your own material.
 
 ## Known weak spots
 
@@ -103,11 +148,6 @@ If size is all that counts, use SVT-AV1. If you want to set a quality target and
 Messages, class names in the window and the names in saved files and between the window and the Rust code are still German, see the glossary in
 ENGINE.md. The window itself is in English and German.
 
-## Requirements
-
-- Windows 10 or 11, driver 610 or newer
-- GeForce GTX 16 or newer, for AV1 an RTX 40 or newer
-
 ## Build
 
 Changes to the app or the scheduling (Rust, UI) only need [Rust](https://rustup.rs): `cargo build --release`.
@@ -120,12 +160,20 @@ expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 2. Put `pthread.h` into `pthread-klein\` (a tiny replacement for pthread-win32).
 3. `python adapt.py src\vmaf-g2p`, then `vmaf.bat g2p`
 
+`portable.ps1` packs the portable ZIP, `setup.ps1` then builds the installer from the same files.
+
 | Check | What it does |
 |---|---|
 | `cargo test` | everything in Rust that needs no graphics card |
+| `cargo test --features setup --bin setup` | the installer, after `setup.ps1` |
 | `node tools/bench_test.mjs` | calculations of the test bench |
 | `node tools/check_translations.mjs` | German texts without an English entry in `ui/lang` |
 | `node --expose-internals tools/check_names.cjs` | names in the window that don't exist, commands that Rust doesn't know |
+
+## The earlier GPU2Pass
+
+This is a new program. The [earlier, closed GPU2Pass](https://github.com/B4turnatur/GPU2Pass) (up to version 7.5) also has an editor and recording. Both can be installed
+side by side, and neither replaces the other.
 
 ## License and credit
 
