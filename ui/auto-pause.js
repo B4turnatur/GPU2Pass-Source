@@ -3,7 +3,7 @@
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass Open – working hours and pauses: only work at certain hours, pause on its own for a game, on battery or with a hot graphics card.
 // Applies to the queue, not to jobs of the other areas.
-// Counterpart in Rust: src/liste/lage.rs.
+// Counterpart in Rust: src/queue/system_state.rs.
 'use strict';
 const AutoPause = (() => {
   const QUIET_MS = 45e3, TICK_MS = 4000; // the reason has to be gone for this long before it goes on; otherwise it stutters with every Alt+Tab

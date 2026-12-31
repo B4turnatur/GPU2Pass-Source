@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass Open – really manage the files behind the queue: move, copy, rename, paste, whole folders, recycle bin, refresh.
-// Files are moved with the checked commands of the library (src/mediathek/dateien.rs): nothing is ever overwritten, everything can be undone.
-// src/liste/ordner.rs moves whole folders, src/win.rs reads what was copied in Windows Explorer.
+// Files are moved with the checked commands of the library (src/library/files.rs): nothing is ever overwritten, everything can be undone.
+// src/queue/folders.rs moves whole folders, src/win.rs reads what was copied in Windows Explorer.
 // Not to be confused: "Take off the list" (Del) leaves the videos where they are and is part of selection.js and groups.js.
 'use strict';
 const Files = (() => {

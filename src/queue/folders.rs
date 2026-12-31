@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Folders for the queue (`ui/dateien.js`): create and remove empty ones, rename and move whole ones.
+//! Folders for the queue (`ui/files.js`): create and remove empty ones, rename and move whole ones.
 //! Single files are only moved by `library/files.rs`.
 //!
 //! Moving is all or nothing, and nothing is ever overwritten:

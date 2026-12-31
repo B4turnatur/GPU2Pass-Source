@@ -24,6 +24,7 @@
 .uw-liest:empty { display: none; }
 /* Exclude: only when hovering, the numbers move aside for it */
 .uw .uw-dazu { flex: none; height: 22px; margin-right: 4px; padding: 0 10px; font-size: 12px; } /* the row is only 27 px high */
+.uw-aus .q-falt span { height: auto; overflow: visible; } /* otherwise the box around the button (17 px) cuts it off */
 .ansichten [data-ansicht=ueberwachen] span { margin-top: -2px; padding-top: 2px; } /* otherwise the dots of the Ü are cut off */
 .uw-ausser { display: grid; gap: 2px; margin: 0 0 6px; padding: 0; list-style: none; }
 .uw-ausser li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 4px 2px 10px; border-radius: var(--r-s); background: var(--raise); font-size: 13px; }

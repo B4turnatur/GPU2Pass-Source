@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Language of Windows, for the default of the UI. Messages from Rust stay German, they are translated when they are shown (ui/sprache.js).
+//! Language of Windows, for the default of the UI. Messages from Rust stay German, they are translated when they are shown (ui/language.js).
 
 #[link(name = "kernel32")]
 extern "system" {

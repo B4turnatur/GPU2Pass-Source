@@ -1,9 +1,9 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – library: overview of all videos in the chosen folders. Counterpart in Rust: src/mediathek.rs.
+// GPU2Pass Open – library: overview of all videos in the chosen folders. Counterpart in Rust: src/library.rs.
 // Structure: data · search and filters · virtual list · pictures · selection · side columns · player · pages · file actions · area
-// A file is called `e` here (see the entry in bestand.rs); added on arrival: name, ordner (folder), t (time of recording), d (length), b/h (dimensions), spiel (game).
+// A file is called `e` here (see the entry in src/library/inventory.rs); added on arrival: name, ordner (folder), t (time of recording), d (length), b/h (dimensions), spiel (game).
 'use strict';
 const Library = (baseFmtBytes => {
   const call = (command, a = {}) => callModule('mediathek', command, a), main = $('#ansicht-mediathek'), t = x => Language.t(x);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass Open – after a crash or power cut: what was finished, what lies around half done, how does it go on.
-// Counterpart in Rust: src/liste/lauf.rs (a slip per job). It only deletes after a question, and only what is on the slip.
+// Counterpart in Rust: src/queue/recovery.rs (a slip per job). It only deletes after a question, and only what is on the slip.
 'use strict';
 const Recovery = (() => {
   const KEY = 'gpu2pass.lauf.v1';

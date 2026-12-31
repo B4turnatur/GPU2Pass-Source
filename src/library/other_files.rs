@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Audio and pictures in the folders of the library, for the selection window (ui/mediathek.wahl.js). The library itself only shows videos.
+//! Audio and pictures in the folders of the library. The library itself only shows videos.
 //! Files are only listed, not opened: name, size and date are enough, and even thousands of files are there at once.
 
 use super::inventory::{key, search};

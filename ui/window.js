@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass Open – small window, keeping the PC awake, what happens after the list, dragging results out with the mouse.
-// Counterpart in Rust: main.rs, win.rs, liste.rs
+// Counterpart in Rust: main.rs, win.rs, queue.rs
 'use strict';
 
 // ───────── Small window: only progress, time left, pause and cancel ─────────

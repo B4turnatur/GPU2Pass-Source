@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Helpers for the queue (`ui/namen.js`, `ui/doppelt.js`, `ui/fenster.js`): recording date, picture fingerprint, power.
+//! Helpers for the queue (`ui/output-name.js`, `ui/duplicates.js`, `ui/window.js`): recording date, picture fingerprint, power.
 use crate::ff::{self, Ctx, Tools, CANCELLED};
 use crate::jobs::BASE_ARGS;
 use crate::module::{unknown, Api};

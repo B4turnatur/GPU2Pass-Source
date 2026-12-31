@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass Open – find duplicate videos in the list: same content in spite of another name, format or size.
-// First the length counts, then pictures at the same spots are compared (16 × 16 greyscale from src/liste.rs). Nothing is deleted.
+// First the length counts, then pictures at the same spots are compared (16 × 16 greyscale from src/queue.rs). Nothing is deleted.
 //
 'use strict';
 const Duplicates = (() => {

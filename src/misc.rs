@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Small helpers for `ui/mehr.js`: save a comparison picture, open the project page.
+//! Small helpers for `ui/helpers.js`: save a comparison picture, open the project page.
 use crate::jobs::{ext_of, finish_file};
 use std::path::Path;
 

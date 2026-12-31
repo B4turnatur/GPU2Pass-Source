@@ -262,7 +262,7 @@ fn finish_action(app: AppHandle, kind: String, text: Option<String>) -> Result<(
     }
     match kind.as_str() {
         "sleep" | "hibernate" => win::go_to_sleep(kind == "hibernate"),
-        "shutdown" => shutdown(&["/s", "/t", "60", "/c", text.as_deref().unwrap_or("GPU2Pass ist fertig - der PC wird heruntergefahren.")]),
+        "shutdown" => shutdown(&["/s", "/t", "60", "/c", text.as_deref().unwrap_or("GPU2Pass Open is done, the PC is shutting down.")]),
         "abort" => shutdown(&["/a"]),
         "exit" => {
             app.exit(0);
@@ -733,7 +733,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("GPU2Pass konnte nicht starten")
+        .expect("GPU2Pass Open could not start")
         .run(|app, event| match event {
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
                 if HIDE.load(Ordering::SeqCst) && queue::tray::is_shown() =>

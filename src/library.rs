@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Library: overview of all videos in the chosen folders (UI: ui/mediathek.js). Its module name, `"mediathek"`, and the names in the JSON are German.
+//! Library: overview of all videos in the chosen folders (UI: ui/library.js). Its module name, `"mediathek"`, and the names in the JSON are German.
 //!  * `inventory`   scan folders, cache the details of every file, recognise files by their content
 //!  * `other_files` audio and pictures from the same folders, only for the selection window
 //!  * `pictures`    preview pictures on the disk, with a size limit

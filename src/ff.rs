@@ -22,7 +22,7 @@ pub static LOW_PRIORITY: AtomicBool = AtomicBool::new(false);
 /// Own build of ffmpeg with libvmaf_cuda, used if it is there.
 pub const GPU_FFMPEG_DIR: &str = r"C:\ffmpeg-cuda\bin";
 pub const CANCELLED: &str = "Abgebrochen";
-/// Extensions that count as video inside folders. The same list is in `ui/app.js` and `ui/mediathek.wahl.js`.
+/// Extensions that count as video inside folders. The same list is in `ui/app.js`.
 pub const VIDEO_EXT: [&str; 53] = [
     "mkv", "mp4", "mov", "webm", "m4v", "ts", "avi", "flv", "mts", "m2ts", "wmv", "mpg", "mpeg", "3gp", "ogv", "vob", "mxf",
     "divx", "xvid", "asf", "f4v", "3g2", "m2v", "m1v", "m2p", "m2t", "mpe", "mpv", "tod", "evo", "vro", "qt", "mk3d", "ogm",

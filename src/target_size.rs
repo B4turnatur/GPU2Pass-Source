@@ -276,7 +276,8 @@ fn plan(i: &MediaInfo, w: &Request) -> Result<Plan, String> {
     if i.duration <= 0.0 {
         return Err("Die Länge dieses Videos ist unbekannt.".into());
     }
-    let whole = w.range(i.duration).is_none() && !w.customised();
+    let too_high = w.max_h > 0 && w.dims(i).1 > w.max_h;
+    let whole = w.range(i.duration).is_none() && !w.customised() && !too_high;
     let length = w.range(i.duration).map_or(i.duration, |(a, b)| b - a) / w.speed();
     if length < 0.2 {
         return Err("Der gewählte Bereich ist zu kurz.".into());
@@ -834,6 +835,11 @@ mod tests {
         assert_eq!(sizes(&wide, 4320), sizes(&wide, 0), "no limit below the source");
         let (dims, most) = sizes(&info(1080, 1920, 60.0, 30.0, 30.0, "h264", "a.mp4"), 1280);
         assert!(dims == (720, 1280) && most <= 1280, "upright: the long side counts, {dims:?} {most}");
+        // The file already fits but has too many lines: it still has to get smaller
+        let small = info(1920, 1080, 60.0, 10.0, 8.0, "h264", "a.mp4");
+        let p = |max_h: u32| plan(&small, &Request { max_h, ..w(0.0, 0.0, 20.0) }).unwrap();
+        assert_eq!((p(1080).kind, p(0).kind), (Kind::Original, Kind::Original));
+        assert!(p(720).kind == Kind::Encode && p(720).dims == (1280, 720), "{:?}", p(720));
     }
 
     #[test]
