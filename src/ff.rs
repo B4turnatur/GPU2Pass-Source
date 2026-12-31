@@ -251,12 +251,17 @@ pub fn portable() -> Option<&'static Path> {
     }).as_deref()
 }
 
+/// Portable version or app from the Microsoft Store: both keep everything in one folder of their own. This returns the folder of the program.
+pub fn self_contained() -> Option<&'static Path> {
+    portable().or_else(crate::package::folder)
+}
+
 pub fn data_dir() -> Option<&'static Path> {
     static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let local = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GPU2Pass-Source"));
         // If the folder is write protected (under "Program Files" for example), it goes on like the normal version
-        [portable().map(|d| d.join("data")), local, Some(std::env::temp_dir().join("GPU2Pass-Source"))]
+        [portable().map(|d| d.join("data")), crate::package::data_dir(), local, Some(std::env::temp_dir().join("GPU2Pass-Source"))]
             .into_iter().flatten().find(|p| writable(p))
     }).as_deref()
 }
@@ -484,7 +489,7 @@ fn card_result(found: Vec<(&str, Option<&'static str>)>) -> (Vec<String>, &'stat
 }
 
 /// Looks for ffmpeg + ffprobe: the given folder, else `G2P_FFMPEG` (tests), else C:\ffmpeg-cuda\bin, else next to the .exe, else PATH.
-/// The portable version always takes the ffmpeg that came with it first.
+/// The portable version and the Store app always take the ffmpeg that came with them first.
 pub fn find_tools(dir: Option<&str>) -> Result<Tools, String> {
     let test = std::env::var("G2P_FFMPEG").ok();
     let wanted = dir.map(str::trim).filter(|d| !d.is_empty()).or(test.as_deref().filter(|d| !d.is_empty()));
@@ -493,7 +498,7 @@ pub fn find_tools(dir: Option<&str>) -> Result<Tools, String> {
         let p = PathBuf::from(d);
         dirs.push(if p.is_dir() { p } else { p.parent().map(Path::to_path_buf).unwrap_or(p) });
     } else {
-        dirs.extend(portable().map(Path::to_path_buf));
+        dirs.extend(self_contained().map(Path::to_path_buf));
         dirs.push(PathBuf::from(GPU_FFMPEG_DIR));
         if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
             dirs.push(d);

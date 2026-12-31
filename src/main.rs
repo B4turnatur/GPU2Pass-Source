@@ -25,6 +25,7 @@ mod media;
 mod library;
 mod module;
 mod misc;
+mod package;
 mod smart;
 mod language;
 mod target_size;
@@ -687,8 +688,8 @@ fn main() {
     if args.len() >= 3 && args[1] == "--befehl" {
         std::process::exit(cli_command(&args[2], args.get(3)));
     }
-    // Portable version: settings, profiles and list (data of the window) stay in the folder of the program, too
-    if let Some(d) = ff::portable().and(ff::data_dir()) {
+    // Portable version and Store app: settings, profiles and list (data of the window) stay in their own folder, too
+    if let Some(d) = ff::self_contained().and(ff::data_dir()) {
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", d.join("window"));
     }
     // "Open with GPU2Pass": if a window is already running, it gets the files

@@ -5,6 +5,7 @@ native/build/
 work/
 *.exe
 *.dll
+*.msix
 *.mp4
 *.mkv
 *.work/

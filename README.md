@@ -77,7 +77,7 @@ GPU2Pass.exe shrink clip.mp4 --max-mb 10           as good as it gets below 10 M
 GPU2Pass.exe --help
 ```
 
-The installer works without a window too: `GPU2Pass-1.0.1-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
+The installer works without a window too: `GPU2Pass-1.0.2-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
 
 ## Measured, honestly
 
@@ -160,7 +160,7 @@ expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 2. Put `pthread.h` into `pthread-klein\` (a tiny replacement for pthread-win32).
 3. `python adapt.py src\vmaf-g2p`, then `vmaf.bat g2p`
 
-`portable.ps1` packs the portable ZIP, `setup.ps1` then builds the installer from the same files.
+`portable.ps1` packs the portable ZIP, `setup.ps1` then builds the installer from the same files, `store.ps1` the package for the Microsoft Store.
 
 | Check | What it does |
 |---|---|

@@ -78,7 +78,7 @@ pub fn command(api: &Api, name: &str, a: &Value) -> Result<Value, String> {
         }
         "ablage" => win::read_clipboard().map(|a| json!({ "pfade": a.paths, "ausgeschnitten": a.was_cut, "eigen": a.own, "nr": a.number })),
         "eigenes_programm" => custom_program(path, &texts(&a["angaben"])),
-        "programmpfad" => std::env::current_exe().map(|p| json!(p)).map_err(|e| e.to_string()),
+        "programmpfad" => crate::package::command().map(|p| json!(p)),
         "wach" => win::keep_awake(a["an"] == true).map(|_| Value::Null),
         _ => unknown(name),
     }
