@@ -65,11 +65,11 @@ each program at five or more quality levels. Then we compared **the size each on
 
 | 30 seconds at the same size, time to finish | GPU2Pass | HandBrake NVENC | HandBrake SVT-AV1 |
 |---|---|---|---|
-| Fast game, 2560×1440, 120 fps | 6.6 s | 13.9 s | 40.8 s |
+| Fast game, 2560×1440, 120 fps | 6.6 s | 14.0 s | 40.8 s |
 | Fast game, 2560×1440, 60 fps | 3.5 s | 7.5 s | 19.3 s |
 | Charge, 3840×1608, 24 fps | 3.1 s | 6.0 s | 12.9 s |
 | Wing It!, 1920×1080, 24 fps | 1.9 s | 2.4 s | 4.7 s |
-| Tears of Steel, 1920×800, 24 fps | 2.0 s | 2.0 s | 3.3 s |
+| Tears of Steel, 1920×800, 24 fps | 2.0 s | 2.1 s | 3.3 s |
 
 The lead is large with big, fast video. With small 24 fps clips it shrinks to nothing, probably because starting up takes up more of the time there.
 
