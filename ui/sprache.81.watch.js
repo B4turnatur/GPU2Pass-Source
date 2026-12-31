@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – dictionary German=English for "Überwachen" (watching) (rules in sprache.js)
-window.SPRACHE_EN += String.raw`
+window.DICTIONARY_EN += String.raw`
 Alle Ordner überwachen=Watch all folders
 Neue Videos kommen von selbst in die Liste.=New videos join the list by themselves.
 Gerade wird nichts überwacht.=Nothing is being watched right now.

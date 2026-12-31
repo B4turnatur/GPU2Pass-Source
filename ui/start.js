@@ -42,16 +42,16 @@ async function restore() {
   paintStart();
   saveQueue();
   watchSync();
-  Originale.sync();
-  Meldungen.zuSync();
-  await Rettung.pruefe();
-  Originale.erinnere();
+  Originals.sync();
+  Notifications.syncClose();
+  await Recovery.check();
+  Originals.remind();
   if (!state.tools.features) return; // altes Programm kennt die Befehle nicht
   invoke('startup_paths').then(paths => { if (!paths?.length) return; addPaths(paths); }).catch(() => {});
 }
 T.app?.getVersion?.().then(v => { $('#ver').textContent = v; }).catch(() => {});
 invoke('set_low_priority', { on: S.app.low_prio });
 applyTheme();
-zeigeAnsicht('video');
+showArea('video');
 render();
 initTools();

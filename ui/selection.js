@@ -7,7 +7,7 @@
 // `state.sel` bleibt die Datei in der Vorschau und gehört immer zur Auswahl. `picks.anchor` = von hier aus zählt Umschalt+Klick.
 // `picks.hot` = zuletzt wurde in die Liste geklickt. Klicks geben den Fokus absichtlich frei, daher muss man sich das merken.
 const picks = { ids: new Set(), anchor: null, hot: false };
-const picked = () => many() ? Gruppen.folge().filter(f => picks.ids.has(f.id)) : state.files.filter(f => picks.ids.has(f.id)); // in der Reihenfolge der Anzeige
+const picked = () => many() ? Groups.order().filter(f => picks.ids.has(f.id)) : state.files.filter(f => picks.ids.has(f.id)); // in der Reihenfolge der Anzeige
 const many = () => picks.ids.size > 1;
 const nFiles = n => `${n} ${n === 1 ? 'Datei' : 'Dateien'}`;
 
@@ -19,7 +19,7 @@ function syncPicks() {
   if (!here.has(state.sel)) return;
   if (!picks.ids.has(state.sel)) picks.ids = new Set([state.sel]);
   if (many()) { // Mehrere gewählt heißt immer: alle zu sehen. Beim Verarbeiten rutscht sonst etwas aus dem Filter und bliebe unsichtbar gewählt
-    const v = new Set(Gruppen.liste().map(f => f.id));
+    const v = new Set(Groups.visibleFiles().map(f => f.id));
     if (!v.has(state.sel)) pickOnly(state.sel); else for (const id of picks.ids) if (!v.has(id)) picks.ids.delete(id);
   }
   if (!here.has(picks.anchor)) picks.anchor = state.sel;
@@ -34,13 +34,13 @@ function setPicks(ids, lead = state.sel) {
 function nextSel(i) {
   const j = state.files.findIndex((f, k) => k >= i && picks.ids.has(f.id)), rest = picked();
   if (rest.length) return select((state.files[j] || rest.at(-1)).id, true);
-  const v = new Set(Gruppen.liste()), nah = state.files.find((f, k) => k >= i && v.has(f)) || state.files.findLast((f, k) => k < i && v.has(f)); // lieber eine, die zu sehen ist
-  select((nah || state.files[clamp(i, 0, state.files.length - 1)])?.id ?? null, false, true);
+  const v = new Set(Groups.visibleFiles()), near = state.files.find((f, k) => k >= i && v.has(f)) || state.files.findLast((f, k) => k < i && v.has(f)); // lieber eine, die zu sehen ist
+  select((near || state.files[clamp(i, 0, state.files.length - 1)])?.id ?? null, false, true);
 }
 function pickRange(to, add) {
-  const l = Gruppen.liste(), stelle = id => l.findIndex(f => f.id === id), b = stelle(to), a = [picks.anchor, state.sel].map(stelle).find(i => i >= 0) ?? b; // Anfang eingeklappt: dann ab hier
+  const l = Groups.visibleFiles(), indexOf = id => l.findIndex(f => f.id === id), b = indexOf(to), a = [picks.anchor, state.sel].map(indexOf).find(i => i >= 0) ?? b; // Anfang eingeklappt: dann ab hier
   const ids = l.slice(Math.min(a, b), Math.max(a, b) + 1).map(f => f.id);
-  if (stelle(picks.anchor) < 0) picks.anchor = l[a]?.id ?? to;
+  if (indexOf(picks.anchor) < 0) picks.anchor = l[a]?.id ?? to;
   setPicks(add ? [...picks.ids, ...ids] : ids, to);
 }
 function pickClick(id, ev) {
@@ -58,22 +58,22 @@ function pickClick(id, ev) {
   pickOnly(id);
   render();
 }
-const pickAll = () => { const l = Gruppen.liste(); if (l.length) setPicks(l.map(f => f.id)); else if (state.files.length) toast('Alles ist eingeklappt. Zum Auswählen erst einen Ordner öffnen.'); }; // nur, was zu sehen ist
+const pickAll = () => { const l = Groups.visibleFiles(); if (l.length) setPicks(l.map(f => f.id)); else if (state.files.length) toast('Alles ist eingeklappt. Zum Auswählen erst einen Ordner öffnen.'); }; // nur, was zu sehen ist
 function pickInvert() {
-  const ids = Gruppen.liste().filter(f => !picks.ids.has(f.id)).map(f => f.id);
+  const ids = Groups.visibleFiles().filter(f => !picks.ids.has(f.id)).map(f => f.id);
   if (ids.length) { picks.anchor = ids[0]; setPicks(ids); } else unpick();
 }
 function unpick() { pickOnly(state.sel); render(); }
 window.addEventListener('pointerdown', ev => { if (!ev.target.closest('.menu, .toast, dialog')) picks.hot = !!ev.target.closest('.queue'); }, true);
 
 /** Tasten wie im Explorer: Eingabe öffnet, Rücktaste geht hinauf, Strg+X, Strg+V, Strg+Entf (Papierkorb). Entf allein nimmt nur aus der Liste. */
-function dateiKey(ev) {
-  const el = ev.target, zeile = el.closest?.('.q-item'), kopf = el.closest?.('.q-kopf')?.parentElement.dataset.k, frei = el === document.body && picks.hot;
-  if (ev.altKey || ev.shiftKey || ev.repeat || !zeile && kopf === undefined && !frei && !el.closest?.('#q-pfad, #pick-bar')) return false;
-  const l = kopf !== undefined ? [] : many() ? picked() : cur() && Gruppen.liste().includes(cur()) ? [cur()] : [], strg = ev.ctrlKey || ev.metaKey, k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-  const ordner = (kopf !== undefined ? Gruppen.finde(kopf)?.pfad : Gruppen.hier().pfad) || '', ziel = () => ordner || (l.length === 1 && Gruppen.ordnerweise() ? dirname(l[0].path) : '');
-  const fn = strg ? { x: l.length && (() => Dateien.schneide(l)), v: () => Dateien.fuegeEin(ziel(), ordner), Delete: l.length && (() => Dateien.papierkorb(l)) }[k]
-    : { Backspace: Gruppen.hier().k && Gruppen.hinauf, Enter: l.length === 1 && (zeile || frei) && (() => Dateien.oeffne(l[0])) }[k];
+function fileKey(ev) {
+  const el = ev.target, row = el.closest?.('.q-item'), head = el.closest?.('.q-kopf')?.parentElement.dataset.k, free = el === document.body && picks.hot;
+  if (ev.altKey || ev.shiftKey || ev.repeat || !row && head === undefined && !free && !el.closest?.('#q-pfad, #pick-bar')) return false;
+  const l = head !== undefined ? [] : many() ? picked() : cur() && Groups.visibleFiles().includes(cur()) ? [cur()] : [], ctrl = ev.ctrlKey || ev.metaKey, k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  const folder = (head !== undefined ? Groups.find(head)?.pfad : Groups.here().pfad) || '', target = () => folder || (l.length === 1 && Groups.byFolder() ? dirname(l[0].path) : '');
+  const fn = ctrl ? { x: l.length && (() => Files.cut(l)), v: () => Files.paste(target(), folder), Delete: l.length && (() => Files.toTrash(l)) }[k]
+    : { Backspace: Groups.here().k && Groups.goUp, Enter: l.length === 1 && (row || free) && (() => Files.open(l[0])) }[k];
   if (!fn) return false;
   ev.preventDefault();
   fn();
@@ -81,17 +81,17 @@ function dateiKey(ev) {
 }
 /** Tasten der Liste; true = erledigt. Gilt mit Fokus in der Liste oder solange nach einem Klick dort mehrere gewählt sind. */
 function pickKey(ev) {
-  if (Gruppen.taste(ev) || dateiKey(ev)) return true;
+  if (Groups.onKey(ev) || fileKey(ev)) return true;
   const row = ev.target.closest?.('.q-item'), free = ev.target === document.body && picks.hot, inList = row || ev.target.closest?.('#pick-bar') || free && many();
   if (!cur() || ev.altKey || ev.target.closest?.('input, select, textarea')) return false;
-  const ctrl = ev.ctrlKey || ev.metaKey, l = Gruppen.liste(), i = l.indexOf(cur()), last = l.length - 1;
-  let fn = null, kopf = false;
+  const ctrl = ev.ctrlKey || ev.metaKey, l = Groups.visibleFiles(), i = l.indexOf(cur()), last = l.length - 1;
+  let fn = null, head = false;
   if (ctrl) { if ((inList || free || ev.target.closest?.('.q-kopf')) && !ev.shiftKey && ev.key.toLowerCase() === 'a') fn = pickAll; }
   else if (inList) {
     const to = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: last }[ev.key];
-    if (to !== undefined && !ev.shiftKey && Gruppen.art()) fn = () => { // Überschriften liegen mit auf dem Weg
-      const r = Gruppen.reihe(), j = r.findIndex(x => x.f === cur()), z = r[clamp({ ArrowUp: j - 1, ArrowDown: j + 1, Home: 0, End: r.length - 1 }[ev.key], 0, r.length - 1)];
-      if (z) { kopf = !!z.n; Gruppen.hin(z); }
+    if (to !== undefined && !ev.shiftKey && Groups.kind()) fn = () => { // Überschriften liegen mit auf dem Weg
+      const r = Groups.visibleRows(), j = r.findIndex(x => x.f === cur()), z = r[clamp({ ArrowUp: j - 1, ArrowDown: j + 1, Home: 0, End: r.length - 1 }[ev.key], 0, r.length - 1)];
+      if (z) { head = !!z.n; Groups.jumpTo(z); }
     };
     else if (to !== undefined) fn = () => { const id = l[clamp(to, 0, last)]?.id; if (!id) return; if (ev.shiftKey) pickRange(id); else if (id !== state.sel) select(id); else if (many()) unpick(); };
     else if (ev.key === 'Delete') fn = () => ev.repeat || removePicked();
@@ -101,7 +101,7 @@ function pickKey(ev) {
   if (!fn) return false;
   ev.preventDefault();
   fn();
-  if (!kopf && !(free && ev.key === 'Escape')) rows.get(state.sel)?.el.focus(); // ab hier steht die Tastatur wirklich in der Liste
+  if (!head && !(free && ev.key === 'Escape')) rows.get(state.sel)?.el.focus(); // ab hier steht die Tastatur wirklich in der Liste
   return true;
 }
 
@@ -135,20 +135,20 @@ function reorder(list, n) {
 /** Auswahl nach oben (-1), unten (1) oder ganz nach oben ('top'); die Reihenfolge untereinander bleibt. In Gruppen bleibt jede Datei in ihrer. */
 function movePicked(where) {
   const sel = new Set(picked());
-  reorder(Gruppen.schiebe(sel, where), sel.size);
+  reorder(Groups.shift(sel, where), sel.size);
 }
 /** Mit der Maus gezogen: `f` (und mit ihm die Auswahl aus derselben Gruppe, falls es dazugehört) vor die Datei an Stelle `to` der Gruppe legen. */
 const dragged = f => picks.ids.has(f.id) ? picked() : [f];
 function dropAt(f, to) {
-  const l = (Gruppen.blaetter().find(b => b.files.includes(f))?.files || []).filter(x => Filter.passt(x)), list = dragged(f).filter(x => l.includes(x));
+  const l = (Groups.leafNodes().find(b => b.files.includes(f))?.files || []).filter(x => Filter.matches(x)), list = dragged(f).filter(x => l.includes(x));
   const rest = l.filter(x => !list.includes(x)), at = l.slice(0, to).filter(x => !list.includes(x)).length;
-  reorder(Gruppen.fuelle(state.files, l, [...rest.slice(0, at), ...list, ...rest.slice(at)]), list.length);
+  reorder(Groups.fill(state.files, l, [...rest.slice(0, at), ...list, ...rest.slice(at)]), list.length);
 }
 /** Schritt, der auch Stand, Ergebnis und eigene Einstellungen dieser Dateien zurückholen kann (siehe swapJobs). */
 function markJobs(text, files, change) {
-  const step = mark(text), was = files.map(f => [f, jobState(f)]);
+  const step = mark(text), what = files.map(f => [f, jobState(f)]);
   files.forEach(change);
-  step.jobs = was.map(([f, old]) => ({ f, old, now: jobState(f), rev: f.rev || 0 }));
+  step.jobs = what.map(([f, old]) => ({ f, old, now: jobState(f), rev: f.rev || 0 }));
   render();
 }
 const jobState = f => ({ status: f.status, result: f.result, error: f.error, custom: f.custom, fassung: f.fassung });
@@ -176,9 +176,9 @@ function setCustom(files, from) {
   const text = o => JSON.stringify(pickJob(o)), list = idle(files).filter(f => from ? !f.custom || text(f.custom) !== text(from) : f.custom);
   if (!list.length) return toast(from ? 'Die Einstellungen sind schon überall gleich.' : 'Hier gibt es nichts zu verwerfen.');
   markJobs(from ? 'Einstellungen übertragen' : 'Eigene Einstellungen verworfen', list, f => {
-    const was = text(f.custom || S);
+    const what = text(f.custom || S);
     f.custom = from ? pickJob(from) : null;
-    if (text(f.custom || S) !== was) touched(f);
+    if (text(f.custom || S) !== what) touched(f);
   });
   toast(from ? `Einstellungen auf ${nFiles(list.length)} übertragen.` : `${nFiles(list.length)} wieder mit den allgemeinen Einstellungen.`);
 }
@@ -195,7 +195,7 @@ async function startPicked(redo = false) {
 
 // ───────── Leiste und Menü ─────────
 function paintPicks() {
-  const bar = $('#pick-bar'), list = many() ? picked() : [], was = bar.hidden;
+  const bar = $('#pick-bar'), list = many() ? picked() : [], what = bar.hidden;
   bar.hidden = !list.length;
   if (!list.length) return;
   const free = idle(list), text = `${list.length} gewählt`;
@@ -204,36 +204,36 @@ function paintPicks() {
   $('#pick-off').textContent = allOff(list) ? 'Mitmachen' : 'Auslassen';
   $('#pick-off').disabled = $('#pick-del').disabled = !free.length;
   $('#pick-start').disabled = state.running || !state.tools;
-  const fertig = Ersetzen.bereit(list).length; // sind alle Gewählten fertig, gibt es nichts zu starten
-  $('#pick-ersetzen').hidden = !fertig;
-  $('#pick-ersetzen').textContent = `${fertig} ersetzen …`;
-  $('#pick-start').hidden = fertig === list.length;
-  if (was) rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' }); // die Leiste nimmt unten Platz weg
+  const done = Replace.ready(list).length; // sind alle Gewählten fertig, gibt es nichts zu starten
+  $('#pick-ersetzen').hidden = !done;
+  $('#pick-ersetzen').textContent = `${done} ersetzen …`;
+  $('#pick-start').hidden = done === list.length;
+  if (what) rows.get(state.sel)?.el.scrollIntoView({ block: 'nearest' }); // die Leiste nimmt unten Platz weg
 }
 $('#pick-off').onclick = () => setOff(picked(), !allOff(picked()));
 $('#pick-start').onclick = () => startPicked();
 $('#pick-del').onclick = removePicked;
-$('#pick-ersetzen').onclick = () => Ersetzen.ausListe(picked());
-$('#btn-ersetzen').onclick = () => Ersetzen.ausListe();
+$('#pick-ersetzen').onclick = () => Replace.fromList(picked());
+$('#btn-ersetzen').onclick = () => Replace.fromList();
 $('#pick-none').onclick = unpick;
 
 // ───────── Rahmen aufziehen: von einer leeren Stelle aus, in „Details“ auch neben dem Namen ─────────
-const Rahmen = (() => {
+const Marquee = (() => {
   const box = $('#queue-list'), el = Object.assign(document.createElement('div'), { className: 'q-rahmen', hidden: true });
   document.body.append(el);
   let r = null;
   /** Beginnt hier ein Rahmen statt eines Ziehens? */
-  function nimmt(ev) {
-    const zeile = ev.target.closest('.q-item');
+  function takes(ev) {
+    const row = ev.target.closest('.q-item');
     if (ev.target.closest('button, .q-kopf, .d-kopf')) return false;
-    return !zeile || Ansicht.jetzt() === 'details' && !ev.target.closest('.q-name, .q-bild') && !picks.ids.has(zeile.dataset.id);
+    return !row || QueueView.kindNow() === 'details' && !ev.target.closest('.q-name, .q-bild') && !picks.ids.has(row.dataset.id);
   }
-  const amBalken = ev => ev.target === box && ev.clientX > box.getBoundingClientRect().left + box.clientWidth;
+  const onBar = ev => ev.target === box && ev.clientX > box.getBoundingClientRect().left + box.clientWidth;
   box.addEventListener('pointerdown', ev => {
-    if (ev.button !== 0 || !state.files.length || amBalken(ev) || !nimmt(ev)) return;
+    if (ev.button !== 0 || !state.files.length || onBar(ev) || !takes(ev)) return;
     r = { x: ev.clientX, y: ev.clientY + box.scrollTop, id: ev.pointerId, on: false, leer: !ev.target.closest('.q-item'), vorher: ev.ctrlKey ? [...picks.ids] : [], ids: [] };
   });
-  function male(ev) {
+  function paint(ev) {
     const b = box.getBoundingClientRect(), y0 = r.y - box.scrollTop, x = clamp(ev.clientX, b.left, b.right), y = clamp(ev.clientY, b.top, b.bottom);
     const l = Math.min(r.x, x), re = Math.max(r.x, x), o = Math.min(y0, y), u = Math.max(y0, y);
     Object.assign(el.style, { left: `${l}px`, top: `${Math.max(o, b.top)}px`, width: `${re - l}px`, height: `${Math.min(u, b.bottom) - Math.max(o, b.top)}px` });
@@ -250,11 +250,11 @@ const Rahmen = (() => {
     const b = box.getBoundingClientRect();
     r.ev = ev;
     clearInterval(r.uhr);
-    const tempo = ev.clientY < b.top + 24 ? -14 : ev.clientY > b.bottom - 24 ? 14 : 0;
-    if (tempo) r.uhr = setInterval(() => { box.scrollTop += tempo; male(r.ev); }, 16); // läuft weiter, auch wenn die Maus am Rand stillsteht
-    male(ev);
+    const pace = ev.clientY < b.top + 24 ? -14 : ev.clientY > b.bottom - 24 ? 14 : 0;
+    if (pace) r.uhr = setInterval(() => { box.scrollTop += pace; paint(r.ev); }, 16); // läuft weiter, auch wenn die Maus am Rand stillsteht
+    paint(ev);
   });
-  function ende(ev) {
+  function end(ev) {
     const a = r;
     r = null;
     if (!a) return;
@@ -268,9 +268,9 @@ const Rahmen = (() => {
     const ids = [...new Set([...a.vorher, ...a.ids])].filter(byId);
     if (ids.length) { picks.anchor = a.ids[0] || picks.anchor; setPicks(ids, ids.includes(state.sel) ? state.sel : a.ids[0]); } else if (many()) unpick();
   }
-  box.addEventListener('pointerup', ende);
-  box.addEventListener('pointercancel', ende);
-  return { nimmt };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  return { takes };
 })();
 
 function pickMenu(x, y, keyboard) {
@@ -282,12 +282,12 @@ function pickMenu(x, y, keyboard) {
     { label: 'Alle anderen auslassen', off: !idle(rest).some(x => !x.off), fn: () => setOff(rest, true) },
     { label: 'Nochmal verarbeiten', off: !redo.length, fn: () => againAll(picked().filter(canAgain)) },
     '-',
-    ...Fassungen.auswahl(),
-    ...Ansicht.auswahl(),
+    ...Versions.selectionEntries(),
+    ...QueueView.selectionEntries(),
     '-',
-    ...Dateien.eintraege(list, x, y, keyboard),
-    { label: 'In einen neuen Ordner …', fn: () => Dateien.neuerOrdner(dirname(list[0].path), list) },
-    { label: `Umbenennen … (${Kuerzel.zeige('umbenennen')})`, off: free.length < list.length, fn: () => Dateien.umbenenne(list) },
+    ...Files.entries(list, x, y, keyboard),
+    { label: 'In einen neuen Ordner …', fn: () => Files.newFolder(dirname(list[0].path), list) },
+    { label: `Umbenennen … (${Shortcuts.show('umbenennen')})`, off: free.length < list.length, fn: () => Files.rename(list) },
     '-',
     { label: 'Ganz nach oben', fn: () => movePicked('top') },
     { label: 'Nach oben', fn: () => movePicked(-1) },

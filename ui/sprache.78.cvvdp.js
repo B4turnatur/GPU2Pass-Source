@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – Wörterbuch Deutsch=Englisch für CVVDP als Messverfahren (Regeln in sprache.js). Prüfen: node tools/sprache_pruefen.mjs
-window.SPRACHE_EN += String.raw`
+window.DICTIONARY_EN += String.raw`
 CVVDP
 CVVDP #
 CVVDP #–#

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – Wörterbuch Deutsch=Englisch für „Ruhige Stellen schöner“ (Regeln in sprache.js). Prüfen: node tools/sprache_pruefen.mjs
-window.SPRACHE_EN += String.raw`
+window.DICTIONARY_EN += String.raw`
 Ruhige Stellen schöner=Nicer calm scenes
 mehr Qualität, wo man hinsieht, weniger in schneller Bewegung=more quality where you look, less in fast motion
 Schwächen fallen in ruhigen Bildern auf, in schneller Bewegung kaum. Die Datei bleibt ungefähr so groß wie ohne.=Flaws show in calm pictures, hardly in fast motion. The file stays about as large as without.

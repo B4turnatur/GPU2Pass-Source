@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // GPU2Pass – dictionary German=English for "Wunschgröße" (target size) and the lists (rules in sprache.js)
-window.SPRACHE_EN += String.raw`
+window.DICTIONARY_EN += String.raw`
 Auf Wunschgröße=To a target size
 Wunschgröße: {r}=Target size: {r}
 Wie groß darf dein Video sein?=How big can your video be?

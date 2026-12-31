@@ -267,18 +267,18 @@ function soundNeeds(C) {
     simple && has('speed') && v.speed !== 1 && 'Tempo ändern', simple && has('fade') && (v.fade_in || v.fade_out) && 'Ein-/Ausblenden'].filter(Boolean);
   return why.length > 1 ? `${why.slice(0, -1).join(', ')} und ${why.at(-1)}` : why[0] || '';
 }
-function syncBild(C, f) {
+function syncPicture(C, f) {
   paintGeo();
   // Tonspuren
   const audio = f?.info.audio || [], pick = C.audio.tracks.filter(n => n < audio.length), box = $('#tracks');
   const html = audio.map((a, i) => `<label class="track"><input type="checkbox" data-track="${i}"><span>Spur ${i + 1}<small>${esc([a.title, langName(a.lang), a.codec, a.channels > 2 ? `${a.channels}-Kanal` : a.channels === 1 ? 'Mono' : 'Stereo'].filter(Boolean).join(' · '))}</small></span></label>`).join('');
-  if (syncBild.tracks !== html) box.innerHTML = syncBild.tracks = html;
+  if (syncPicture.tracks !== html) box.innerHTML = syncPicture.tracks = html;
   box.querySelectorAll('input').forEach((n, i) => { n.checked = !pick.length || pick.includes(i); });
   // Untertitel
   const subs = f?.info.subs_list || [], sel = $('#burn-subs'), want = C.video.burn_subs;
   const opts = '<option value="">Nein</option>' + subs.map((s, i) => `<option value="${s.index}">${esc([`Spur ${i + 1}`, s.title, langName(s.lang)].filter(Boolean).join(' · '))}</option>`).join('') +
     (want !== null && !subs.some(s => s.index === want) ? `<option value="${want}">Spur ${want + 1} (hier nicht vorhanden)</option>` : '');
-  if (syncBild.subs !== opts) sel.innerHTML = syncBild.subs = opts;
+  if (syncPicture.subs !== opts) sel.innerHTML = syncPicture.subs = opts;
   sel.value = want ?? '';
   sel.disabled = sel.options.length < 2;
   // Hinweise
@@ -294,16 +294,16 @@ function syncBild(C, f) {
   countBadge('#d-ton', [C.audio.first_only, C.audio.mix && !C.audio.first_only, has('gain') && C.audio.gain_db, C.audio.normalize, C.audio.stereo && VIRT.recode(C)].filter(Boolean).length);
   // Zielgröße: reicht das für die Länge?
   const sound = C.audio.mode === 'none' ? 0 : C.audio.mode === 'copy' ? (audio.reduce((a, x) => a + (x.bitrate || 160000), 0)) : C.audio.bitrate_k * 1000;
-  const rate = len ? v.size_mb * 8 * 1048576 / len - sound : 0, [, h] = f ? outDims(f, geoFor(f, C)) : [0, 0], height = v.scale_h ? Math.min(v.scale_h, h) : h;
+  const guess = len ? v.size_mb * 8 * 1048576 / len - sound : 0, [, h] = f ? outDims(f, geoFor(f, C)) : [0, 0], height = v.scale_h ? Math.min(v.scale_h, h) : h;
   const fine = height * height * 16 / 9 * Math.min(v.fps || 60, f?.info.fps || 30) * 0.045; // grob: so viel braucht es für ein ordentliches Bild
   $('#size-hint').textContent = !f ? 'Passt die Bitrate so an, dass die Datei darunter bleibt.'
-    : rate <= 50000 ? `Zu klein für ${fmtDur(len)} – kürzer schneiden oder mehr MB erlauben.`
-    : `Ergibt bei ${fmtDur(len)} etwa ${de(rate / 1e6, rate < 1e6 ? 2 : 1)} Mbit/s fürs Bild${rate < fine ? ` – knapp für ${height}p, eine kleinere Auflösung sieht dann besser aus` : ''}.`;
+    : guess <= 50000 ? `Zu klein für ${fmtDur(len)} – kürzer schneiden oder mehr MB erlauben.`
+    : `Ergibt bei ${fmtDur(len)} etwa ${fmtNum(guess / 1e6, guess < 1e6 ? 2 : 1)} Mbit/s fürs Bild${guess < fine ? ` – knapp für ${height}p, eine kleinere Auflösung sieht dann besser aus` : ''}.`;
 }
 /** Zeigt am zugeklappten Bereich, wie viel darin eingeschaltet ist – sonst wirkt etwas, das man nicht sieht. */
 function countBadge(box, n) {
   const s = $(`${box} summary`);
-  if (n) s.dataset.n = Sprache.t(`${n} an`); else delete s.dataset.n;
+  if (n) s.dataset.n = Language.t(`${n} an`); else delete s.dataset.n;
 }
 $('#tracks').addEventListener('change', () => {
   const all = [...$('#tracks').querySelectorAll('input')], on = all.map((n, i) => n.checked ? i : -1).filter(i => i >= 0);

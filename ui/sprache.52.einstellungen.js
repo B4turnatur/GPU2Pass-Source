@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // Wörterbuch Deutsch=Englisch (Regeln in sprache.js)
-window.SPRACHE_EN += String.raw`
+window.DICTIONARY_EN += String.raw`
 // ───── Rechte Leiste
 Gibt jeder Szene genau so viele Daten, wie sie braucht. Kleinste Datei bei gleicher Qualität.=Gives each scene just the data it needs. Smallest file at the same quality.
 Sehr hoch=Very high
