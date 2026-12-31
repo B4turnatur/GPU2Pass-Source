@@ -41,12 +41,50 @@ gpu2pass-open.exe --help
 CVVDP 9.55 and VMAF 93 give files of about the same size. CVVDP costs some speed. In a small blind test with one viewer CVVDP won on two of
 three films, on two clips of a fast game it was VMAF or a tie. So try both on your own material.
 
+## Measured
+
+GPU2Pass Open doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Five clips of 30 seconds, all AV1 with 10 bit,
+each program at five or more quality levels. Then we compared **the size each one needs for the same score**. Plus means GPU2Pass Open needs more:
+
+| Average score | against HandBrake NVENC | against HandBrake SVT-AV1 |
+|---|---|---|
+| CVVDP | +4 % | +23 % |
+| VMAF | +14 % | +15 % |
+| VMAF NEG | +14 % | +12 % |
+| SSIMULACRA 2 | +8 % | +7 % |
+| Butteraugli | +10 % | +8 % |
+
+| Weakest 5 % of the seconds | against HandBrake NVENC | against HandBrake SVT-AV1 |
+|---|---|---|
+| CVVDP | 0 % | +25 % |
+| VMAF | +19 % | +17 % |
+| VMAF NEG | +20 % | +18 % |
+| SSIMULACRA 2 | +2 % | +14 % |
+| Butteraugli | +4 % | +15 % |
+
+| 30 seconds at the same size, time to finish | GPU2Pass Open | HandBrake NVENC | HandBrake SVT-AV1 |
+|---|---|---|---|
+| Fast game, 2560×1440, 120 fps | 6.6 s | 13.9 s | 40.8 s |
+| Fast game, 2560×1440, 60 fps | 3.5 s | 7.5 s | 19.3 s |
+| Charge, 3840×1608, 24 fps | 3.1 s | 6.0 s | 12.9 s |
+| Wing It!, 1920×1080, 24 fps | 1.9 s | 2.4 s | 4.7 s |
+| Tears of Steel, 1920×800, 24 fps | 2.0 s | 2.0 s | 3.3 s |
+
+The lead is large with big, fast video. With small 24 fps clips it shrinks to nothing, probably because starting up takes up more of the time there.
+
+- GPU2Pass Open 1.0.0 with default settings and CVVDP 9.3 to 9.75, HandBrake with NVENC "medium" and SVT-AV1 preset 6, both constant quality.
+- Clips: two recordings of a fast game (2560×1440, 60 and 120 fps), Tears of Steel, Wing It! and Charge (24 fps, 800 to 1608 lines).
+- With the default target of 9.55 the finished clips scored between 9.31 and 9.58, measured afterwards with a different tool (Vship).
+  The game clips came out lowest.
+- The weakest seconds differ a lot from clip to clip: against NVENC with CVVDP from 14 % smaller to 38 % larger.
+- Averages over the overlapping range of the curves, straight lines between the points over the logarithm of the size. One computer, RTX 5070 Ti.
+
+If size is all that counts, use SVT-AV1. If you want to set a quality target and don't want to wait, this is for you.
+
 ## Known weak spots
 
+- It runs the fast NVENC presets without lookahead. That is where most of the extra size above comes from.
 - It reacts, it doesn't look ahead. After a hard cut the first pictures still use the old quality level.
-- It runs the fast NVENC presets without lookahead. That is fast, not the most efficient NVENC can do.
-- Compared at the same file size, the average is about the same as plain constant quality NVENC. The gain is speed and fewer weak moments.
-  This is an estimate from a few clips, not a proper test yet.
 - Tested on one computer with an RTX 5070 Ti. Reports from other cards are very welcome.
 
 ## Where to look
@@ -61,7 +99,8 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 | Changes to libvmaf | [native/libvmaf/one-stream.patch](native/libvmaf/one-stream.patch) |
 | Window (plain HTML, CSS, JS) | [ui/](ui) |
 
-Messages and the names in saved files and between the window and the Rust code are still German, see the glossary in ENGINE.md.
+Messages, class names in the window and the names in saved files and between the window and the Rust code are still German, see the glossary in
+ENGINE.md. The window itself is in English and German.
 
 ## Requirements
 
@@ -80,7 +119,12 @@ expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 2. Put `pthread.h` into `pthread-klein\` (a tiny replacement for pthread-win32).
 3. `python adapt.py src\vmaf-g2p`, then `vmaf.bat g2p`
 
-`cargo test` runs the tests that need no graphics card, `node tools/bench_test.mjs` checks the calculations of the test bench.
+| Check | What it does |
+|---|---|
+| `cargo test` | everything in Rust that needs no graphics card |
+| `node tools/bench_test.mjs` | calculations of the test bench |
+| `node tools/check_translations.mjs` | German texts without an English entry in `ui/lang` |
+| `node --expose-internals tools/check_names.cjs` | names in the window that don't exist, commands that Rust doesn't know |
 
 ## License and credit
 

@@ -18,6 +18,7 @@ Copy-Item target\release\gpu2pass-open.exe, native\build\g2pnv.exe, native\build
 Copy-Item "$crt\msvcp140.dll", "$crt\vcruntime140.dll", "$crt\vcruntime140_1.dll" $out
 Copy-Item licenses\* "$out\Licenses"
 Copy-Item LICENSE "$out\LICENSE.txt"
+Copy-Item ADDITIONAL-TERMS.md, AUTHORS $out # the terms ask for both
 @'
 GPU2Pass Open, portable version
 

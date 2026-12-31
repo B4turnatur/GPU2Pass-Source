@@ -95,6 +95,7 @@ Comments and names in the Rust and C++ code are English. German is only left whe
 - **Messages.** Texts from Rust are German and the keys of the dictionary in `ui/lang/en.*.js`, which translates them when they are shown.
 - **Commands and modules** as the window calls them, with their arguments and events: `groesse` (size of the window, as a module: target size), `klein` (small window),
   `verstecken` (hide), `lies_voraus` (read ahead), `plane_voraus` (plan ahead), `modul`, `"liste"` (queue), `"mediathek"` (library).
+- **The page of the window:** CSS classes, ids and `data-*` attributes in `ui/`, for example `gr-` (target size), `mt-` (library), `uw-` (watch), `ps-` (test bench).
 - **Fields in JSON:** jobs, results, settings and files like `merk.json` keep their names. In Rust the field is English and `#[serde(rename = "…")]` gives it
   the old name outside.
 
