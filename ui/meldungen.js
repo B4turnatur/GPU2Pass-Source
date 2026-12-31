@@ -32,12 +32,12 @@ const Meldungen = (() => {
   let versteckt = false, letztes = '';
   /** Läuft bei jedem Zeichnen der Fußleiste, meldet aber nur Änderungen. */
   function symbol() {
-    const an = S.app.symbol, laeuft = state.running;
+    const an = S.app.symbol, laeuft = state.running || !!extra.jetzt;
     let text = 'GPU2Pass', anteil = -1;
     if (an && laeuft) {
-      const f = state.files.find(x => x.status === 'running'), p = state.probe?.prog ?? f?.prog, offen = state.files.filter(x => x.status === 'queued' && !x.off).length;
+      const f = state.files.find(x => x.status === 'running'), p = extra.jetzt?.prog ?? state.probe?.prog ?? f?.prog, offen = state.files.filter(x => x.status === 'queued' && !x.off).length;
       anteil = Math.max(0, Math.round((p?.fraction ?? 0) * 50) / 50);
-      text = [state.paused ? Sprache.t('pausiert') : `${Math.round(anteil * 100)} %`, f?.info.name, offen && Sprache.t(`noch ${offen} ${offen === 1 ? 'Datei' : 'Dateien'}`)].filter(Boolean).join(' · ').slice(0, 120);
+      text = [state.paused ? Sprache.t('pausiert') : `${Math.round(anteil * 100)} %`, extra.jetzt?.titel || f?.info.name, offen && Sprache.t(`noch ${offen} ${offen === 1 ? 'Datei' : 'Dateien'}`)].filter(Boolean).join(' · ').slice(0, 120);
     }
     const m = [['zeigen', 'GPU2Pass öffnen'], ['', '']];
     if (laeuft) m.push(state.paused ? ['weiter', 'Weiter'] : ['pause', 'Pause']);

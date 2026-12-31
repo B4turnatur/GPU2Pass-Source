@@ -5,7 +5,7 @@
 use crate::jobs::{ext_of, finish_file};
 use std::path::Path;
 
-fn base64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0);
     for c in text.bytes() {
@@ -52,6 +52,7 @@ fn adresse(was: &str) -> Option<&'static str> {
     Some(match was {
         "web" => "https://www.gpu2pass.com/",
         "home" => "https://github.com/B4turnatur/GPU2Pass-Open",
+        "issue" => "https://github.com/B4turnatur/GPU2Pass-Open/issues/new",
         "author" => "https://github.com/B4turnatur",
         _ => return None,
     })
@@ -63,7 +64,7 @@ mod tests {
 
     #[test]
     fn nur_feste_seiten() {
-        assert!(["web", "home"].iter().all(|w| adresse(w).unwrap().starts_with("https://")));
+        assert!(["web", "home", "issue", "author"].iter().all(|w| adresse(w).unwrap().starts_with("https://")));
         assert!(adresse("https://example.com").is_none() && open_page("").is_err());
     }
 

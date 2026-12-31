@@ -9,8 +9,8 @@ const Kuerzel = (() => {
   const klick = s => () => { const b = $(s); if (b && !b.disabled && !b.closest('[hidden]:not(main)')) b.click(); };
   /** [Kennung, Beschriftung, Vorgabe, Knopf mit dem Kürzel im Hinweis, Aktion, neu = hat keine eingebaute Taste in app.js] */
   const AKTIONEN = [
-    ['start', 'Warteschlange starten', 'Strg+Eingabe', '', () => { if (!state.running && !$('#btn-start').disabled) start(); }, true],
-    ['pause', 'Pause / Weiter', 'Strg+P', '#btn-pause', () => { if (state.running) togglePause(); }, true],
+    ['start', 'Warteschlange starten', 'Strg+Eingabe', '', () => { if (!state.running && !extra.jetzt && !$('#btn-start').disabled) start(); }, true],
+    ['pause', 'Pause / Weiter', 'Strg+P', '#btn-pause', () => { if (state.running || extra.jetzt) togglePause(); }, true],
     ['halt', 'Nach dieser Datei anhalten', '', '#btn-hold', klick('#btn-hold'), true],
     ['dateien', 'Dateien einreihen', 'Strg+O', '#btn-add', klick('#btn-add')],
     ['ordner', 'Ordner einreihen', 'Strg+Umschalt+O', '#btn-add-dir', klick('#btn-add-dir'), true],

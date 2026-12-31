@@ -354,7 +354,7 @@ const Mediathek = (groesse0 => {
   const voraus = (l, von, bis) => { const n = bis - von + 1; return n > 0 ? [...l.slice(bis + 1, bis + 1 + 2 * n), ...l.slice(Math.max(0, von - n), von)] : []; };
   const braucht = e => e && lesbar(e) && echt(e.k) && !M.bilder.has(e.k) && !fehlt(e);
   function pumpen() {
-    const hoechstens = state.running ? 1 : GLEICHZEITIG; // der laufenden Arbeit nicht in die Quere kommen
+    const hoechstens = state.running || extra.jetzt ? 1 : GLEICHZEITIG; // der laufenden Arbeit nicht in die Quere kommen
     while (pumpe.laufen < hoechstens && pumpe.offen.length) {
       const e = pumpe.offen.shift();
       if (!braucht(e)) continue;

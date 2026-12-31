@@ -17,7 +17,7 @@ const Umbenennen = (() => {
   const zielPfad = (p, name) => `${dirname(p).replace(/\\$/, '')}\\${name}${endung(p)}`;
   /** Warum es gerade nicht geht; '' = geht. */
   const belegt = p => state.files.some(f => f.status === 'running' && pathKey(f.path) === pathKey(p)) ? `„${basename(p)}“ wird gerade verarbeitet. Danach geht es.`
-    : state.probe ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
+    : state.probe || extra.jetzt ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
 
   function auf(p) {
     if (!p || d.open || $('dialog[open]')) return;

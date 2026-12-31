@@ -1199,7 +1199,7 @@ fn disk_full(err: &str) -> bool {
 }
 
 /// Stellt technischen Meldungen einen verstaendlichen Satz voran.
-fn explain(err: String) -> String {
+pub(crate) fn explain(err: String) -> String {
     let hint = if disk_full(&err) {
         "Der Datenträger ist voll."
     } else if err.contains("(os error 5)") || err.contains("Permission denied") {
@@ -1988,7 +1988,7 @@ fn other_drive(a: &Path, b: &Path) -> bool {
     matches!((root(a), root(b)), (Some(x), Some(y)) if x != y)
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),

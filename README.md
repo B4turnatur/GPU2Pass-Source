@@ -11,6 +11,7 @@ This is the free and open edition of [GPU2Pass](https://github.com/B4turnatur/GP
 
 - **Shrink:** quality target, size limit, constant quality or bitrate, trimming, cropping, rotating, audio tracks, HDR
 - **Library:** find, sort and compare your videos
+- **Test bench:** try several quality levels on a short piece, a blind test, a speed test for your card, quality reports
 - **Comparison:** original and result side by side, picture by picture
 - **Command line** for your own scripts
 
@@ -77,7 +78,7 @@ expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 2. Put `pthread.h` into `pthread-klein\` (a tiny replacement for pthread-win32).
 3. `python adapt.py src\vmaf-g2p`, then `vmaf.bat g2p`
 
-`cargo test` runs the tests that need no graphics card.
+`cargo test` runs the tests that need no graphics card, `node tools/bench_test.mjs` checks the calculations of the test bench.
 
 ## License and credit
 

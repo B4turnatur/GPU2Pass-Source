@@ -313,7 +313,7 @@ function again(f) { f.status = working() ? 'queued' : 'ready'; f.result = f.prog
 /** Knopf „Nochmal“ beim Ergebnis: läuft die Liste schon, kommt die Datei wieder hinein, sonst geht es sofort los. */
 function gleichNochmal(f) {
   if (working()) return again(f);
-  if (state.running) return toast('Erst wenn der laufende Durchgang fertig ist.');
+  if (state.running || extra.jetzt) return toast('Erst wenn der laufende Durchgang fertig ist.');
   f.nochmal = true;
   start([f]);
 }
@@ -1065,6 +1065,7 @@ function setPaused(on) {
   if (on) clock.since = performance.now(); else { clock.lost += performance.now() - clock.since; clock.since = 0; }
 }
 async function togglePause() {
+  if (extra.jetzt) return extraPause();
   if (!state.running || !has('pause') || state.stopAll) return;
   Automatik.vonHand(!state.paused);
   await pausiere(!state.paused);
@@ -1091,7 +1092,7 @@ async function confirmDelete(files) {
 /** `only` = nur diese Dateien, sonst alles Offene. `quiet` = von selbst gestartet (überwachter Ordner): keine Rückfragen. */
 async function start(only = null, quiet = false) {
   if (state.running) return cancelRun();
-  if (start.busy) return;
+  if (start.busy || extra.jetzt) return extraLaeuft();
   const join = S.mode === 'join', todo = only || (join ? joinList() : Gruppen.folge().filter(f => !f.off && f.status !== 'done'));
   if (join && todo.length < 2) return toast('Zum Zusammenfügen braucht es mindestens zwei Videos.');
   if (!todo.length) {
@@ -1195,6 +1196,7 @@ let paintQueued = false;
 // Mit Zeitgeber statt requestAnimationFrame: das ruht bei minimiertem Fenster, und dann bliebe der Balken in der Taskleiste stehen
 const renderSoon = () => { if (!paintQueued) { paintQueued = true; setTimeout(() => { paintQueued = false; state.files.forEach(f => { if (f.status === 'running') paintRow(f); }); Gruppen.laufend(); renderBar(); }, 50); } };
 listen('job-start', id => {
+  if (istExtra(id)) return;
   if (state.stopAll) invoke('cancel_queue').catch(() => {}); // „Abbrechen“ kam, bevor der Auftrag angelaufen war
   const f = byId(id), prog = { phase: 'Start', fraction: 0, detail: '' };
   if (id === 'join') state.run?.join?.forEach(x => { x.t0 = clock(); x.prog = prog; });
@@ -1204,12 +1206,13 @@ listen('job-start', id => {
   render();
 });
 listen('job-progress', p => {
+  if (istExtra(p.id)) return;
   if (p.id === 'probe') { if (state.probe) state.probe.prog = p; }
   else if (p.id === 'join') state.run?.join?.forEach(f => { f.prog = p; });
   else { const f = byId(p.id); if (f) f.prog = p; }
   renderSoon();
 });
-listen('job-log', p => log(p.id === 'probe' ? 'Probe' : p.id === 'join' ? 'Zusammenfügen' : byId(p.id)?.info.name, p.line));
+listen('job-log', p => log(istExtra(p.id) ? extra.jetzt.titel : p.id === 'probe' ? 'Probe' : p.id === 'join' ? 'Zusammenfügen' : byId(p.id)?.info.name, p.line));
 function joinDone(d) {
   const run = state.run, r = d.result;
   for (const f of run.join) {
@@ -1221,6 +1224,7 @@ function joinDone(d) {
   if (d.ok) { run.ok++; run.last = r.outputs[0]; remember({ path: run.join[0].path, name: `${run.join.length} Dateien zusammengefügt` }, r, 'join'); } else if (!d.cancelled) run.bad++;
 }
 listen('job-done', d => {
+  if (istExtra(d.id)) return;
   if (d.id === 'probe') { if (state.probe) state.probe.done = d; return; }
   if (d.id === 'join') { joinDone(d); return render(); }
   const f = byId(d.id), r = d.result, run = state.run;
@@ -1252,7 +1256,7 @@ listen('job-done', d => {
 });
 /** Von mehreren Fassungen einer Datei zählt nur die erste, sonst wäre dieselbe Quelle doppelt gespart. Zählt dieses Ergebnis als „gespart“? Nicht bei Schnitten, Ton, GIF … – dort ist weniger da, nicht besser gepackt. */
 const counts = (r, mode, job) => !!r && !job?.fassung && !r.trimmed && (job?.speed || 1) === 1 && !r.skipped && !r.discarded && !r.joined && !['audio', 'gif', 'join', 'copy'].includes(mode);
-listen('queue-done', () => { if (state.probe) probeDone(); else if (state.running) feed(); });
+listen('queue-done', () => { if (extra.jetzt) extraFertig(); else if (state.probe) probeDone(); else if (state.running) feed(); });
 listen('proxy-progress', p => { const f = state.files.find(x => x.path === p.path); if (f) { f.proxyFrac = p.fraction; if (cur() === f && f.proxying) proxyBusy(f); } });
 
 // ───────── Probe: kurzes Stück encoden und gleich vergleichen ─────────
@@ -1559,7 +1563,7 @@ window.addEventListener('resize', () => { if (cmp.open) cmpLayout(); });
 
 const canCompare = f => f.status === 'done' && f.result && ['smart', 'simple'].includes(f.job?.mode) && !f.result.skipped && !f.result.discarded && !f.result.replaced && f.result.outputs.length > 0;
 const canReplace = f => f.status === 'done' && f.result && !f.result.skipped && !f.result.discarded && !f.result.replaced && !f.result.moved_to && f.result.outputs.length === 1;
-/** Alles, was der Vergleich über Original und Ergebnis einer Datei wissen muss (auch für pruefstand.js). */
+/** Alles, was der Vergleich über Original und Ergebnis einer Datei wissen muss (auch für bench.js). */
 function compareData(f) {
   const r = f.result, segs = f.job?.segs, speed = f.job?.speed || 1, fps = f.info.fps || 30, snap = s => Math.ceil(s * fps - 1e-3) / fps;
   const single = segs && (!f.job.join || segs.length === 1), k = single && segs.length > 1 ? clamp(f.act, 0, r.outputs.length - 1) : 0;
@@ -1843,14 +1847,19 @@ const titel = (text, art = '') => { const t = $('#bar-title'); if (t.dataset.t !
 function renderBar() {
   Wach.sync();
   Meldungen.symbol();
-  const fazit = state.running || !state.files.length && !state.fazit?.out ? null : state.fazit, kaputt = fazit?.bad && state.files.some(f => f.status === 'error');
+  const fazit = state.running || extra.jetzt || !state.files.length && !state.fazit?.out ? null : state.fazit, kaputt = fazit?.bad && state.files.some(f => f.status === 'error');
   $('#btn-fazit').hidden = !(kaputt || fazit?.out);
   $('#btn-fazit').textContent = kaputt ? 'Fehler zeigen' : 'Im Ordner zeigen';
-  const reif = state.running ? 0 : Ersetzen.bereit().length; // bei einem einzelnen steht der Knopf schon beim Ergebnis
+  const reif = state.running || extra.jetzt ? 0 : Ersetzen.bereit().length; // bei einem einzelnen steht der Knopf schon beim Ergebnis
   $('#btn-ersetzen').hidden = reif < 2;
   $('#btn-ersetzen').textContent = `${reif} Originale ersetzen …`;
   $('#bar-sub').classList.remove('schlecht');
-  document.body.classList.toggle('arbeitet', state.running);
+  if (extra.jetzt) delete $('#bar-title').dataset.t; // module.js schreibt den Titel selbst
+  document.body.classList.toggle('arbeitet', state.running || !!extra.jetzt);
+  if (extra.jetzt) {
+    extraLeiste();
+    return paintLauf({ frac: extra.jetzt.prog?.fraction ?? 0 });
+  }
   if (!state.running) paintLauf(null);
   const btn = $('#btn-start'), n = state.files.length, C = cfg(), p = state.probe, run = state.run;
   btn.textContent = state.running ? 'Abbrechen' : S.mode === 'join' ? 'Zusammenfügen' : 'Start';
@@ -1858,7 +1867,7 @@ function renderBar() {
   if (!state.running) btn.disabled = !n || !state.tools;
   $('#bar-prog').hidden = !state.running;
   $('#btn-probe').hidden = state.running;
-  $('#btn-probe').disabled = !canProbe();
+  $('#btn-probe').disabled = !canProbe() || !!extra.jetzt;
   $('#btn-pause').hidden = !state.running || !has('pause');
   $('#btn-pause').textContent = state.paused ? 'Weiter' : 'Pause';
   $('#btn-pause').disabled = state.stopAll;
@@ -1945,7 +1954,7 @@ $('#btn-add-dir').onclick = async () => {
   if (picked) addPaths([].concat(picked));
 };
 $('#btn-more').onclick = ev => { const r = ev.currentTarget.getBoundingClientRect(); listMenu(r.left, r.bottom + 4, !byMouse); };
-$('#btn-start').onclick = () => start();
+$('#btn-start').onclick = () => extra.jetzt ? extraAbbrechen() : start();
 $('#btn-probe').onclick = probeRun;
 $('#btn-fazit').onclick = () => {
   const f = state.fazit?.bad && state.files.find(x => x.status === 'error');

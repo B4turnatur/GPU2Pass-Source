@@ -30,7 +30,7 @@ const Dateien = (() => {
   /** Warum es gerade nicht geht; '' = geht. */
   function belegt(l) {
     const k = new Set(l.map(pathKey)), f = state.files.find(f => f.status === 'running' && k.has(pathKey(f.path)));
-    return laeuft ? 'Es werden gerade schon Dateien verschoben oder kopiert.' : f ? `„${f.info.name}“ wird gerade verarbeitet. Danach geht es.` : state.probe ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
+    return laeuft ? 'Es werden gerade schon Dateien verschoben oder kopiert.' : f ? `„${f.info.name}“ wird gerade verarbeitet. Danach geht es.` : state.probe || extra.jetzt ? 'Erst wenn der laufende Durchgang fertig ist.' : '';
   }
 
   // ───────── Rückgängig: derselbe Schritt für Strg+Z und den Knopf in der Meldung ─────────

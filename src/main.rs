@@ -5,9 +5,11 @@
 // Aufbau: ff.rs (ffmpeg starten/untersuchen) · jobs.rs (Auftraege, Schneiden, einfaches Encoden, Vorschau)
 //         smart.rs + smart/ (die Engine, siehe docs/ENGINE.md) · vorlauf.rs, voraus.rs (naechste Dateien schon anfangen)
 //         mediathek.rs (Bereich "Mediathek") · liste.rs (Helfer der Warteschlange) · module.rs (Andockstelle dafuer)
+//         bench.rs (area "Prüfstand") · credit.rs (entry in the details of finished videos)
 //         karte.rs (Grafikspeicher) · win.rs (Windows-Aufrufe) · ui/ (Oberflaeche, wird in die .exe eingebaut)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bench;
 mod credit;
 mod ff;
 mod filter;
@@ -447,6 +449,14 @@ fn plane_voraus(state: State<AppState>, laufend: Option<Job>, naechste: Vec<Job>
     Ok(())
 }
 
+/// Einen Auftrag eines Moduls (siehe module.rs) starten; gleiche Ereignisse, Pause und Abbruch wie sonst.
+#[tauri::command]
+fn start_extra(app: AppHandle, state: State<AppState>, id: String, art: String, ausgabe: String, plan: Value) -> Result<(), String> {
+    vorlauf::halt();
+    let work: Arbeit = Box::new(move |t, c, s| module::auftrag(&art, t, c, Path::new(&ausgabe), &plan, s));
+    run_queue(app, state, vec![(id, work)])
+}
+
 /// Kurze Anfrage an ein Modul (siehe module.rs).
 #[tauri::command(async)]
 fn modul(app: AppHandle, state: State<AppState>, modul: String, befehl: String, angaben: Option<Value>) -> Result<Value, String> {
@@ -688,7 +698,7 @@ fn main() {
             init_tools, probe, keyframes, expand_paths, file_exists, reveal, open_file, make_proxy, video_end, start_queue, cancel_queue,
             frame, save_frame, replace_original, set_low_priority, probe_dir, finish_action, taskbar, pause_queue, resume_queue, detect_crop,
             waveform, thumbs, startup_paths, notify, free_space, write_text, read_text, modul, save_image, open_page, copy_files, drag_files,
-            klein, groesse, verstecken, lies_voraus, plane_voraus
+            klein, groesse, verstecken, lies_voraus, plane_voraus, start_extra
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

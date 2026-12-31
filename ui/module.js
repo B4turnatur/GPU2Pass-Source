@@ -87,3 +87,55 @@ function ansichtTaste(ev) {
   return true;
 }
 neueAnsicht({ id: 'video', name: 'Verkleinern', verlassen: () => video.pause(), zeigen: () => { render(); drawTicks(); }, ablegen: p => addPaths(p) });
+
+// ───────── Aufträge der Module ─────────
+// const r = await starteExtra({ art: 'groesse', titel: 'Clip.mp4', ausgabe: 'D:\\', plan: { … } })
+// → JobResult; bei Abbruch null; bei Fehlern wird geworfen. Fortschritt, Pause und Abbrechen zeigt die Fußleiste.
+const extra = { jetzt: null, nr: 0 };
+const istExtra = id => !!extra.jetzt && id === extra.jetzt.id;
+const extraLaeuft = () => { if (extra.jetzt) toast(`Erst wird „${extra.jetzt.titel}“ fertig.`); };
+/** `still`: Hintergrundarbeit, am Ende kein Ton und keine Windows-Meldung */
+async function starteExtra({ art, titel, ausgabe, plan, still = false }) {
+  if (state.running || extra.jetzt) throw 'Es läuft schon eine Verarbeitung.';
+  setPaused(false);
+  const x = extra.jetzt = { id: `extra-${++extra.nr}`, art, titel, still, t0: clock(), prog: null, done: null };
+  const ende = new Promise((ok, bad) => { x.ok = ok; x.bad = bad; });
+  render();
+  $('#btn-start').disabled = false; // bei leerer Warteschlange ist er gesperrt, hier heißt er aber „Abbrechen“
+  try { await invoke('start_extra', { id: x.id, art, ausgabe, plan }); } catch (e) { x.done = { ok: false, error: String(e) }; extraFertig(); }
+  return ende;
+}
+function extraFertig() {
+  const x = extra.jetzt, d = x.done || { ok: false, error: 'Der Auftrag endete ohne Ergebnis.' };
+  extra.jetzt = null;
+  extra.zuletzt = d; // { ok, cancelled, error }: Abbruch von Fehler unterscheiden
+  endRun();
+  render();
+  if (!d.ok && !d.cancelled) log(x.titel, d.error);
+  if (d.ok && !x.still && S.app.sound) Meldungen.ton();
+  if (d.ok && !x.still) Meldungen.windows('GPU2Pass ist fertig', x.titel);
+  if (d.ok) x.ok(d.result); else if (d.cancelled) x.ok(null); else x.bad(d.error);
+}
+function extraAbbrechen() { const paused = state.paused; $('#btn-start').disabled = true; invoke('cancel_queue').then(() => paused && invoke('resume_queue')).catch(e => toast(e, true)); }
+async function extraPause() {
+  const on = !state.paused;
+  try { await invoke(on ? 'pause_queue' : 'resume_queue'); } catch (e) { return toast(e, true); }
+  if (extra.jetzt) setPaused(on);
+  render();
+}
+function extraLeiste() {
+  const x = extra.jetzt, p = x.prog, fr = clamp(p?.fraction ?? 0, 0, 1), el = (clock() - x.t0) / 1000;
+  $('#btn-start').textContent = 'Abbrechen';
+  $('#btn-start').classList.add('stop');
+  $('#btn-hold').hidden = $('#btn-probe').hidden = true;
+  $('#btn-pause').hidden = !has('pause');
+  $('#btn-pause').textContent = state.paused ? 'Weiter' : 'Pause';
+  $('#bar-prog').hidden = false;
+  $('#bar-prog').classList.toggle('open', (p?.fraction ?? 0) < 0);
+  $('#bar-fill').style.width = `${fr * 100}%`;
+  if (Math.round(fr * 100) !== lastBar) { lastBar = Math.round(fr * 100); invoke('taskbar', { fraction: fr, error: false }); }
+  $('#bar-title').textContent = $('#bar-title').title = x.titel;
+  $('#bar-sub').textContent = [p?.phase, p?.detail, state.paused ? 'pausiert' : fr > 0.05 && el > 4 ? `noch etwa ${fmtDur(el * (1 - fr) / fr)}` : ''].filter(Boolean).join(' · ');
+}
+listen('job-progress', p => { if (istExtra(p.id)) { extra.jetzt.prog = p; renderSoon(); } });
+listen('job-done', d => { if (istExtra(d.id)) extra.jetzt.done = d; });

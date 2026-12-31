@@ -134,7 +134,7 @@ const Ansicht = (() => {
     const k = `${f.result.outputs[0]}|${f.result.out_bytes}`, zeig = l => { box.innerHTML = '<i></i><i></i><b>vorher</b><b>nachher</b>'; l.forEach((x, i) => { box.children[i].style.backgroundImage = `url(${x})`; }); box.hidden = false; };
     bildFuer = k;
     if (bilder.has(k)) return zeig(bilder.get(k));
-    if (state.running) return; // jetzt braucht die Arbeit die Karte
+    if (state.running || extra.jetzt) return; // jetzt braucht die Arbeit die Karte
     uhr = setTimeout(async () => {
       try {
         const c = compareData(f), i = await invoke('probe', { path: c.b }), t = Math.max(0, i.duration / 2), fps = i.fps || c.fpsA;
