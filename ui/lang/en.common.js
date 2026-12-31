@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // Dictionary German=English: texts used in several areas. The rules are in language.js
@@ -632,7 +632,6 @@ Ab=From
 # offen=# open
 Sortieren=Sort
 Nacheinander abspielen=Play one after another
-GPU2Pass Open=GPU2Pass Open
 Aufnahme=Recording
 Anfang=Start
 Gespeichert=Saved

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GPU2Pass Open",
+  "productName": "GPU2Pass",
   "version": "1.0.0",
-  "identifier": "de.gpu2pass.open",
+  "identifier": "de.gpu2pass.source",
   "build": {
     "frontendDist": "ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "GPU2Pass Open",
+        "title": "GPU2Pass",
         "width": 1400,
         "height": 880,
         "minWidth": 1024,

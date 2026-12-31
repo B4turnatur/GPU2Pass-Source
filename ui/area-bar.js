@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – customise the bar of the areas: order, hiding, names or only icons. Calculating and drawing: module.js.
+// GPU2Pass – customise the bar of the areas: order, hiding, names or only icons. Calculating and drawing: module.js.
 'use strict';
 (() => {
   const d = Object.assign(document.createElement('dialog'), { className: 'dlg', id: 'dlg-leiste' });

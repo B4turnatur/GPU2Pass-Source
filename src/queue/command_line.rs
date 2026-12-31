@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Command line for everyone who builds this program into their own scripts: `shrink`, `--list` and `--help` (German names work as well).
@@ -9,16 +9,16 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 
-const HELP: &str = r#"GPU2Pass Open on the command line
+const HELP: &str = r#"GPU2Pass on the command line
 
-  gpu2pass-open.exe shrink FILE OR FOLDER ... [options]
+  gpu2pass.exe shrink FILE OR FOLDER ... [options]
       Makes videos smaller. The originals stay as they are.
 
-  gpu2pass-open.exe --list jobs.json
+  gpu2pass.exe --list jobs.json
       Works through a list that was saved in the window
       (menu "..." above the queue, "Save as batch file").
 
-  gpu2pass-open.exe --help
+  gpu2pass.exe --help
       Shows this help. --version shows version, author and license.
 
 Options for "shrink"
@@ -42,13 +42,13 @@ Options for "shrink"
   --suffix .g2p      Added to the name.
   --subfolders       For folders, include everything below.
   --keep-larger      Keep the result even if it is not smaller.
-  --no-tag           Do not name GPU2Pass Open as the encoder in the details of
+  --no-tag           Do not name GPU2Pass as the encoder in the details of
                      the file. Title and comment always stay as they are.
 
 Examples
-  gpu2pass-open.exe shrink "D:\Clips\Round 1.mp4"
-  gpu2pass-open.exe shrink D:\Clips --subfolders --cvvdp 9.65 --output D:\Small
-  gpu2pass-open.exe shrink clip.mp4 --max-mb 19 --format h264 --container mp4
+  gpu2pass.exe shrink "D:\Clips\Round 1.mp4"
+  gpu2pass.exe shrink D:\Clips --subfolders --cvvdp 9.65 --output D:\Small
+  gpu2pass.exe shrink clip.mp4 --max-mb 19 --format h264 --container mp4
 
 Exits with 0 if everything worked, otherwise with 1. In a batch file please
 call it with "start /wait", otherwise the batch file will not wait."#;
@@ -58,16 +58,16 @@ fn t(de: String, en: String) -> String {
     if crate::language::windows() == "de" { de } else { en }
 }
 
-const HELP_DE: &str = r#"GPU2Pass Open auf der Kommandozeile
+const HELP_DE: &str = r#"GPU2Pass auf der Kommandozeile
 
-  gpu2pass-open.exe verkleinern DATEI ODER ORDNER ... [Optionen]
+  gpu2pass.exe verkleinern DATEI ODER ORDNER ... [Optionen]
       Macht Videos kleiner. Die Originale bleiben, wie sie sind.
 
-  gpu2pass-open.exe --liste auftraege.json
+  gpu2pass.exe --liste auftraege.json
       Arbeitet eine Liste ab, die im Fenster gespeichert wurde
       (Menü "..." über der Warteschlange, "Als Batch-Datei speichern").
 
-  gpu2pass-open.exe --hilfe
+  gpu2pass.exe --hilfe
       Zeigt diese Hilfe. --version nennt Version, Urheber und Lizenz.
 
 Optionen für "verkleinern"
@@ -94,13 +94,13 @@ Optionen für "verkleinern"
   --zusatz .g2p      Was hinter dem Namen steht.
   --unterordner      Bei Ordnern auch alles darunter.
   --immer-behalten   Das Ergebnis auch behalten, wenn es nicht kleiner ist.
-  --ohne-eintrag     GPU2Pass Open nicht als Encoder in die Angaben der Datei
+  --ohne-eintrag     GPU2Pass nicht als Encoder in die Angaben der Datei
                      schreiben. Titel und Kommentar bleiben immer erhalten.
 
 Beispiele
-  gpu2pass-open.exe verkleinern "D:\Clips\Runde 1.mp4"
-  gpu2pass-open.exe verkleinern D:\Clips --unterordner --cvvdp 9.65
-  gpu2pass-open.exe verkleinern clip.mp4 --max-mb 19 --format h264
+  gpu2pass.exe verkleinern "D:\Clips\Runde 1.mp4"
+  gpu2pass.exe verkleinern D:\Clips --unterordner --cvvdp 9.65
+  gpu2pass.exe verkleinern clip.mp4 --max-mb 19 --format h264
 
 Endet mit 0, wenn alles geklappt hat, sonst mit 1. In einer Batch-Datei
 bitte mit "start /wait" aufrufen, sonst wartet sie nicht."#;
@@ -125,7 +125,7 @@ struct Options {
     suffix: String,
     subfolders: bool,
     only_if_smaller: bool,
-    /// Name GPU2Pass Open in the details of the file
+    /// Name GPU2Pass in the details of the file
     tag: bool,
 }
 
@@ -151,12 +151,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--unterordner" | "--subfolders" => w.subfolders = true,
             "--immer-behalten" | "--keep-larger" => w.only_if_smaller = false,
             "--ohne-eintrag" | "--no-tag" => w.tag = false,
-            x if x.starts_with("--") => return Err(t(format!("{x} gibt es nicht. „gpu2pass-open.exe --hilfe“ zeigt alles."), format!("There is no {x}. “gpu2pass-open.exe --help” shows everything."))),
+            x if x.starts_with("--") => return Err(t(format!("{x} gibt es nicht. „gpu2pass.exe --hilfe“ zeigt alles."), format!("There is no {x}. “gpu2pass.exe --help” shows everything."))),
             _ => w.paths.push(a.clone()),
         }
     }
     if w.paths.is_empty() {
-        return Err(t("Es fehlt eine Datei oder ein Ordner. „gpu2pass-open.exe --hilfe“ zeigt, wie es geht.".into(), "A file or folder is missing. “gpu2pass-open.exe --help” shows how it works.".into()));
+        return Err(t("Es fehlt eine Datei oder ein Ordner. „gpu2pass.exe --hilfe“ zeigt, wie es geht.".into(), "A file or folder is missing. “gpu2pass.exe --help” shows how it works.".into()));
     }
     if w.suffix.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
         return Err(t("Der Zusatz enthält Zeichen, die in Dateinamen nicht erlaubt sind.".into(), "The suffix contains characters that are not allowed in file names.".into()));
@@ -259,7 +259,7 @@ fn run_all(mut l: Vec<Job>) -> Result<bool, String> {
 
 /// Output of `--version`. The attribution has to stay in modified versions, see ADDITIONAL-TERMS.md.
 fn version() -> String {
-    format!("GPU2Pass Open {}\nBased on GPU2Pass by Baturnatur, https://github.com/B4turnatur\nLicense GPL-3.0-only with additional terms. This is free software, there is NO WARRANTY.", env!("CARGO_PKG_VERSION"))
+    format!("GPU2Pass {}\nBased on GPU2Pass by Baturnatur, https://github.com/B4turnatur\nLicense GPL-3.0-only with additional terms. This is free software, there is NO WARRANTY.", env!("CARGO_PKG_VERSION"))
 }
 
 /// Does it know these arguments? Then no window is opened; returns the exit code.

@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – "Check folder" in the area "Watch": which videos has GPU2Pass already made smaller, which not yet?
+// GPU2Pass – "Check folder" in the area "Watch": which videos has GPU2Pass already made smaller, which not yet?
 // Recognised by the entry in the details of the file (credit.rs), then by the history, then by the suffix in the name. Reading happens in src/queue.rs.
 'use strict';
 const FolderCheck = (() => {

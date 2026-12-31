@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // Test bench: quality series, blind test, graphics card test and quality report. Further parts: bench.view.js, in Rust: src/bench.rs.
@@ -67,7 +67,7 @@ const Bench = (() => {
       const have = l.zeilen.filter(z => z.mal > 0), gb = b => (b / 2 ** 30).toFixed(1), all = have.length > 0 && have.every(z => z.turbo);
       const row = z => `- ${CODEC[z.codec]} ${z.hoehe}p60: ${z.fehlt ? 'not supported by this card' : z.fehler ? `failed (${z.fehler})` : z.mal > 0 ? [`${z.mal.toFixed(1)}x real time`, `${z.sekunden.toFixed(1)} s`,
         z.karte?.speicher != null && `video memory in use up to ${gb(z.karte.speicher)} GB`, z.karte?.last != null && `GPU ${Math.round(z.karte.last)}% on average`, z.karte?.encoder != null && `encoder ${Math.round(z.karte.encoder)}%`, !z.turbo && 'without Turbo'].filter(Boolean).join(', ') : 'not run'}`;
-      return [`Graphics card and video memory: ${l.karte.name || 'unknown'}${l.karte.speicher_gb ? `, ${l.karte.speicher_gb} GB` : ''}`, `Driver version: ${l.karte.treiber || 'unknown'}`, `GPU2Pass Open version: ${l.karte.version}`,
+      return [`Graphics card and video memory: ${l.karte.name || 'unknown'}${l.karte.speicher_gb ? `, ${l.karte.speicher_gb} GB` : ''}`, `Driver version: ${l.karte.treiber || 'unknown'}`, `GPU2Pass version: ${l.karte.version}`,
         `Which formats worked? ${[...new Set(have.map(z => CODEC[z.codec]))].join(', ') || 'Nothing worked'}`, `Did Turbo run? ${all ? 'Yes' : have.some(z => z.turbo) ? 'Partly' : 'No'}`, '',
         'Your result:', 'Built-in card test with generated clips (14 s each, CVVDP 9.55). Real videos give different numbers, and short clips run slower than long ones.', ...l.zeilen.map(row), ''].join('\n');
     },
@@ -645,7 +645,7 @@ figure{margin:0 0 28px}figcaption{margin-bottom:6px}.paar{--x:50%;position:relat
 .paar::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 3px #000}.paar i{position:absolute;top:10px;padding:3px 9px;border-radius:4px;background:rgba(0,0,0,.7);color:#fff;font:600 13px/1.4 "Segoe UI",sans-serif}.paar .l{left:10px}.paar .r{right:10px}
 input[type=range]{width:100%;margin:8px 0 0}.verlauf{width:100%;height:auto;border:1px solid #dcdcdc}
 </style></head><body><main>
-<h1>${esc(f.info.name)}</h1><p>${L('Qualitätsbericht')} · GPU2Pass Open ${esc(version)} · ${new Date().toLocaleString(Language.locale, { dateStyle: 'medium', timeStyle: 'short' })}</p>
+<h1>${esc(f.info.name)}</h1><p>${L('Qualitätsbericht')} · GPU2Pass ${esc(version)} · ${new Date().toLocaleString(Language.locale, { dateStyle: 'medium', timeStyle: 'short' })}</p>
 <div class="werte">${before ? value(L(r.trimmed ? 'Bild vorher' : 'vorher'), L(fmtBytes(before))) : ''}${value(L(r.trimmed && s ? 'Bild nachher' : 'nachher'), L(fmtBytes(after)))}${before ? value(L('Unterschied'), L(pctChange(after, before))) : ''}${s
     ? value(L(metricName(s), ' im Schnitt'), L(scoreNumber(s, s.vmaf_mean))) + value(L('schwächste Szene'), L(scoreNumber(s, s.vmaf_worst))) + (seconds != null ? value(L('schwächste Sekunde'), L(scoreNumber(s, seconds))) : '') : value(L('Qualität'), '–', L('bei diesem Ablauf nicht gemessen'))}</div>
 <table><tr><th>${L('Original')}</th><td>${L(specs(f.info))}</td></tr><tr><th>${L('Ergebnis')}</th><td>${L(specs(i))}</td></tr>${s ? `<tr><th>${L('Messung')}</th><td>${L(s.measure)}</td></tr>` : ''}</table>

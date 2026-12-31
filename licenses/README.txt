@@ -1,4 +1,4 @@
-GPU2Pass Open uses software made by others. This folder holds their licence texts.
+GPU2Pass uses software made by others. This folder holds their licence texts.
 
 ffmpeg.exe, ffprobe.exe
     FFmpeg, commit 695768baedfef8eab6e75129750ecec9fd1c6728, unmodified, https://ffmpeg.org
@@ -33,7 +33,7 @@ zlib 1.4, unmodified, https://zlib.net
 nv-codec-headers, commit f2053071ea93137255b6dcf42e9b4c9e0965a44e, https://github.com/FFmpeg/nv-codec-headers
     Licence: MIT (nv-codec-headers.txt)
 
-Rust standard library, Rust packages and the Microsoft WebView2 loader in gpu2pass-open.exe
+Rust standard library, Rust packages and the Microsoft WebView2 loader in gpu2pass.exe
     Licences and addresses: Rust-Packages.txt
 
 msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll

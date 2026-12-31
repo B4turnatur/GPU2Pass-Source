@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – notifications per file or at the end, a sound of one's own, icon next to the clock, a program of one's own after the work, and jobs as a batch file.
+// GPU2Pass – notifications per file or at the end, a sound of one's own, icon next to the clock, a program of one's own after the work, and jobs as a batch file.
 // Counterpart in Rust: src/queue/tray.rs, command_line.rs and queue.rs
 'use strict';
 const Notifications = (() => {

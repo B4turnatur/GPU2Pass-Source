@@ -1,5 +1,5 @@
 @echo off
-rem GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+rem GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 rem SPDX-License-Identifier: GPL-3.0-only
 rem Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 rem Builds the CVVDP test (..\build\cvvdp_test.exe). ..\build.bat has to run once before (DLLs, ssimu2_ptx.h).

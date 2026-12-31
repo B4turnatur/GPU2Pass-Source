@@ -1,10 +1,10 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Where library, queue, target size and test bench dock on: short requests of the UI, invoke('modul', { modul, befehl, angaben }).
 //! Module and command names, their arguments and what they return are German, because ui/ and saved files use them.
 //! `run` is for long work that goes through the queue (progress, pause, cancel): invoke('start_extra', …), `starteExtra()` in ui/module.js.
-//! Test without a window:  gpu2pass-open --befehl mediathek.einlesen args.json
+//! Test without a window:  gpu2pass --befehl mediathek.einlesen args.json
 
 use crate::ff::{Ctx, Tools};
 use crate::jobs::{JobResult, Sink};

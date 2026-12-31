@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – multiple selection in the queue: click as in Windows Explorer, keys, bar and actions for many files.
+// GPU2Pass – multiple selection in the queue: click as in Windows Explorer, keys, bar and actions for many files.
 'use strict';
 
 // `state.sel` stays the file in the preview and always belongs to the selection. `picks.anchor` = Shift+click counts from here.

@@ -1,6 +1,6 @@
 # Additional terms
 
-GPU2Pass Open, Copyright (C) 2026 [Baturnatur](https://github.com/B4turnatur)
+GPU2Pass, Copyright (C) 2026 [Baturnatur](https://github.com/B4turnatur)
 
 This program is free software under the GNU General Public License, version 3 only (see [LICENSE](LICENSE)). The following terms are
 added under section 7 of that license. They apply to every file that says so in its header.

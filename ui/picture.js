@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – picture and audio per file: crop, rotate and mirror in the preview, choice of subtitles and audio tracks.
+// GPU2Pass – picture and audio per file: crop, rotate and mirror in the preview, choice of subtitles and audio tracks.
 'use strict';
 
 // Crop and rotation belong to the file (like the cuts), not to the settings: f.geo = { crop, rotate, flip }.

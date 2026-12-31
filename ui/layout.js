@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the frame around everything: start page, tabs of the settings, column widths, pictures in the list, progress in the bar at the bottom.
+// GPU2Pass – the frame around everything: start page, tabs of the settings, column widths, pictures in the list, progress in the bar at the bottom.
 'use strict';
 
 // ───────── Start page (empty list) ─────────

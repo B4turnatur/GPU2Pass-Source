@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Everything around ffmpeg and ffprobe: find them, start them (cancellable), examine a file.
@@ -254,9 +254,9 @@ pub fn portable() -> Option<&'static Path> {
 pub fn data_dir() -> Option<&'static Path> {
     static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let local = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GPU2Pass-Open"));
+        let local = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GPU2Pass-Source"));
         // If the folder is write protected (under "Program Files" for example), it goes on like the normal version
-        [portable().map(|d| d.join("data")), local, Some(std::env::temp_dir().join("GPU2Pass-Open"))]
+        [portable().map(|d| d.join("data")), local, Some(std::env::temp_dir().join("GPU2Pass-Source"))]
             .into_iter().flatten().find(|p| writable(p))
     }).as_deref()
 }
@@ -411,7 +411,7 @@ pub fn native_exe(tools: &Tools) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(d) = &exe_dir {
         dirs.push(d.clone());
-        // Development: target/release/gpu2pass-open.exe, or the program in the project folder
+        // Development: target/release/gpu2pass.exe, or the program in the project folder
         dirs.push(d.join(r"..\..\native\build"));
         dirs.push(d.join(r"app\native\build"));
     }

@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – replace several originals by their results at once: the same window for "Shrink", "Target size" and "Watch".
+// GPU2Pass – replace several originals by their results at once: the same window for "Shrink", "Target size" and "Watch".
 // Every pair is read again first (src/queue.rs): what does not match is not preselected or locked. The replacing happens in src/jobs.rs → replace_original().
 'use strict';
 const Replace = (() => {

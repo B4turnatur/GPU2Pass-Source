@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – manage profiles (folders, search, description, symbol, pass on, compare), assistant with three questions and
+// GPU2Pass – manage profiles (folders, search, description, symbol, pass on, compare), assistant with three questions and
 // several versions of one file.
 'use strict';
 const Profiles = (() => {

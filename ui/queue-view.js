@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – show the queue the way you need it: cards, compact or grid, details of your choice, colour, note, priority,
+// GPU2Pass – show the queue the way you need it: cards, compact or grid, details of your choice, colour, note, priority,
 // before/after picture next to the result and estimated duration.
 'use strict';
 const QueueView = (() => {

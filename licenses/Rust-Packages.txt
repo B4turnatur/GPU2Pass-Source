@@ -1,4 +1,4 @@
-Rust packages in gpu2pass-open.exe
+Rust packages in gpu2pass.exe
 The source code of every package, including those under MPL-2.0, is at the address given (unchanged).
 
 adler2 2.0.1  |  0BSD OR MIT OR Apache-2.0  |  https://crates.io/crates/adler2/2.0.1

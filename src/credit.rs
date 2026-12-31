@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Every video this program encodes says so in its details: "GPU2Pass Open 1.0.0, github.com/…". Can be switched off
+//! Every video this program encodes says so in its details: "GPU2Pass 1.0.0, github.com/…". Can be switched off
 //! (settings, `--no-tag`). It never touches title, comment or other details that belong to the user, and never the picture data.
 //!
 //! Where it goes, as the muxers of ffmpeg write it:
@@ -16,7 +16,7 @@ const NAME: &str = "GPU2Pass";
 
 /// Program and version. Fits into the 31 characters of MP4.
 fn short() -> String {
-    format!("{NAME} Open {}", env!("CARGO_PKG_VERSION"))
+    format!("{NAME} {}", env!("CARGO_PKG_VERSION"))
 }
 
 pub fn text() -> String {
@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn names_program_version_and_address() {
-        assert_eq!(text(), format!("GPU2Pass Open {}, github.com/B4turnatur/GPU2Pass-Open", env!("CARGO_PKG_VERSION")));
+        assert_eq!(text(), format!("GPU2Pass {}, github.com/B4turnatur/GPU2Pass-Source", env!("CARGO_PKG_VERSION")));
         assert!(short().len() <= 31, "MP4 cuts longer names off");
     }
 

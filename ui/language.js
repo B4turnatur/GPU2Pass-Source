@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – language of the window. The texts in the source (also in Rust) are German, they are only translated when shown.
+// GPU2Pass – language of the window. The texts in the source (also in Rust) are German, they are only translated when shown.
 // Dictionaries: lang/en.*.js. Add new texts there, tools/check_translations.mjs finds missing ones.
 // An observer translates texts, title, aria-label and placeholder before the window is drawn. It leaves alone
 // everything below translate="no" (file names, names people gave). For canvas, Windows dialogs and messages: Language.t('…').

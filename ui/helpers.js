@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – small helpers around the result: save a comparison picture, history as a table.
+// GPU2Pass – small helpers around the result: save a comparison picture, history as a table.
 // Counterpart in Rust: src/misc.rs
 'use strict';
 /** Open a page of GPU2Pass in the browser: 'issue' = report a bug (misc.rs only knows fixed addresses). */

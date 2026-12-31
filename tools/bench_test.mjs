@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // Checks the calculations of the test bench (levels, estimate, verdict of the blind test, bitrate, text for GitHub):  node tools/bench_test.mjs
@@ -67,7 +67,7 @@ assert.equal(R.rateAt(d, 2, 4) * 4 / 8, 8000, 'all bytes');
 const lauf = { karte: { name: 'NVIDIA GeForce RTX 3060', treiber: '610.10', speicher_gb: 12, version: '1.0.0' }, zeilen: [{ codec: 'av1', hoehe: 1080, fehlt: true },
   { codec: 'hevc', hoehe: 1080, mal: 5.04, sekunden: 2.78, turbo: true, karte: { speicher: 4 * 2 ** 30, last: 40.2, encoder: null } }, { codec: 'h264', hoehe: 1440, fehler: 'boom' }] };
 const t = R.cardText(lauf);
-for (const x of ['RTX 3060, 12 GB', 'Driver version: 610.10', 'GPU2Pass Open version: 1.0.0', 'CVVDP 9.55', 'Which formats worked? HEVC\n', 'Did Turbo run? Yes', 'AV1 1080p60: not supported by this card', 'HEVC 1080p60: 5.0x real time, 2.8 s, video memory in use up to 4.0 GB, GPU 40% on average\n', 'H.264 1440p60: failed (boom)']) assert.ok(t.includes(x), `${x}\n${t}`);
+for (const x of ['RTX 3060, 12 GB', 'Driver version: 610.10', 'GPU2Pass version: 1.0.0', 'CVVDP 9.55', 'Which formats worked? HEVC\n', 'Did Turbo run? Yes', 'AV1 1080p60: not supported by this card', 'HEVC 1080p60: 5.0x real time, 2.8 s, video memory in use up to 4.0 GB, GPU 40% on average\n', 'H.264 1440p60: failed (boom)']) assert.ok(t.includes(x), `${x}\n${t}`);
 // Examine a picture and structure of a file (bench.view.js)
 const neu = fs.readFileSync(new URL('../ui/bench.view.js', import.meta.url), 'utf8').replace(/\r/g, ''), a0 = neu.indexOf('  const Measure = {'), M = new Function(`${neu.slice(a0, neu.indexOf('\n  };\n', a0) + 5)}\nreturn Measure;`)();
 const flaeche = (w, h, f) => { const p = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) p.set([...f(i % w, i / w | 0), 255], i * 4); return p; };

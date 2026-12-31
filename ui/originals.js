@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – replaced originals: overview of what lies in the recycle bin or the backup folder, bring it back, clear away old ones.
+// GPU2Pass – replaced originals: overview of what lies in the recycle bin or the backup folder, bring it back, clear away old ones.
 // Counterpart in Rust: src/queue/originals.rs. Nothing is deleted or moved on its own, not even after the days are over.
 'use strict';
 const Originals = (() => {

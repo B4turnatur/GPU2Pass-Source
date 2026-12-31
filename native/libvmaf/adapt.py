@@ -1,4 +1,4 @@
-# GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+# GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 # SPDX-License-Identifier: GPL-3.0-only
 # Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 """Adapts libvmaf: our own small pthread replacement instead of pthread-win32 (LGPL), clang kernels without the CUDA toolkit.

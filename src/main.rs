@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open: window around the engine, for cutting (with or without encoding) and shrinking videos on the graphics card.
+// GPU2Pass: window around the engine, for cutting (with or without encoding) and shrinking videos on the graphics card.
 // Layout: ff.rs (start ffmpeg, examine files) · jobs.rs (jobs, cutting, simple encodes, previews)
 //         smart.rs + smart/ (the engine, see docs/ENGINE.md) · head_start.rs, read_ahead.rs (already begin with the next files)
 //         library.rs (area "Library") · queue.rs (helpers of the queue) · module.rs (where these dock on)
@@ -262,7 +262,7 @@ fn finish_action(app: AppHandle, kind: String, text: Option<String>) -> Result<(
     }
     match kind.as_str() {
         "sleep" | "hibernate" => win::go_to_sleep(kind == "hibernate"),
-        "shutdown" => shutdown(&["/s", "/t", "60", "/c", text.as_deref().unwrap_or("GPU2Pass Open is done, the PC is shutting down.")]),
+        "shutdown" => shutdown(&["/s", "/t", "60", "/c", text.as_deref().unwrap_or("GPU2Pass is done, the PC is shutting down.")]),
         "abort" => shutdown(&["/a"]),
         "exit" => {
             app.exit(0);
@@ -573,7 +573,7 @@ fn read_json(file: &str) -> Result<Value, String> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{file}: {e}"))
 }
 
-/// Test mode without a window:  gpu2pass-open.exe --cli job.json [--pause after_s length_s] [--abbruch after_s]
+/// Test mode without a window:  gpu2pass.exe --cli job.json [--pause after_s length_s] [--abbruch after_s]
 /// (job as the UI sends it, `--abbruch` cancels)
 fn cli(file: &str, opts: &[String]) -> i32 {
     let num = |name: &str, k: usize| -> Option<Duration> {
@@ -622,7 +622,7 @@ fn cli(file: &str, opts: &[String]) -> i32 {
     }
 }
 
-/// Test mode for single commands:  gpu2pass-open.exe --befehl name args.json   (arguments as with invoke in the UI)
+/// Test mode for single commands:  gpu2pass.exe --befehl name args.json   (arguments as with invoke in the UI)
 fn cli_command(name: &str, file: Option<&String>) -> i32 {
     let run = || -> Result<Value, String> {
         let a: Value = match file {
@@ -691,7 +691,7 @@ fn main() {
     if let Some(d) = ff::portable().and(ff::data_dir()) {
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", d.join("window"));
     }
-    // "Open with GPU2Pass Open": if a window is already running, it gets the files
+    // "Open with GPU2Pass": if a window is already running, it gets the files
     let files: Vec<String> = std::env::args_os()
         .skip(1)
         .filter_map(|a| std::path::absolute(a).ok())
@@ -733,7 +733,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("GPU2Pass Open could not start")
+        .expect("GPU2Pass could not start")
         .run(|app, event| match event {
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
                 if HIDE.load(Ordering::SeqCst) && queue::tray::is_shown() =>

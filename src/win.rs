@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Direct calls to Windows (without extra packages): pause processes, free space, notifications, second program start.
@@ -602,7 +602,7 @@ fn inbox() -> Option<PathBuf> {
 
 /// true = no other instance is running yet, this one takes files from further starts from now on.
 pub fn first_instance() -> bool {
-    let name = wide(std::ffi::OsStr::new("Local\\GPU2Pass-Open-running"));
+    let name = wide(std::ffi::OsStr::new("Local\\GPU2Pass-Source-running"));
     // SAFETY: the name ends with a zero. The handle stays open on purpose until the program ends.
     let h = unsafe { CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr()) };
     let exists = std::io::Error::last_os_error().raw_os_error() == Some(183);

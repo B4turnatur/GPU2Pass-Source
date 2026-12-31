@@ -1,5 +1,5 @@
 @echo off
-rem GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+rem GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 rem SPDX-License-Identifier: GPL-3.0-only
 rem Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 rem Builds libvmaf: frei = CUDA kernels with clang (for ffmpeg.exe, GPL), g2p = patched version with nvcc (for g2pnv.exe, pure BSD)

@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the area "Watch": folders from which new videos arrive on their own, each folder with its own settings and log.
+// GPU2Pass – the area "Watch": folders from which new videos arrive on their own, each folder with its own settings and log.
 // The files are found in src/watch.rs, only once they have been written completely. They are queued in app.js → addNow() and started in extras.js → autoStart().
 'use strict';
 const Watch = (() => {

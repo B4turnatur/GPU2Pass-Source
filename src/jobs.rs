@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! One job = one source file + the ranges to keep + settings.
@@ -231,7 +231,7 @@ pub struct Job {
     pub audio: AudioOpts,
     pub subs: bool,
     pub metadata: bool,
-    /// Name GPU2Pass Open in the details of the finished file (`credit.rs`). Never when only cutting
+    /// Name GPU2Pass in the details of the finished file (`credit.rs`). Never when only cutting
     #[serde(default = "d_true")]
     pub tag: bool,
     pub overwrite: bool,
@@ -2299,7 +2299,7 @@ pub fn probe_dir() -> PathBuf {
 pub fn proxy_dir() -> PathBuf {
     match ff::portable().and(ff::data_dir()) {
         Some(d) => d.join("temp"),
-        None => std::env::temp_dir().join("gpu2pass-open-preview"),
+        None => std::env::temp_dir().join("gpu2pass-preview"),
     }
 }
 

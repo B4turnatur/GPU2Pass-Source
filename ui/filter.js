@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – filter the list, and the menu for it. A filter only affects the display: the whole list is always processed.
+// GPU2Pass – filter the list, and the menu for it. A filter only affects the display: the whole list is always processed.
 // Groups, order and what is visible right now: groups.js.
 'use strict';
 const Filter = (() => {

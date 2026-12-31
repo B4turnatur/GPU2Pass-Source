@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the queue in groups: dropped folders with subfolders, format, status, day of recording, month, game.
+// GPU2Pass – the queue in groups: dropped folders with subfolders, format, status, day of recording, month, game.
 // Building the tree, order, folding, headings with a summary, actions and keys on them.
 //
 // What the display shows is processed from top to bottom: `order()` is the whole list in this order (also what is folded away or

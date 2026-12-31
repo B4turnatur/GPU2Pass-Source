@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – filmstrip with two handles: choose start and end, move the part by its middle, click beside it to set the playhead.
+// GPU2Pass – filmstrip with two handles: choose start and end, move the part by its middle, click beside it to set the playhead.
 // Used by "Target size". Look: misc.css (.tei-streifen).
 //   const s = Filmstrip(element, { onChange(from, to, what), seekTo(t), halt() });   what = 'von' (start) | 'bis' (end) | 'beide' (both)
 //   s.show({ duration, von, bis })   s.cursor(t)   s.pictures(['path', …])   s.marks([seconds], active, nr => …)

@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – save and load the queue as a file (with cuts, own settings and results).
+// GPU2Pass – save and load the queue as a file (with cuts, own settings and results).
 'use strict';
 const QueueFile = (() => {
   const KIND = 'GPU2Pass-Warteschlange';

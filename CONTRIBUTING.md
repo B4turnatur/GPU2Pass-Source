@@ -9,4 +9,4 @@ Bug reports, measurements from other graphics cards and pull requests are welcom
 - **New source files** start with the same three lines as [src/ff.rs](src/ff.rs). Add yourself to [AUTHORS](AUTHORS).
 
 By sending code you agree that it is published under the GPL-3.0 with the [additional terms](ADDITIONAL-TERMS.md) of this project, and that
-Baturnatur may also use it in the closed edition of GPU2Pass. If you only want the first, say so in the pull request.
+Baturnatur may also use it in the earlier closed GPU2Pass. If you only want the first, say so in the pull request.

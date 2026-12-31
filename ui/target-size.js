@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the area "Target size": set a size in MB, compare your own video in several versions, adjust everything, take the best one.
+// GPU2Pass – the area "Target size": set a size in MB, compare your own video in several versions, adjust everything, take the best one.
 // Calculating: src/target_size.rs (commands "proben" and "nachmessen", job "groesse"). Settings: target-size.controls.js. Order and clipboard: target-size.run.js.
 // Structure: frame · ruler · file · samples · stage · moving comparison · player · right side · drawing · go · controls.
 'use strict';

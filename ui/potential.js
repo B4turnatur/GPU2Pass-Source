@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – "Is it worth it?": rough estimate per file whether shrinking brings much, little or hardly anything.
+// GPU2Pass – "Is it worth it?": rough estimate per file whether shrinking brings much, little or hardly anything.
 // Rule: how much data does such a picture need (area, frame rate, format, target quality), and how much does the file have?
 // Only a sample measures it exactly.
 'use strict';

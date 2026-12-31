@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – all settings of "Target size": encoder, picture, audio, file. Drawn on the right side, used in target-size.js.
+// GPU2Pass – all settings of "Target size": encoder, picture, audio, file. Drawn on the right side, used in target-size.js.
 // Only what differs from the usual goes to Rust (src/target_size.rs); empty values mean "automatic".
 //   SizeControls.html(tab)   fillForm(root)   onInput(ev) → true = something is different   video() / audio() → details for Rust
 // Watched folders have a set of their own each: SizeControls.forFolder(values, remember) does the same, only without an open video (watch.js).

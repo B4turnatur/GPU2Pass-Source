@@ -1,7 +1,7 @@
-/* GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+/* GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
    SPDX-License-Identifier: GPL-3.0-only
    Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited */
-/* GPU2Pass Open – the look. Neutral greys without a tint (otherwise the colours in the video look wrong).
+/* GPU2Pass – the look. Neutral greys without a tint (otherwise the colours in the video look wrong).
    Shape makes it soft: round sliders and switches, sections as sheets, light edges. Only what is chosen, running or about to start has colour.
    Building blocks: .btn, .icon, .seg, .switch, select, input, sliders, .group (a sheet on the right side). Corner radii only through --r, --r-m, --r-s, --r-xs.
    Buttons, switchers and search fields are pills (99px) on --knopf / --knopf-2, icons sit in circles, sheets and tiles have --r or --r-m. */

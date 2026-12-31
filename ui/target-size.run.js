@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – runs target size jobs one after the other. If the queue is working, it pauses after the current file, lets them pass and goes on.
+// GPU2Pass – runs target size jobs one after the other. If the queue is working, it pauses after the current file, lets them pass and goes on.
 // Counterpart in Rust: src/target_size.rs. Used by target-size.list.js.
 'use strict';
 const SizeRun = (() => {

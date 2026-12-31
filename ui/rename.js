@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – rename a video file (F2), the same everywhere: queue, Ctrl+K. Counterpart in Rust: src/library/files.rs.
+// GPU2Pass – rename a video file (F2), the same everywhere: queue, Ctrl+K. Counterpart in Rust: src/library/files.rs.
 // The file itself is renamed. Subtitles next to it come along, existing files are never overwritten, "Undo" is part of the message.
 'use strict';
 const Rename = (() => {

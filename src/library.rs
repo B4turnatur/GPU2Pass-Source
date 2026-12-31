@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Library: overview of all videos in the chosen folders (UI: ui/library.js). Its module name, `"mediathek"`, and the names in the JSON are German.
@@ -8,7 +8,7 @@
 //!  * `notes`       stars, tags, notes, collections; never written into the video files
 //!  * `idle`        how long nobody has used mouse or keyboard
 //!  * `files`       move, copy, rename, recycle bin, all of it with undo
-//! Without a window:  gpu2pass-open --befehl mediathek.einlesen args.json   with {"ordner":["D:\\Clips"],"warten":true}
+//! Without a window:  gpu2pass --befehl mediathek.einlesen args.json   with {"ordner":["D:\\Clips"],"warten":true}
 
 mod other_files;
 mod inventory;

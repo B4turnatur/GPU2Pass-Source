@@ -1127,7 +1127,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpu2pass-open"
+name = "gpu2pass"
 version = "1.0.0"
 dependencies = [
  "serde",

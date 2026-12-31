@@ -1,5 +1,5 @@
 {
-  "title": "GPU2Pass Open",
+  "title": "GPU2Pass",
   "upload_type": "software",
   "description": "Quality targeted video encoding on NVIDIA cards. Every piece is measured with CVVDP, VMAF or SSIMULACRA 2 while NVENC is still encoding it, and the score steers the running encoder.",
   "creators": [{ "name": "Baturnatur" }],

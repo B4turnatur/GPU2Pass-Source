@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 // Dictionary German=English: “Verkleinern” (shrink), queue, comparison, dialogs. The rules are in language.js
@@ -1416,7 +1416,7 @@ Fertig · {} · {}=Done · {} · {}
 Fehlt=Missing
 gerade nicht da=not available right now
 Dateien aus Ordnern, die GPU2Pass laut Name oder Angaben schon verkleinert hat=files from folders that GPU2Pass has already shrunk, judging by their name or details
-GPU2Pass Open als Encoder nennen=Name GPU2Pass Open as the encoder
+GPU2Pass als Encoder nennen=Name GPU2Pass as the encoder
 in den Angaben der Datei · Titel und Kommentar bleiben, wie sie sind=in the details of the file · title and comment stay as they are
 alle Einstellungen, Profile und Tasten in einer Datei=all settings, profiles and keys in one file
 Qualitätsgesteuertes Encoding auf NVIDIA-Grafikkarten. Freie Software unter der GPL-3.0.=Quality targeted encoding on NVIDIA cards. Free software under the GPL-3.0.

@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – name of the output: suffix (".g2p") or a whole pattern ("{ordner} {nr}") with placeholders. Stored in the setting `out.suffix`.
+// GPU2Pass – name of the output: suffix (".g2p") or a whole pattern ("{ordner} {nr}") with placeholders. Stored in the setting `out.suffix`.
 // Texts without the newer placeholders stay a suffix behind the old name (see isWholeName()).
 'use strict';
 const OutputName = (() => {

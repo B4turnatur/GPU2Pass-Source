@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – playing in preview and comparison: volume, full screen, repeating a part; in the comparison also speed, audio source and A/B.
+// GPU2Pass – playing in preview and comparison: volume, full screen, repeating a part; in the comparison also speed, audio source and A/B.
 // Both share volume and mute. The controls are in index.html, keeping the two videos in step happens in app.js (cmpTick).
 'use strict';
 const Playback = (() => {

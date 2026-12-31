@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the list in "Target size": several videos and whole folders, each with its own range and its own size if wanted. They run one after the other.
+// GPU2Pass – the list in "Target size": several videos and whole folders, each with its own range and its own size if wanted. They run one after the other.
 // Here: entries, drawing the list, the run. Picture, ruler and versions of the chosen entry: target-size.js, which hooks in through `connect()`.
 'use strict';
 const SizeList = (() => {

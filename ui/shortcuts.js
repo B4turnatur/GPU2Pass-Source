@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – shortcuts of one's own for "Shrink". Defaults, assignment and the window for changing them (Shortcuts → Customise).
+// GPU2Pass – shortcuts of one's own for "Shrink". Defaults, assignment and the window for changing them (Shortcuts → Customise).
 // The built-in keys in app.js stay the way they are; this only catches what somebody has changed.
 'use strict';
 const Shortcuts = (() => {

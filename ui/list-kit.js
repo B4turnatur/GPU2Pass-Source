@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – lists of files and folders in "Target size" and "Watch".
+// GPU2Pass – lists of files and folders in "Target size" and "Watch".
 // Alike in both: head (files, folder, ⋯), search with switcher, folder row, selection, keys and the two context menus.
 //
 // Whoever shows a list only states its own commands (`first`, `middle`, `remove`). Everything about the files and folders themselves comes from here.

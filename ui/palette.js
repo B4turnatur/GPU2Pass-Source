@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – "Search and run" (Ctrl+K): all actions, profiles, areas, settings and files in one place.
+// GPU2Pass – "Search and run" (Ctrl+K): all actions, profiles, areas, settings and files in one place.
 // Other parts add entries of their own: Palette.source(() => [{ group: 'Warteschlange', text: 'Liste filtern', key: 'Strg L', fn: () => … }])
 'use strict';
 const Palette = (() => {

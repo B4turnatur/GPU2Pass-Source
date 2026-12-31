@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – after a crash or power cut: what was finished, what lies around half done, how does it go on.
+// GPU2Pass – after a crash or power cut: what was finished, what lies around half done, how does it go on.
 // Counterpart in Rust: src/queue/recovery.rs (a slip per job). It only deletes after a question, and only what is on the slip.
 'use strict';
 const Recovery = (() => {

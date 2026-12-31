@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – head start: the app already begins with the next files as long as something is free on the graphics card (Rust: head_start.rs).
+// GPU2Pass – head start: the app already begins with the next files as long as something is free on the graphics card (Rust: head_start.rs).
 // While the list is running, that goes for the files after the current one. Before the start it goes for the first ones of the list: when you click start,
 // they are far along or done. Until then no result is created and no original is touched.
 'use strict';

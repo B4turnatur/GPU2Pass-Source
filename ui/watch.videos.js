@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – the videos of a watched folder as pictures: what is done, what is still open, watch, compare, encode, replace originals.
+// GPU2Pass – the videos of a watched folder as pictures: what is done, what is still open, watch, compare, encode, replace originals.
 // Reading and sorting into groups happens in watch.check.js, replacing in replace.js. The area itself is in watch.js.
 'use strict';
 const FolderVideos = (() => {

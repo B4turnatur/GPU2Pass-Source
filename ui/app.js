@@ -1,7 +1,7 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// GPU2Pass Open – logic of the window. The work itself is done by the Rust side (invoke and events).
+// GPU2Pass – logic of the window. The work itself is done by the Rust side (invoke and events).
 'use strict';
 const T = { ...window.__TAURI__, dialog: Language.dialogs(window.__TAURI__.dialog) };
 const invoke = (cmd, args) => T.core.invoke(cmd, args);
@@ -47,7 +47,7 @@ const DEFAULTS = {
 };
 /** These parts belong to a job: they can differ per file and be part of a profile. */
 const JOBKEYS = ['mode', 'video', 'smart', 'audio', 'out'];
-const KEY = 'gpu2pass-open.settings.v1', KEY_PROF = 'gpu2pass.profiles.v1', KEY_QUEUE = 'gpu2pass.queue.v1';
+const KEY = 'gpu2pass-source.settings.v1', KEY_PROF = 'gpu2pass.profiles.v1', KEY_QUEUE = 'gpu2pass.queue.v1';
 /** Lay saved values `over` the defaults: unknown ones are dropped, missing and wrong ones come from `base`. */
 const merge = (base, over) => {
   const out = { ...base };

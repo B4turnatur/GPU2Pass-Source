@@ -1,11 +1,12 @@
-# GPU2Pass Open
+# GPU2Pass
 
 Quality targeted video encoding on NVIDIA cards, by [Baturnatur](https://github.com/B4turnatur).
 
-You say how good the result has to look. GPU2Pass Open measures the picture with **CVVDP while NVENC is still encoding it** and steers the
+You say how good the result has to look. GPU2Pass measures the picture with **CVVDP while NVENC is still encoding it** and steers the
 running encoder with that score. Pieces that miss the target get a second, planned pass. AV1, HEVC and H.264, SDR and HDR.
 
-This is the free and open edition of [GPU2Pass](https://github.com/B4turnatur/GPU2Pass), cut down to encoding and the library.
+This is GPU2Pass, rebuilt as free and open source software and cut down to encoding and the library. The earlier closed program with editor and
+recording (up to version 7.5) is a separate one, you find it [here](https://github.com/B4turnatur/GPU2Pass).
 
 ## What's in it
 
@@ -22,11 +23,11 @@ No AI features, no account, no telemetry.
 ## Command line
 
 ```
-gpu2pass-open.exe shrink clip.mp4                       CVVDP 9.55, the default
-gpu2pass-open.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
-gpu2pass-open.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
-gpu2pass-open.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
-gpu2pass-open.exe --help
+gpu2pass.exe shrink clip.mp4                       CVVDP 9.55, the default
+gpu2pass.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
+gpu2pass.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
+gpu2pass.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
+gpu2pass.exe --help
 ```
 
 ## Which metric?
@@ -43,8 +44,8 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 
 ## Measured
 
-GPU2Pass Open doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Five clips of 30 seconds, all AV1 with 10 bit,
-each program at five or more quality levels. Then we compared **the size each one needs for the same score**. Plus means GPU2Pass Open needs more:
+GPU2Pass doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Five clips of 30 seconds, all AV1 with 10 bit,
+each program at five or more quality levels. Then we compared **the size each one needs for the same score**. Plus means GPU2Pass needs more:
 
 | Average score | against HandBrake NVENC | against HandBrake SVT-AV1 |
 |---|---|---|
@@ -62,7 +63,7 @@ each program at five or more quality levels. Then we compared **the size each on
 | SSIMULACRA 2 | +2 % | +14 % |
 | Butteraugli | +4 % | +15 % |
 
-| 30 seconds at the same size, time to finish | GPU2Pass Open | HandBrake NVENC | HandBrake SVT-AV1 |
+| 30 seconds at the same size, time to finish | GPU2Pass | HandBrake NVENC | HandBrake SVT-AV1 |
 |---|---|---|---|
 | Fast game, 2560×1440, 120 fps | 6.6 s | 13.9 s | 40.8 s |
 | Fast game, 2560×1440, 60 fps | 3.5 s | 7.5 s | 19.3 s |
@@ -72,7 +73,7 @@ each program at five or more quality levels. Then we compared **the size each on
 
 The lead is large with big, fast video. With small 24 fps clips it shrinks to nothing, probably because starting up takes up more of the time there.
 
-- GPU2Pass Open 1.0.0 with default settings and CVVDP 9.3 to 9.75, HandBrake with NVENC "medium" and SVT-AV1 preset 6, both constant quality.
+- GPU2Pass 1.0.0 with default settings and CVVDP 9.3 to 9.75, HandBrake with NVENC "medium" and SVT-AV1 preset 6, both constant quality.
 - Clips: two recordings of a fast game (2560×1440, 60 and 120 fps), Tears of Steel, Wing It! and Charge (24 fps, 800 to 1608 lines).
 - With the default target of 9.55 the finished clips scored between 9.31 and 9.58, measured afterwards with a different tool (Vship).
   The game clips came out lowest.
@@ -130,7 +131,7 @@ expect `C:\ffmpeg-frei-build` and `C:\ffmpeg-frei-lgpl`, so adjust the paths:
 
 Copyright (C) 2026 Baturnatur. [GPL-3.0](LICENSE) with [additional terms](ADDITIONAL-TERMS.md):
 
-- You may use, change and pass on GPU2Pass Open. If you pass on a changed version, its source has to be available under the same license.
+- You may use, change and pass on GPU2Pass. If you pass on a changed version, its source has to be available under the same license.
 - **Keep the author credited.** Programs that contain this code show "Based on GPU2Pass by Baturnatur" where users can see it.
 - Give your own version its own name.
 

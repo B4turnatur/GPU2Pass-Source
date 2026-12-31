@@ -1,10 +1,10 @@
 [package]
-name = "gpu2pass-open"
+name = "gpu2pass"
 version = "1.0.0"
 description = "Quality targeted NVENC encoding, steered by CVVDP while it encodes"
 authors = ["Baturnatur (https://github.com/B4turnatur)"]
 license = "GPL-3.0-only"
-repository = "https://github.com/B4turnatur/GPU2Pass-Open"
+repository = "https://github.com/B4turnatur/GPU2Pass-Source"
 publish = false
 edition = "2021"
 

@@ -1,4 +1,4 @@
-// GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
+// GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
 //! Small helpers for `ui/helpers.js`: save a comparison picture, open the project page.
@@ -51,8 +51,8 @@ pub fn open_page(what: &str) -> Result<(), String> {
 fn address(what: &str) -> Option<&'static str> {
     Some(match what {
         "web" => "https://www.gpu2pass.com/",
-        "home" => "https://github.com/B4turnatur/GPU2Pass-Open",
-        "issue" => "https://github.com/B4turnatur/GPU2Pass-Open/issues/new",
+        "home" => "https://github.com/B4turnatur/GPU2Pass-Source",
+        "issue" => "https://github.com/B4turnatur/GPU2Pass-Source/issues/new",
         "author" => "https://github.com/B4turnatur",
         _ => return None,
     })
