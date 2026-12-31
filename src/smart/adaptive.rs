@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Streaming-Verarbeitung für Smart. Nur Merkmale und Messwerte lokal speichern.
+//! Streaming for Smart. Only features and measurements are saved, and only locally.
 use super::*;
 use crate::jobs::Job;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,7 @@ pub(super) fn enabled(j: &Job) -> bool {
         && j.video.extra.trim().is_empty()
 }
 
-// Fenster über echte Präsentationszeiten. Bei kürzeren Szenen alle Bilder nutzen.
+// Windows over real presentation times. With shorter scenes use all frames.
 pub(super) fn weakest(v: &[f64], pts: &[f64], end: f64) -> f64 {
     let (mut stop, mut sum, mut worst) = (0, 0., 100_f64);
     for (i, &start) in pts.iter().enumerate() {
@@ -97,7 +97,7 @@ impl Model {
         }
     }
 
-    // Lokale Regression: benachbarte Szenen, korrigiert um die Zieldifferenz.
+    // Local regression: neighbouring scenes, corrected by the difference in target.
     fn estimate(&self, s: &Sample) -> (f64, f64, bool) {
         let mut neighbors: Vec<_> = self
             .samples
@@ -126,7 +126,7 @@ impl Model {
                 return (p.cq, p.slope, true);
             }
         }
-        // Nur sehr ähnliche Beobachtungen dürfen den Startwert stark verschieben.
+        // Only very similar observations may move the starting value a lot.
         let (mut total, mut cq, mut slope) = (7., 7. * s.cq, 7. * s.slope);
         for (dist, p) in neighbors.into_iter().take(4) {
             let w = 1. / (0.12 + 3. * dist);
@@ -142,9 +142,9 @@ impl Model {
     }
 }
 
-/// „Nur behalten, wenn kleiner“: untere Schranke der Ausgabegröße. Fertige Szenen zählen voll, laufende mit
-/// ihrem größten Versuch, der das Ziel verfehlt hat (jeder weitere Versuch hat eine niedrigere CQ und wird
-/// größer). Liegt die Schranke über dem Original, wird das Ergebnis sicher verworfen – dann sofort aufhören.
+/// "Only keep if smaller": lower bound of the output size. Finished scenes count in full, running ones with
+/// their largest attempt that missed the target (every further attempt has a lower CQ and gets
+/// larger). If the bound is above the original, the result will certainly be discarded: stop right away then.
 pub(super) struct Budget {
     limit: f64,
     extra: f64,
@@ -187,7 +187,7 @@ struct Scene {
 }
 #[derive(Serialize, Deserialize)]
 pub(super) struct Outcome {
-    /// Nummer der Szenendatei (Reihenfolge des Eintreffens aus der Schnittsuche)
+    /// Number of the scene file (order of arrival from the cut search)
     #[serde(default)]
     pub index: usize,
     pub range: (usize, usize),
@@ -200,7 +200,7 @@ pub(super) struct Outcome {
 }
 
 impl Outcome {
-    /// Ergebnis eines Turbo-Stücks (nichts geschätzt, nichts gelernt).
+    /// Result of a Turbo piece (nothing estimated, nothing learned).
     pub(super) fn turbo(index: usize, range: (usize, usize), cq: f64, window: f64, points: BTreeMap<Cq, Point>, preset: String) -> Self {
         Outcome { index, range, predicted: cq, cq, window, points, preset, known: true }
     }
@@ -237,8 +237,8 @@ impl Smart<'_> {
         }
     }
 
-    // Durchgehende Analyse eines Bereichs. Der erste Schnitt darin muss
-    // mindestens min_scene vom Start entfernt sein, auch nach einem Sprung.
+    // Continuous analysis of a range. The first cut in it has to be
+    // at least min_scene away from the start, also after a seek.
     fn stream(
         &self,
         csum: &[u64],
@@ -247,8 +247,8 @@ impl Smart<'_> {
         sent: &AtomicUsize,
         (start, end): (usize, usize),
     ) -> Result<(), String> {
-        // Bei einer Teilanalyse das erste Bild nach dem Bereich mitlesen.
-        // Erst der bestätigte Schnitt an dieser Stelle macht die Teilung gültig.
+        // For a partial analysis also read the first frame after the range.
+        // Only the confirmed cut at that place makes the split valid.
         let stop = end + usize::from(end < self.b0);
         let cfg = &self.env.job.smart;
         let mut cmd = ff::cmd(&self.env.tools.ffmpeg);
@@ -312,11 +312,11 @@ impl Smart<'_> {
                     return;
                 }
                 motion.push(m);
-                // Auch bei einer langen Einstellung die Pipeline laufend versorgen.
+                // Keep feeding the pipeline during a long shot, too.
                 let current = start + motion.len() - 1;
                 if self.t(current) - self.t(left) >= 2. * max && current > left + 1 {
-                    // Eine minimale PTS-Abweichung über max würde im nächsten
-                    // Schritt einen vollen Abschnitt nochmals halbieren.
+                    // A tiny PTS deviation above max would split a full
+                    // section in half once more in the next step.
                     let boundary = self.pts[..=current]
                         .partition_point(|&p| p <= self.t(left) + max)
                         .saturating_sub(1)
@@ -356,8 +356,8 @@ impl Smart<'_> {
         let target = self.goal;
         let motion = sc.mean;
         let av1 = info.codec == "av1";
-        // Kurze Bewegungsspitzen und viel Detail bei wenig Bewegung: langsameres
-        // Preset. Gründliche Vorausschau nur für gleichmäßig ruhige Abschnitte.
+        // Short bursts of motion and a lot of detail with little motion: slower
+        // preset. Thorough lookahead only for evenly calm sections.
         let deep = self.env.tools.la_level
             && v.lookahead > 0
             && (sc.range.1 - sc.range.0) as f64 * self.fdur < 8.5
@@ -374,7 +374,7 @@ impl Smart<'_> {
             && v.lookahead > 0
             && v.preset == "p5";
         v.deep_lookahead = deep && !balanced;
-        // Nur für die getestete Vorausschau und Quellen ohne viele show_existing_frame-Pakete.
+        // Only for the lookahead that was tested, and for sources without many show_existing_frame packets.
         let b3 = balanced && use_b3(sc.small_fraction, v.lookahead as usize);
         let preset = if b3 {
             v.preset = "p2".into();
@@ -382,7 +382,7 @@ impl Smart<'_> {
             "p2-la1-b3".to_string()
         } else if balanced {
             v.preset = "p2".into();
-            // Nur im Automatikpfad, der keine manuellen Zusatzargumente annimmt.
+            // Only on the automatic path, which takes no manual extra arguments.
             v.extra = "-lookahead_level 2".into();
             "p2-la2".to_string()
         } else if deep {
@@ -391,12 +391,12 @@ impl Smart<'_> {
             v.preset.clone()
         };
         let density = sc.density.max(0.001);
-        // Konservativer Start für AV1-Quellen mit schnellen Bewegungen. Die
-        // Prädiktoren verwenden weder Dateinamen noch Zeitpositionen.
+        // Conservative start for AV1 sources with fast motion. The
+        // predictors use neither file names nor positions in time.
         let prior = if av1 {
             let bonus = if balanced { av1_offset(sc, deep) } else { 0. };
-            // Drei statt fünf B-Bilder brauchen bei gleicher CQ mehr Bits.
-            // Bei starker Bewegung etwas Reserve für die schwächste Sekunde lassen.
+            // Three instead of five B-frames need more bits at the same CQ.
+            // With strong motion leave some reserve for the weakest second.
             let offset = if b3 { b3_offset(motion) } else { 0. };
             38.0 + offset + ((2.5 - motion) * 1.25).clamp(-0.25, 1.5) + bonus
         } else if motion < 0.06 {
@@ -405,8 +405,8 @@ impl Smart<'_> {
             let spatial = ((0.30 / density).log2() * 6.).clamp(-1.5, 16.);
             let temporal = ((motion - 2.) * 1.6).clamp(-1.75, 1.5);
             let light = ((0.30 - density) * 20.).clamp(0., 2.);
-            // Bei viel Detail und mäßiger Bewegung ist der erste Versuch
-            // oft zu grob. Reserve stufenlos mit Dichte und Bewegung anpassen.
+            // With a lot of detail and moderate motion the first attempt is
+            // often too coarse. Adjust the reserve smoothly with density and motion.
             let reserve = if info.codec == "h264" {
                 h264_reserve(density, motion, sc.variation, deep || hard)
             } else {
@@ -420,7 +420,7 @@ impl Smart<'_> {
                 info.codec,
                 self.shape.w,
                 self.shape.h,
-                // unveraenderte Quellen behalten ihre bisherigen Lerndaten
+                // unchanged sources keep their learned data
                 if self.shape.changed { format!("{} aus {}x{}", info.pix_fmt, info.width, info.height) } else { info.pix_fmt.clone() },
                 preset,
                 v.ten_bit,
@@ -467,7 +467,7 @@ impl Smart<'_> {
                 return Ok(old);
             }
         }
-        // Vor einem erneuten Encode dürfen keine alten Metadaten auf neue Dateien zeigen.
+        // Before encoding again no old metadata may point to new files.
         if path.exists() {
             std::fs::remove_file(&path)
                 .map_err(|e| format!("Zwischenstand {}: {e}", path.display()))?;
@@ -485,8 +485,8 @@ impl Smart<'_> {
 
     fn encode_scene(&self, sc: Scene, mut early: Option<Pending>, model: &Mutex<Model>, budget: Option<&Budget>) -> Result<Outcome, String> {
         let (profile, mut sample, preset) = self.plan(&sc);
-        // Den Startwert mit demselben Wissensstand wie beim Vorausstart vergleichen.
-        // Nur das voll geprüfte Ergebnis fließt anschließend ins gemeinsame Modell ein.
+        // Compare the starting value with the same knowledge as at the early start.
+        // Only the fully checked result goes into the shared model afterwards.
         let (guess, mut slope, known) = match &early {
             Some(p) => p.model.estimate(&sample),
             None => model.lock().unwrap().estimate(&sample),
@@ -506,10 +506,10 @@ impl Smart<'_> {
         let mut best: Option<(f64, f64, f64, u64)> = None;
         let mut prev = None;
         let (a, b) = sc.range;
-        // HDR reagiert anders auf die Stufe als die SDR-Aufnahmen, an denen die Startwerte gemessen sind
+        // HDR reacts to the level in another way than the SDR recordings the starting values were measured with
         let tries = cfg.refine.min(5) + 1 + if self.shape.hdr.is_some() { 2 } else { 0 };
         for n in 0..=tries + 2 {
-            // zwei weitere Versuche nur, wenn das Ziel noch verfehlt ist (sehr dunkle Szenen reagieren schwach auf die Stufe)
+            // two more attempts only if the target is still missed (very dark scenes react weakly to the level)
             if n > tries && best.is_some_and(|(_, q, ..)| q >= target - cfg.tol_low.min(0.5)) {
                 break;
             }
@@ -522,7 +522,7 @@ impl Smart<'_> {
             if points.contains_key(&key(cq)) {
                 break;
             }
-            // nativer GPU-Pfad (g2pnv) oder ffmpeg: Encode + Pruefung jedes Bildes
+            // native GPU path (g2pnv) or ffmpeg: encode + check every frame
             let result = early.take().and_then(|p| p.confirm(&sc, &preset, cq));
             let (size, (mean, min, p5, window)) = if let Some(result) = result {
                 self.sink.log(&format!("Abschnitt {} vorab encodiert und bestätigt", sc.index + 1));
@@ -568,7 +568,7 @@ impl Smart<'_> {
             }) {
                 best = Some((cq, quality, window, size));
             }
-            // Ein guter Treffer bleibt unangetastet. Nur teure Überschüsse korrigieren.
+            // A good hit is left alone. Only expensive excess is corrected.
             let source_budget = self.src_rate * (b - a) as f64;
             let tiny = (size as f64) < 0.075 * source_budget;
             let compact = self.env.info.codec == "h264"
@@ -644,7 +644,7 @@ impl Smart<'_> {
         let job = self.env.job;
         let budget = (job.only_smaller && self.a0 == 0 && self.b0 == self.pts.len()).then(|| {
             let video: u64 = csum[csum.len() - 1];
-            // Ton und Verpackung der Quelle (bei „Ton kopieren“) landen wieder in der Ausgabe
+            // Audio and container overhead of the source (with "copy audio") end up in the output again
             let extra = if job.audio.mode == "copy" { self.env.info.size.saturating_sub(video) as f64 * 0.9 } else { 0. };
             Budget { limit: self.env.info.size as f64 * 1.01, extra, lower: Mutex::new(BTreeMap::new()), hit: AtomicBool::new(false) }
         });
@@ -652,9 +652,9 @@ impl Smart<'_> {
         let pending = Mutex::new(BTreeMap::new());
         let staggered = AtomicBool::new(false);
         let scan = std::thread::scope(|scope| {
-            // Hilfsprozesse des nativen Pfads starten, waehrend ffmpeg die ersten Schnitte sucht
+            // Start helper processes of the native path while ffmpeg looks for the first cuts
             if let Some(n) = &self.native {
-                // Bei kurzen Clips CUDA-Starts sparen. Bei Bedarf startet take() weitere Helfer.
+                // Save CUDA starts with short clips. take() starts more helpers if needed.
                 let warm = ((self.t(self.b0) - self.t(self.a0)) / job.smart.max_scene.max(0.5)).ceil() as usize;
                 for _ in 0..self.gpu.total.min(warm.max(2)) {
                     scope.spawn(|| n.prestart());
@@ -669,7 +669,7 @@ impl Smart<'_> {
                         break;
                     }
                     let early = pending.lock().unwrap().remove(&scene.index);
-                    // Erst bestätigte Abschnitte dürfen den ganzen Auftrag abbrechen.
+                    // Only confirmed sections may cancel the whole job.
                     let limit = budget.as_ref().filter(|_| !staggered.load(SeqCst));
                     match self.process_scene(scene, early, &model, limit) {
                         Ok(out) => {
@@ -724,8 +724,8 @@ impl Smart<'_> {
                         let _ = reply.send(result);
                     });
                 }
-                // Erst das Ende finden, damit auch die letzte Szene zeitig starten kann.
-                // Den Anfang vollständig prüfen, während die übrigen Encodes laufen.
+                // Find the end first, so that the last scene can start early as well.
+                // Check the beginning completely while the other encodes are running.
                 self.stream(csum, &tx, gpu, &sent, (split, self.b0))?;
                 let (head_tx, head_rx) = mpsc::channel();
                 let head = AtomicUsize::new(0);
@@ -734,7 +734,7 @@ impl Smart<'_> {
                 if head.load(SeqCst) != count {
                     return Err("Weitere Schnitte im Anfang gefunden".into());
                 }
-                // Auch die Aufteilung vor dem Schnitt muss identisch sein.
+                // The split before the cut has to be identical, too.
                 let head_scenes: Vec<_> = head_rx.into_iter().collect();
                 {
                     let plans = pending.lock().unwrap();
@@ -776,7 +776,7 @@ impl Smart<'_> {
         }
         let mut list = results.into_inner().unwrap();
         list.sort_by_key(|r| r.range.0);
-        // Parallele Suchen liefern Szenen nicht in Zeitfolge: gewählte Dateien auf ihre Position im Video umbenennen
+        // Parallel searches don't deliver scenes in order of time: rename the chosen files to their position in the video
         let moved: Vec<usize> = (0..list.len()).filter(|&i| list[i].index != i).collect();
         for &i in &moved {
             let from = self.work.join(Self::chunk_name(list[i].index, list[i].cq));
@@ -801,8 +801,8 @@ impl Smart<'_> {
     }
 }
 
-// Sehr kleine AV1-Pakete können bereits codierte Bilder erneut anzeigen.
-// Nur die CQ-Schätzung anpassen, niemals Bilder überspringen.
+// Very small AV1 packets may just show frames again that were already coded.
+// Only adjust the CQ estimate, never skip frames.
 fn av1_offset(sc: &Scene, deep: bool) -> f64 {
     if sc.small_fraction >= 0.35 && sc.variation > 1. && sc.density < 0.06 {
         return 5. + ((0.035 - sc.density) * 180.).clamp(0., 2.5);
@@ -813,9 +813,9 @@ fn av1_offset(sc: &Scene, deep: bool) -> f64 {
     ((0.07 - sc.density) * 180.).clamp(0., 1.5) * ((0.54 - sc.variation) * 18.).clamp(0., 1.)
 }
 
-// Positive Werte reservieren mehr Bits. Bei schwankenden Paketgrößen und
-// geringer Datenmenge für die Bewegung sparsamer starten. Bei besonders
-// ungleichmäßigen Szenen den Einfluss begrenzen. Nur eine Startschätzung.
+// Positive values reserve more bits. Start more sparingly with varying packet sizes and
+// little data for the motion. Limit the influence for very
+// uneven scenes. Only an estimate for the start.
 fn h264_reserve(density: f64, motion: f64, variation: f64, detailed: bool) -> f64 {
     let detail = ((density - 0.25) * 55.).clamp(0., 3.25);
     let slow = if detailed {

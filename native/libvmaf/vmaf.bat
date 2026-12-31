@@ -2,7 +2,7 @@
 rem GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 rem SPDX-License-Identifier: GPL-3.0-only
 rem Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-rem libvmaf bauen: frei = CUDA-Kerne mit clang (fuer ffmpeg.exe, GPL), g2p = gepatchte Fassung mit nvcc (fuer g2pnv.exe, reines BSD)
+rem Builds libvmaf: frei = CUDA kernels with clang (for ffmpeg.exe, GPL), g2p = patched version with nvcc (for g2pnv.exe, pure BSD)
 call C:\ffmpeg-cuda-build\scripts\env.bat
 set INCLUDE=C:\ffmpeg-frei-build\pthread-klein;%INCLUDE%
 if "%1"=="frei" (set Q=vmaf& set N=false) else (set Q=vmaf-g2p& set N=true)

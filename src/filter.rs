@@ -1,14 +1,14 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Bildfilter fuer "Einfach encoden", GIF und Zusammenfuegen: baut die ffmpeg-Filterketten.
-//! Reihenfolge: Halbbilder → Zuschnitt → HDR→SDR → Rauschen → Drehen → Spiegeln → Groesse → Schaerfen → Untertitel → Tempo → Blenden.
+//! Picture filters for "simple encode", GIF and joining: builds the ffmpeg filter chains.
+//! Order: deinterlace → crop → HDR→SDR → denoise → rotate → flip → size → sharpen → subtitles → speed → fades.
 
 use crate::ff::MediaInfo;
 use crate::jobs::VideoOpts;
 use serde::{Deserialize, Serialize};
 
-/// Ausschnitt in Pixeln des aufrecht angezeigten Quellbildes.
+/// Crop in pixels of the source picture as it is shown upright.
 #[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
 pub struct Crop {
     pub x: f64,
@@ -18,7 +18,7 @@ pub struct Crop {
 }
 
 impl Crop {
-    /// Auf gerade Werte und ins Bild gerueckt; None = es bleibt das ganze Bild.
+    /// Moved to even values and into the picture; None = the whole picture stays.
     pub fn fit(&self, (iw, ih): (u32, u32)) -> Option<(u32, u32, u32, u32)> {
         let even = |v: f64, max: u32| ((v.max(0.0) / 2.0).round() as u32 * 2).min(max & !1);
         let (x, y) = (even(self.x, iw.saturating_sub(2)), even(self.y, ih.saturating_sub(2)));
@@ -30,13 +30,13 @@ impl Crop {
     }
 }
 
-/// Ein zu encodendes Stueck der Quelle.
+/// A piece of the source that is to be encoded.
 #[derive(Clone, Copy)]
 pub struct Cut {
     pub seg: Option<(f64, f64)>,
-    /// Laenge in der Quelle (Sekunden, 0 = unbekannt)
+    /// Length in the source (seconds, 0 = unknown)
     pub len: f64,
-    /// Anfang bzw. Ende der fertigen Datei (nur dort wird ein- und ausgeblendet)
+    /// Start or end of the finished file (only there it fades in and out)
     pub first: bool,
     pub last: bool,
 }
@@ -45,22 +45,22 @@ pub fn speed_of(v: &VideoOpts) -> f64 {
     if v.speed.is_finite() && v.speed > 0.0 { v.speed.clamp(0.25, 4.0) } else { 1.0 }
 }
 
-/// Tempo wird wirklich veraendert?
+/// Is the speed really changed?
 pub fn has_speed(v: &VideoOpts) -> bool {
     (speed_of(v) - 1.0).abs() > 0.001
 }
 
-/// HDR soll zu SDR werden: gewuenscht, oder weil H.264 hier nur 8 Bit bekommt (HDR saehe dort flau aus).
+/// HDR should become SDR: requested, or because H.264 only gets 8 bit here (HDR would look washed out).
 pub fn wants_sdr(v: &VideoOpts, i: &MediaInfo) -> bool {
     !i.hdr.is_empty() && (v.tonemap || v.codec == "h264")
 }
 
-/// Zehn Bit im Ergebnis?
+/// Ten bit in the result?
 pub fn deep_out(v: &VideoOpts, i: &MediaInfo) -> bool {
     v.codec != "h264" && (v.ten_bit || (i.deep() && !wants_sdr(v, i)))
 }
 
-/// true = die Bilder muessen durch den Arbeitsspeicher (auf der Karte gibt es den noetigen Filter nicht).
+/// true = the frames have to go through main memory (the card doesn't have the filter that is needed).
 pub fn needs_cpu(v: &VideoOpts, i: &MediaInfo) -> bool {
     let plain = matches!(i.pix_fmt.as_str(), "yuv420p" | "yuvj420p" | "nv12" | "yuv420p10le" | "p010le");
     !plain
@@ -78,14 +78,14 @@ pub fn needs_cpu(v: &VideoOpts, i: &MediaInfo) -> bool {
         || wants_sdr(v, i)
 }
 
-/// Bildrate des Ergebnisses und ob dafuer Bilder weggelassen werden muessen.
+/// Frame rate of the result, and whether frames have to be dropped for it.
 pub fn out_fps(v: &VideoOpts, i: &MediaInfo) -> (f64, bool) {
-    let natural = if speed_of(v) < 1.0 { i.fps * speed_of(v) } else { i.fps }; // schneller: Rate der Quelle bleibt
+    let natural = if speed_of(v) < 1.0 { i.fps * speed_of(v) } else { i.fps }; // faster: the rate of the source stays
     if v.fps > 0.0 && v.fps < natural - 0.01 { (v.fps, true) } else { (natural, false) }
 }
 
-/// Bildmasse nach Zuschnitt, Drehen und Verkleinern - wie `filter::cpu_chain` sie erzeugt.
-pub fn ausgabemass(v: &VideoOpts, i: &MediaInfo) -> (u32, u32) {
+/// Picture dimensions after cropping, rotating and scaling down, as `filter::cpu_chain` produces them.
+pub fn output_dims(v: &VideoOpts, i: &MediaInfo) -> (u32, u32) {
     let (w, h) = i.upright();
     let (mut w, mut h) = v.crop.and_then(|c| c.fit((w, h))).map_or((w & !1, h & !1), |c| (c.2, c.3));
     if v.rotate % 180 == 90 {
@@ -99,13 +99,13 @@ pub fn ausgabemass(v: &VideoOpts, i: &MediaInfo) -> (u32, u32) {
     (w, h)
 }
 
-/// Filter fuer den Weg, bei dem alle Bilder auf der Karte bleiben.
+/// Filters for the path where all frames stay on the card.
 pub fn gpu_chain(v: &VideoOpts, i: &MediaInfo) -> Option<String> {
     let mut o: Vec<String> = Vec::new();
     if v.scale_h > 0 && v.scale_h < i.upright().1 {
         let h = (v.scale_h & !1).max(2);
-        // Ohne Angabe nimmt scale_cuda ein weiches Bikubisch: 7 bis 9 VMAF-Punkte schlechter als Lanczos. Der Weg über den Prozessor
-        // (`cpu_chain`) und der Turbo nehmen es auch.
+        // Without a setting scale_cuda uses a soft bicubic: 7 to 9 VMAF points worse than Lanczos. The path through the processor (`cpu_chain`) and
+        // Turbo use it, too.
         o.push(format!("{}:interp_algo=lanczos", if i.rotation % 180 == 90 { format!("{h}:-2") } else { format!("-2:{h}") }));
     }
     if i.deep() && !deep_out(v, i) {
@@ -113,7 +113,7 @@ pub fn gpu_chain(v: &VideoOpts, i: &MediaInfo) -> Option<String> {
     }
     let mut f = Vec::new();
     if let (fps, true) = out_fps(v, i) {
-        f.push(format!("fps={fps}")); // -r liess das Bild bei schwankender Rate bis zu 0,13 s nachlaufen
+        f.push(format!("fps={fps}")); // with -r the picture lagged behind by up to 0.13 s at a variable rate
     }
     if !o.is_empty() {
         f.push(format!("scale_cuda={}", o.join(":")));
@@ -121,13 +121,13 @@ pub fn gpu_chain(v: &VideoOpts, i: &MediaInfo) -> Option<String> {
     (!f.is_empty()).then(|| f.join(","))
 }
 
-/// Dateien, die im Arbeitsordner des Auftrags liegen (ffmpeg laeuft dort, so muessen keine Pfade maskiert werden).
+/// Files in the working folder of the job (ffmpeg runs there, so no paths have to be escaped).
 pub const LUT_FILE: &str = "sdr.cube";
 pub const SUB_FILE: &str = "untertitel.mkv";
 pub const DEINTERLACE: &str = "bwdif=mode=send_frame:deint=all";
 
-/// Filterkette im Arbeitsspeicher. `image_sub` = Bild-Untertitelspur, die eingeblendet wird (braucht -filter_complex).
-/// Ergebnis: (Kette vor dem Einblenden, Kette danach).
+/// Filter chain in main memory. `image_sub` = track of picture subtitles that gets overlaid (needs -filter_complex).
+/// Result: (chain before the overlay, chain after it).
 pub fn cpu_chain(v: &VideoOpts, i: &MediaInfo, cut: &Cut, text_sub: bool) -> (Vec<String>, Vec<String>) {
     let (mut pre, mut o) = (Vec::new(), Vec::new());
     if v.deinterlace {
@@ -166,10 +166,10 @@ pub fn cpu_chain(v: &VideoOpts, i: &MediaInfo, cut: &Cut, text_sub: bool) -> (Ve
         o.push(format!("scale=-2:{}:flags=lanczos", (v.scale_h & !1).max(2)));
     }
     if v.sharpen > 0 {
-        o.push(format!("cas={}", ["0.35", "0.65", "0.8"] /* ueber 0.8 entstehen bunte Muster */[v.sharpen.min(3) as usize - 1]));
+        o.push(format!("cas={}", ["0.35", "0.65", "0.8"] /* colourful patterns appear above 0.8 */[v.sharpen.min(3) as usize - 1]));
     }
     if text_sub {
-        // Die Untertitel zaehlen ab Dateianfang, die Bilder nach dem Sprung wieder ab 0
+        // The subtitles count from the start of the file, the frames start at 0 again after the seek
         let s = cut.seg.map_or(0.0, |s| s.0);
         o.push(format!("setpts=PTS+{s:.6}/TB,subtitles=f={SUB_FILE}:si=0,setpts=PTS-{s:.6}/TB"));
     }
@@ -187,7 +187,7 @@ pub fn cpu_chain(v: &VideoOpts, i: &MediaInfo, cut: &Cut, text_sub: bool) -> (Ve
     (pre, o)
 }
 
-/// Ein- und Ausblenden, fuer Bild ("fade") und Ton ("afade") gleich.
+/// Fade in and out, the same for video ("fade") and audio ("afade").
 pub fn fades(v: &VideoOpts, cut: &Cut, len: f64, name: &str) -> Vec<String> {
     let mut o = Vec::new();
     let room = if len > 0.0 { len } else { f64::MAX };
@@ -202,7 +202,7 @@ pub fn fades(v: &VideoOpts, cut: &Cut, len: f64, name: &str) -> Vec<String> {
     o
 }
 
-/// Tempo des Tons ohne andere Tonhoehe (atempo kann je Stufe 0,5 bis 2 sauber).
+/// Audio speed without changing the pitch (atempo does 0.5 to 2 cleanly per step).
 pub fn atempo(speed: f64) -> Vec<String> {
     let mut o = Vec::new();
     let mut s = speed;
@@ -222,7 +222,7 @@ pub fn atempo(speed: f64) -> Vec<String> {
 
 // --------------------------------------------------------------------------- HDR → SDR
 
-/// Ueber eine eigene Farbtabelle: dem eigenen ffmpeg fehlt zscale, und `scale` allein verfaelscht die Farben.
+/// With our own colour table: our ffmpeg lacks zscale, and `scale` alone distorts the colours.
 pub fn sdr_chain() -> String {
     format!(
         "scale=in_color_matrix=bt2020:out_range=pc,format=gbrp10le,lut3d=file={LUT_FILE}:interp=tetrahedral,\
@@ -232,29 +232,29 @@ pub fn sdr_chain() -> String {
     )
 }
 
-/// Farbtabelle (.cube): BT.2020 mit PQ oder HLG → BT.709 mit Gamma 2,4.
-/// Weiss (203 cd/m²) landet knapp unter dem hellsten Wert, alles bis 1000 cd/m² wird weich darueber zusammengeschoben.
+/// Colour table (.cube): BT.2020 with PQ or HLG → BT.709 with gamma 2.4.
+/// White (203 cd/m²) lands just below the brightest value, everything up to 1000 cd/m² is softly squeezed in above it.
 pub fn sdr_lut(hlg: bool) -> String {
-    sdr_lut_mit(hlg, &Umrechnung::default())
+    sdr_lut_with(hlg, &Conversion::default())
 }
 
-/// Regler der Umrechnung.
-pub struct Umrechnung {
-    /// Helligkeit als Faktor auf das Licht
-    pub hell: f64,
-    /// So hell (cd/m²) ist die hellste Stelle, die noch Zeichnung behaelt
-    pub spitze: f64,
-    /// Farbkraft, 1 = unveraendert
-    pub farbe: f64,
+/// Settings of the conversion.
+pub struct Conversion {
+    /// Brightness as a factor on the light
+    pub brightness: f64,
+    /// The brightest spot that still keeps detail is this bright (cd/m²)
+    pub peak: f64,
+    /// Saturation, 1 = unchanged
+    pub saturation: f64,
 }
 
-impl Default for Umrechnung {
+impl Default for Conversion {
     fn default() -> Self {
-        Umrechnung { hell: 1.0, spitze: 1000.0, farbe: 1.0 }
+        Conversion { brightness: 1.0, peak: 1000.0, saturation: 1.0 }
     }
 }
 
-pub fn sdr_lut_mit(hlg: bool, u: &Umrechnung) -> String {
+pub fn sdr_lut_with(hlg: bool, u: &Conversion) -> String {
     const N: usize = 33;
     let mut s = String::with_capacity(N * N * N * 27);
     s += &format!("LUT_3D_SIZE {N}\n");
@@ -270,28 +270,28 @@ pub fn sdr_lut_mit(hlg: bool, u: &Umrechnung) -> String {
     s
 }
 
-fn to_sdr(c: [f64; 3], hlg: bool, u: &Umrechnung) -> [f64; 3] {
-    // Lichtstaerke in Vielfachen von Weiss (203 cd/m²)
+fn to_sdr(c: [f64; 3], hlg: bool, u: &Conversion) -> [f64; 3] {
+    // Luminance in multiples of white (203 cd/m²)
     let nits = if hlg {
         let lin = c.map(|e| {
             if e <= 0.5 { e * e / 3.0 } else { (((e - 0.55991073) / 0.17883277).exp() + 0.28466892) / 12.0 }
         });
         let y = 0.2627 * lin[0] + 0.678 * lin[1] + 0.0593 * lin[2];
-        lin.map(|l| 1000.0 * y.max(1e-9).powf(0.2) * l) // Bildschirm mit 1000 cd/m²
+        lin.map(|l| 1000.0 * y.max(1e-9).powf(0.2) * l) // display with 1000 cd/m²
     } else {
         c.map(|e| {
             let p = e.max(0.0).powf(1.0 / 78.84375);
             10000.0 * ((p - 0.8359375).max(0.0) / (18.8515625 - 18.6875 * p)).powf(1.0 / 0.1593017578125)
         })
     };
-    let mut lin = nits.map(|n| n / 203.0 * u.hell);
-    if u.farbe != 1.0 {
+    let mut lin = nits.map(|n| n / 203.0 * u.brightness);
+    if u.saturation != 1.0 {
         let y = 0.2627 * lin[0] + 0.678 * lin[1] + 0.0593 * lin[2];
-        lin = lin.map(|l| (y + (l - y) * u.farbe).max(0.0));
+        lin = lin.map(|l| (y + (l - y) * u.saturation).max(0.0));
     }
-    // weiches Knie auf den hellsten der drei Farbwerte, damit der Farbton gleich bleibt
+    // soft knee on the brightest of the three colour values, so that the hue stays the same
     const KNEE: f64 = 0.75;
-    let peak = (u.spitze / 203.0 * u.hell).max(1.05);
+    let peak = (u.peak / 203.0 * u.brightness).max(1.05);
     let m = lin.iter().copied().fold(0.0, f64::max);
     let gain = if m <= KNEE {
         1.0
@@ -322,7 +322,7 @@ pub mod tests {
     const ALL: Cut = Cut { seg: None, len: 10.0, first: true, last: true };
 
     #[test]
-    fn alter_auftrag_braucht_keinen_filter() {
+    fn old_job_needs_no_filter() {
         let v = video("");
         assert!(!needs_cpu(&v, &info(1920, 1080)));
         assert_eq!(gpu_chain(&v, &info(1920, 1080)), None);
@@ -330,7 +330,7 @@ pub mod tests {
     }
 
     #[test]
-    fn zuschnitt_ist_gerade_und_bleibt_im_bild() {
+    fn crop_is_even_and_stays_inside_the_picture() {
         let c = |x, y, w, h| Crop { x, y, w, h };
         assert_eq!(c(11.0, 7.0, 301.0, 199.0).fit((640, 360)), Some((12, 8, 302, 200)));
         assert_eq!(c(600.0, 300.0, 500.0, 500.0).fit((640, 360)), Some((600, 300, 40, 60)));
@@ -341,18 +341,18 @@ pub mod tests {
     }
 
     #[test]
-    fn handyvideo_wird_an_der_angezeigten_hoehe_gemessen() {
+    fn phone_video_is_measured_by_its_displayed_height() {
         let mut i = info(1920, 1080);
         i.rotation = 90;
         let mut v = video("");
         v.scale_h = 1280;
-        assert_eq!(gpu_chain(&v, &i).as_deref(), Some("scale_cuda=1280:-2:interp_algo=lanczos")); // gespeichert quer, angezeigt 1080x1920
+        assert_eq!(gpu_chain(&v, &i).as_deref(), Some("scale_cuda=1280:-2:interp_algo=lanczos")); // stored lying down, shown as 1080x1920
         v.scale_h = 1920;
         assert_eq!(gpu_chain(&v, &i), None);
     }
 
     #[test]
-    fn reihenfolge_und_blenden() {
+    fn order_and_fades() {
         let v = video(r#","crop":{"x":0,"y":0,"w":320,"h":360},"rotate":90,"flip":"h","speed":2,"fade_in":1,"fade_out":2,"denoise":1,"sharpen":3,"deinterlace":true"#);
         let (pre, post) = cpu_chain(&v, &info(640, 360), &ALL, false);
         assert_eq!(pre, ["bwdif=mode=send_frame:deint=all"]);
@@ -360,13 +360,13 @@ pub mod tests {
             post.join(","),
             "crop=320:360:0:0,hqdn3d=2:1.5:3:3,transpose=clock,hflip,cas=0.8,setpts=PTS/2,fps=30,fade=t=in:st=0:d=1.000,fade=t=out:st=3.000:d=2.000,format=yuv420p"
         );
-        let mitte = Cut { first: false, last: false, ..ALL };
-        assert!(fades(&v, &mitte, 5.0, "fade").is_empty());
+        let middle = Cut { first: false, last: false, ..ALL };
+        assert!(fades(&v, &middle, 5.0, "fade").is_empty());
         assert_eq!(fades(&v, &ALL, 0.5, "afade"), ["afade=t=in:st=0:d=0.500", "afade=t=out:st=0.000:d=0.500"]);
     }
 
     #[test]
-    fn tempo_des_tons_in_stufen() {
+    fn audio_tempo_in_steps() {
         let product = |s: f64| atempo(s).iter().map(|x| x[7..].parse::<f64>().unwrap()).product::<f64>();
         for s in [0.25, 0.4, 0.5, 0.75, 1.5, 2.0, 3.0, 4.0] {
             assert!((product(s) - s).abs() < 1e-4, "{s}");
@@ -376,7 +376,7 @@ pub mod tests {
     }
 
     #[test]
-    fn hdr_bleibt_zehn_bit_ausser_bei_sdr_oder_h264() {
+    fn hdr_stays_ten_bit_except_with_sdr_or_h264() {
         let mut i = info(1920, 1080);
         (i.pix_fmt, i.hdr, i.trc) = ("yuv420p10le".into(), "hdr10".into(), "smpte2084".into());
         assert!(deep_out(&video(""), &i) && !needs_cpu(&video(""), &i));
@@ -387,15 +387,15 @@ pub mod tests {
     }
 
     #[test]
-    fn farbtabelle_weiss_schwarz_und_grau() {
+    fn colour_table_white_black_and_grey() {
         for hlg in [false, true] {
-            let black = to_sdr([0.0; 3], hlg, &Umrechnung::default());
-            let white = to_sdr([if hlg { 0.75 } else { 0.5807 }; 3], hlg, &Umrechnung::default()); // 203 cd/m²
-            let peak = to_sdr([if hlg { 1.0 } else { 0.7518 }; 3], hlg, &Umrechnung::default()); // 1000 cd/m²
+            let black = to_sdr([0.0; 3], hlg, &Conversion::default());
+            let white = to_sdr([if hlg { 0.75 } else { 0.5807 }; 3], hlg, &Conversion::default()); // 203 cd/m²
+            let peak = to_sdr([if hlg { 1.0 } else { 0.7518 }; 3], hlg, &Conversion::default()); // 1000 cd/m²
             assert!(black.iter().all(|&v| v < 0.01));
             assert!(white.iter().all(|&v| (0.9..0.97).contains(&v)), "{white:?}");
             assert!(peak.iter().all(|&v| v > 0.99), "{peak:?}");
-            assert!((white[0] - white[1]).abs() < 0.005 && (white[1] - white[2]).abs() < 0.005); // Grau bleibt grau
+            assert!((white[0] - white[1]).abs() < 0.005 && (white[1] - white[2]).abs() < 0.005); // grey stays grey
         }
         assert_eq!(sdr_lut(false).lines().count(), 33 * 33 * 33 + 1);
     }

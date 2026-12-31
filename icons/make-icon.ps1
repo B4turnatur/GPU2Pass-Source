@@ -1,5 +1,5 @@
-# Erzeugt icons\icon.ico (16/24/32/48/64 als Bitmap, 256 als PNG) - nur mit Windows-Bordmitteln.
-# Aufruf:  powershell -ExecutionPolicy Bypass -File app\icons\make-icon.ps1
+# Creates icons\icon.ico (16/24/32/48/64 as bitmap, 256 as PNG), only with what Windows brings along.
+# Usage:  powershell -ExecutionPolicy Bypass -File icons\make-icon.ps1
 Add-Type -AssemblyName System.Drawing
 
 function New-IconBitmap([int]$s) {
@@ -9,7 +9,7 @@ function New-IconBitmap([int]$s) {
     $g.PixelOffsetMode = 'HighQuality'
     $g.Clear([System.Drawing.Color]::Transparent)
     $u = $s / 64.0
-    # Hintergrund: abgerundetes Quadrat
+    # Background: rounded square
     $r = 14 * $u; $d = 2 * $r; $m = 2 * $u; $w = $s - 2 * $m
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
     $path.AddArc($m, $m, $d, $d, 180, 90)
@@ -21,7 +21,7 @@ function New-IconBitmap([int]$s) {
     $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect,
         [System.Drawing.Color]::FromArgb(255, 34, 38, 46), [System.Drawing.Color]::FromArgb(255, 13, 14, 17), 90.0)
     $g.FillPath($bg, $path)
-    # Zwei Pfeile (zwei Durchgaenge)
+    # Two arrows (two passes)
     $c1 = [System.Drawing.Color]::FromArgb(255, 182, 240, 92)
     $c2 = [System.Drawing.Color]::FromArgb(255, 86, 200, 120)
     $fg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, $c1, $c2, 90.0)
@@ -52,7 +52,7 @@ function Get-DibBytes($bmp) {
             $bw.Write([byte]$p.B); $bw.Write([byte]$p.G); $bw.Write([byte]$p.R); $bw.Write([byte]$p.A)
         }
     }
-    $row = [int]([math]::Ceiling($s / 32.0) * 4)      # AND-Maske, alles 0 (Alpha regelt die Deckkraft)
+    $row = [int]([math]::Ceiling($s / 32.0) * 4)      # AND mask, all 0 (alpha controls the opacity)
     $bw.Write((New-Object byte[] ($row * $s)))
     $bw.Flush()
     return , $ms.ToArray()

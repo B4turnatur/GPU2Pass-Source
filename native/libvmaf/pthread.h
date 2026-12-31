@@ -1,5 +1,5 @@
-// Kleiner pthread-Ersatz fuer libvmaf unter Windows (nur was libvmaf benutzt), eigener Code, frei verwendbar (0BSD).
-// Ersetzt pthread-win32 (LGPL), damit nichts davon fest in g2pnv.exe steckt.
+// Small pthread replacement for libvmaf on Windows (only what libvmaf uses), our own code, free to use (0BSD).
+// Replaces pthread-win32 (LGPL), so that nothing of it is built into g2pnv.exe.
 #ifndef G2P_PTHREAD_H
 #define G2P_PTHREAD_H
 #ifdef DEVICE_CODE

@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-// CVVDP (ColorVideoVDP) on the card, for the live quality control and for tests. cvvdp.h starts these kernels, bauen.bat compiles them to PTX.
+// CVVDP (ColorVideoVDP) on the card, for the live quality control and for tests. cvvdp.h starts these kernels, build.bat compiles them to PTX.
 // Own code after the reference of the University of Cambridge (MIT, github.com/gfxdisp/ColorVideoVDP, version 0.5.9): same steps,
 // same constants. Pictures come straight from decoder or encoder, nothing leaves the card but the sums and one tiny picture.
 //

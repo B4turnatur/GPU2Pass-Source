@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 #include "cvvdp_csf.h"
-#include "cvvdp_ptx.h"  // cvvdp_ptx, made from cvvdp.cu by bauen.bat
+#include "cvvdp_ptx.h"  // cvvdp_ptx, made from cvvdp.cu by build.bat
 
 struct CvFirst {  // same in cvvdp.cu, as the two below
     unsigned long long ring[2], out, size[2];

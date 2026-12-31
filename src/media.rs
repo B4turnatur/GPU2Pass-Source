@@ -1,7 +1,7 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Hilfen fuer die Oberflaeche: schwarze Raender finden, Tonkurve, kleine Vorschaubilder.
+//! Helpers for the UI: find black borders, audio curve, small preview pictures.
 
 use crate::ff::{self, Ctx, Tools};
 use crate::filter::Crop;
@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-/// Schwarze Raender suchen: an mehreren Stellen messen, der groesste gefundene Ausschnitt zaehlt (dunkle Szenen
-/// wuerden sonst zu viel wegschneiden). Masse des aufrecht angezeigten Bildes; None = keine Raender.
+/// Look for black borders: measure at several places, the largest area found counts (dark scenes
+/// would otherwise cut away too much). In the dimensions of the picture as shown upright; None = no borders.
 pub fn detect_crop(tools: &Tools, ctx: &Ctx, src: &Path) -> Result<Option<Crop>, String> {
     let info = ff::probe(tools, Some(ctx), src)?;
     let (w, h) = info.upright();
@@ -46,7 +46,7 @@ pub fn detect_crop(tools: &Tools, ctx: &Ctx, src: &Path) -> Result<Option<Crop>,
     Ok(union(&boxes, w, h))
 }
 
-/// Letzter Messwert von cropdetect als [links, oben, rechts, unten]; ganz schwarze Bilder liefern nichts Brauchbares.
+/// Last measurement of cropdetect as [left, top, right, bottom]; completely black frames give nothing usable.
 fn last_box(text: &str) -> Option<[f64; 4]> {
     let get = |k: &str| text.lines().rev().find_map(|l| l.strip_prefix(&format!("lavfi.cropdetect.{k}="))?.trim().parse::<f64>().ok());
     let (x, y, w, h) = (get("x")?, get("y")?, get("w")?, get("h")?);
@@ -57,14 +57,14 @@ fn union(boxes: &[[f64; 4]], w: u32, h: u32) -> Option<Crop> {
     let b = boxes.iter().copied().reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])?;
     let c = Crop { x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] };
     let (x, y, cw, ch) = c.fit((w, h))?;
-    // ein paar Pixel sind Messrauschen; bleibt fast nichts uebrig, war das Bild nur dunkel
+    // a few pixels are measuring noise; if almost nothing is left, the picture was just dark
     if (w - cw) + (h - ch) < 8 || cw * 4 < w || ch * 4 < h {
         return None;
     }
     Some(Crop { x: x as f64, y: y as f64, w: cw as f64, h: ch as f64 })
 }
 
-/// Tonkurve der ersten Tonspur: etwa 2000 Spitzenwerte von 0 bis 1. Ohne Ton leer.
+/// Audio curve of the first audio track: about 2000 peak values from 0 to 1. Empty without audio.
 pub fn waveform(tools: &Tools, ctx: &Ctx, src: &Path) -> Result<Vec<f32>, String> {
     const POINTS: usize = 2000;
     const RATE: usize = 8000;
@@ -101,77 +101,78 @@ pub fn waveform(tools: &Tools, ctx: &Ctx, src: &Path) -> Result<Vec<f32>, String
     Ok(v)
 }
 
-/// Ein kleines Bild vom Schluesselbild vor `t`, so schnell wie es geht; `false` = hat nicht geklappt, den gewoehnlichen Weg nehmen.
-/// ffmpeg nimmt das erste Schluesselbild und hoert dann auf. `passthrough` und `low_delay` sind dafuer entscheidend: Sonst wirft es
-/// das Bild weg, weil es kurz vor `t` liegt, oder haelt es zurueck, bis das naechste kommt. Das kostete bis zu 300 MB Lesen fuer ein
-/// Bildchen, und Videos mit nur einem Schluesselbild lieferten gar keins. Bei MP4 und MKV steht alles Noetige im Kopf, das spart die Vorpruefung.
-pub fn schluesselbild(tools: &Tools, ctx: &Ctx, src: &Path, t: f64, hoehe: u32, ziel: &Path) -> bool {
-    let kopf = src.extension().is_some_and(|e| ["mp4", "mov", "m4v", "mkv", "webm"].iter().any(|k| e.eq_ignore_ascii_case(k)));
-    let (zeit, filter) = (format!("{t:.3}"), format!("scale=-2:{hoehe},format=yuvj420p"));
+/// A small picture from the key frame before `t`, as fast as possible; `false` = didn't work, take the ordinary way. ffmpeg takes the first key frame
+/// and then stops. `passthrough` and `low_delay` are decisive for that: otherwise it throws the picture away because it lies just before `t`, or
+/// holds it back until the next one comes. That cost up to 300 MB of reading for one small picture, and videos with a single key frame gave none at
+/// all. In MP4 and MKV everything needed is in the header, that saves the check beforehand.
+pub fn key_frame(tools: &Tools, ctx: &Ctx, src: &Path, t: f64, height: u32, target: &Path) -> bool {
+    let indexed = src.extension().is_some_and(|e| ["mp4", "mov", "m4v", "mkv", "webm"].iter().any(|k| e.eq_ignore_ascii_case(k)));
+    let (time, filter) = (format!("{t:.3}"), format!("scale=-2:{height},format=yuvj420p"));
     let mut a: Vec<&OsStr> = BASE_ARGS.iter().map(OsStr::new).collect();
     a.extend(["-nostdin", "-threads", "1", "-flags", "low_delay", "-noaccurate_seek", "-skip_frame", "nokey"].map(OsStr::new));
-    if kopf {
+    if indexed {
         a.extend(["-analyzeduration", "0", "-probesize", "100000"].map(OsStr::new));
     }
-    a.extend(["-ss", &zeit, "-i"].map(OsStr::new));
+    a.extend(["-ss", &time, "-i"].map(OsStr::new));
     a.push(src.as_os_str());
     a.extend(["-map", "0:V:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough", "-frames:v", "1", "-update", "1", "-vf", &filter, "-c:v", "mjpeg", "-q:v", "5"].map(OsStr::new));
-    a.push(ziel.as_os_str());
-    crate::kurz::starte(Some(ctx), &tools.ffmpeg, &a, ff::prio()) && ziel.is_file()
+    a.push(target.as_os_str());
+    crate::quick_run::start(Some(ctx), &tools.ffmpeg, &a, ff::prio()) && target.is_file()
 }
 
-/// Nichts darauf zu sehen, meist Schwarz am Anfang: Dann war das Schluesselbild davor zu weit weg. So klein ist kein anderes Vorschaubild.
-pub fn einfarbig(bild: &Path) -> bool {
-    bild.metadata().is_ok_and(|m| m.len() < 1000)
+/// Nothing to see on it, usually black at the start: then the key frame before it was too far away. No other preview picture is this small.
+pub fn single_colour(picture: &Path) -> bool {
+    picture.metadata().is_ok_and(|m| m.len() < 1000)
 }
 
-/// Zeigt eine Bilderreihe (fast) immer dasselbe?
-fn standbild(reihe: &[PathBuf]) -> bool {
-    let b: Vec<_> = reihe.iter().map(|p| std::fs::read(p).unwrap_or_default()).collect();
+/// Does a series of pictures (almost) always show the same thing?
+fn is_still(series: &[PathBuf]) -> bool {
+    let b: Vec<_> = series.iter().map(|p| std::fs::read(p).unwrap_or_default()).collect();
     b.len() >= 5 && (1..b.len()).filter(|&n| !b[n].is_empty() && b[n] == b[n - 1]).count() + 3 > b.len()
 }
 
-/// Hat ein Video kaum Schluesselbilder, waere eine Reihe aus `schluesselbild` ein Standbild. Dann einmal ganz durchlaufen und die Bilder
-/// dabei einsammeln; jedes einzeln zu suchen hiesse, jedes Mal von vorn zu entschluesseln. Steht das Bild im Video wirklich still, bleibt es dabei.
-pub fn beweglich(tools: &Tools, ctx: &Ctx, src: &Path, end: f64, hoehe: u32, reihe: &[PathBuf]) -> Result<(), String> {
-    if !standbild(reihe) {
+/// If a video has hardly any key frames, a series from `key_frame` would be a still picture. Then run through once and collect the pictures on the
+/// way; looking for each one on its own would mean decoding from the start every time. If the picture in the video really stands still, it stays that
+/// way.
+pub fn moving_series(tools: &Tools, ctx: &Ctx, src: &Path, end: f64, height: u32, series: &[PathBuf]) -> Result<(), String> {
+    if !is_still(series) {
         return Ok(());
     }
-    let mut c = ff::cmd(&tools.ffprobe); // Wo liegt das letzte Schluesselbild vor der Stelle bei 90 %?
+    let mut c = ff::cmd(&tools.ffprobe); // Where is the last key frame before the 90 % mark?
     c.args(["-v", "error", "-select_streams", "V:0", "-read_intervals", &format!("{:.3}%+#1", end * 0.9), "-show_entries", "packet=pts_time", "-of", "csv=p=0"]).arg(src);
-    let letztes = ff::run(Some(ctx), c)?.stdout.lines().find_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok());
-    if letztes.is_none_or(|t| t > end * 0.75) {
+    let last_key = ff::run(Some(ctx), c)?.stdout.lines().find_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok());
+    if last_key.is_none_or(|t| t > end * 0.75) {
         return Ok(());
     }
-    let (tmp, n) = (Scratch::new()?, reihe.len());
+    let (tmp, n) = (Scratch::new()?, series.len());
     let mut c = ff::cmd(&tools.ffmpeg);
     c.args(BASE_ARGS).args(["-threads", "8"]).arg("-i").arg(src).args(["-map", "0:V:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough", "-frames:v", &n.to_string()]);
-    c.args(["-vf", &format!("select='gte(t-start_t,(selected_n+0.5)*{:.6})',scale=-2:{hoehe},format=yuvj420p", end / n as f64), "-c:v", "mjpeg", "-q:v", "5", "-start_number", "0"]).arg(tmp.0.join("%03d.jpg"));
+    c.args(["-vf", &format!("select='gte(t-start_t,(selected_n+0.5)*{:.6})',scale=-2:{height},format=yuvj420p", end / n as f64), "-c:v", "mjpeg", "-q:v", "5", "-start_number", "0"]).arg(tmp.0.join("%03d.jpg"));
     let r = ff::run(Some(ctx), c);
     if ctx.cancelled() {
-        for p in &reihe[1..] {
-            let _ = std::fs::remove_file(p); // sonst gaelte das Standbild beim naechsten Mal als fertig
+        for p in &series[1..] {
+            let _ = std::fs::remove_file(p); // otherwise the still picture would count as finished next time
         }
     }
     r?;
-    for (k, ziel) in reihe.iter().enumerate() {
-        let neu = tmp.0.join(format!("{k:03}.jpg"));
-        if neu.is_file() {
-            finish_file(&neu, ziel)?;
+    for (k, target) in series.iter().enumerate() {
+        let new = tmp.0.join(format!("{k:03}.jpg"));
+        if new.is_file() {
+            finish_file(&new, target)?;
         }
     }
     Ok(())
 }
 
-/// `n` kleine Bilder, gleichmaessig ueber die Datei verteilt (Mitte jedes Abschnitts), 120 Pixel hoch.
+/// `n` small pictures, spread evenly over the file (middle of each section), 120 pixels high.
 pub fn thumbs(tools: &Tools, ctx: &Ctx, src: &Path, n: usize) -> Result<Vec<PathBuf>, String> {
-    Ok(bilder_in(tools, ctx, src, n, None)?.0)
+    Ok(pictures_in(tools, ctx, src, n, None)?.0)
 }
 
-/// Ohne `genau` kleine Bilder vom Keyframe davor. Die Laenge fehlt, wenn alles schon im Zwischenspeicher lag.
-fn bilder_in(tools: &Tools, ctx: &Ctx, src: &Path, n: usize, genau: Option<u32>) -> Result<(Vec<PathBuf>, Option<f64>), String> {
+/// Without `exact_height` small pictures from the key frame before. The length is missing if everything was already cached.
+fn pictures_in(tools: &Tools, ctx: &Ctx, src: &Path, n: usize, exact_height: Option<u32>) -> Result<(Vec<PathBuf>, Option<f64>), String> {
     let n = n.clamp(1, 200);
-    let dir = cached(src, &genau.map_or(format!("bilder1-{n}"), |h| format!("bilder1-{n}-{h}")), "thumbs")?;
+    let dir = cached(src, &exact_height.map_or(format!("bilder1-{n}"), |h| format!("bilder1-{n}-{h}")), "thumbs")?;
     let file = |k: usize| dir.join(format!("{k:03}.jpg"));
     let all = || (0..n).map(file).collect::<Vec<_>>();
     if all().iter().all(|f| f.is_file()) {
@@ -179,14 +180,14 @@ fn bilder_in(tools: &Tools, ctx: &Ctx, src: &Path, n: usize, genau: Option<u32>)
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let tmp = Scratch::new()?;
-    if n == 1 && genau.is_none() {
-        // Das Bild fuer die Liste: Die ungefaehre Mitte genuegt, das genaue Ende braucht dafuer niemand
-        let d = match crate::mediathek::bekannt(src).and_then(|v| v["duration"].as_f64()) {
+    if n == 1 && exact_height.is_none() {
+        // The picture for the list: roughly the middle is enough, nobody needs the exact end for that
+        let d = match crate::library::known(src).and_then(|v| v["duration"].as_f64()) {
             Some(d) => d,
             None => ff::probe(tools, Some(ctx), src)?.duration,
         };
         let part = tmp.0.join("000.jpg");
-        if schluesselbild(tools, ctx, src, d / 2.0, 120, &part) && !einfarbig(&part) {
+        if key_frame(tools, ctx, src, d / 2.0, 120, &part) && !single_colour(&part) {
             finish_file(&part, &file(0))?;
             return Ok((all(), None));
         }
@@ -197,55 +198,55 @@ fn bilder_in(tools: &Tools, ctx: &Ctx, src: &Path, n: usize, genau: Option<u32>)
     }
     .max(0.001);
     let failed: Mutex<Option<String>> = Mutex::new(None);
-    let lauf = |welche: Vec<usize>, exakt: bool| std::thread::scope(|s| {
-        let schlange = std::sync::Arc::new(Mutex::new(welche.into_iter()));
-        for _ in 0..n.min(if exakt { 6 } else { 8 }) {
-            let (schlange, failed, file, tmp) = (schlange.clone(), &failed, &file, &tmp);
+    let run = |which: Vec<usize>, precise: bool| std::thread::scope(|s| {
+        let waiting = std::sync::Arc::new(Mutex::new(which.into_iter()));
+        for _ in 0..n.min(if precise { 6 } else { 8 }) {
+            let (waiting, failed, file, tmp) = (waiting.clone(), &failed, &file, &tmp);
             s.spawn(move || loop {
-                let Some(k) = schlange.lock().unwrap().next().filter(|_| !ctx.cancelled()) else { return };
+                let Some(k) = waiting.lock().unwrap().next().filter(|_| !ctx.cancelled()) else { return };
                 let part = tmp.0.join(format!("{k:03}.jpg"));
                 let t = end * (k as f64 + 0.5) / n as f64;
-                if !exakt && schluesselbild(tools, ctx, src, t, 120, &part) && finish_file(&part, &file(k)).is_ok() {
+                if !precise && key_frame(tools, ctx, src, t, 120, &part) && finish_file(&part, &file(k)).is_ok() {
                     continue;
                 }
                 let shot = |exact: bool| {
                     let mut c = ff::cmd(&tools.ffmpeg);
                     c.args(BASE_ARGS).args(["-threads", "2"]);
                     if !exact {
-                        c.args(["-noaccurate_seek", "-skip_frame", "nokey"]); // das Keyframe davor genuegt und geht viel schneller
+                        c.args(["-noaccurate_seek", "-skip_frame", "nokey"]); // the key frame before it is enough and much faster
                     }
                     c.args(["-ss", &format!("{t:.3}")]).arg("-i").arg(src);
                     c.args(["-map", "0:V:0", "-an", "-sn", "-dn", "-frames:v", "1", "-update", "1"]);
-                    c.args(["-vf", &format!("scale=-2:{},format=yuvj420p", genau.unwrap_or(120)), "-c:v", "mjpeg", "-q:v", if genau.is_some() { "2" } else { "5" }]).arg(&part);
+                    c.args(["-vf", &format!("scale=-2:{},format=yuvj420p", exact_height.unwrap_or(120)), "-c:v", "mjpeg", "-q:v", if exact_height.is_some() { "2" } else { "5" }]).arg(&part);
                     ff::run(Some(ctx), c).and_then(|_| if part.is_file() { finish_file(&part, &file(k)) } else { Err("An dieser Stelle gibt es kein Bild.".into()) })
                 };
-                if let Err(e) = if exakt { shot(true).or_else(|_| shot(false)) } else { shot(false).or_else(|_| shot(true)) } {
+                if let Err(e) = if precise { shot(true).or_else(|_| shot(false)) } else { shot(false).or_else(|_| shot(true)) } {
                     *failed.lock().unwrap() = Some(e);
                 }
             });
         }
     });
-    let fehlt = (0..n).filter(|&k| !file(k).is_file()).collect();
-    if genau.is_some() || n == 1 {
-        lauf(fehlt, true); // ein einzelnes Bild kommt hier nur an, wenn der schnelle Weg oben nichts Brauchbares fand
+    let missing = (0..n).filter(|&k| !file(k).is_file()).collect();
+    if exact_height.is_some() || n == 1 {
+        run(missing, true); // a single picture only gets here if the fast way above found nothing usable
     } else {
-        lauf(fehlt, false);
-        if let Err(e) = beweglich(tools, ctx, src, end, 120, &all()) {
+        run(missing, false);
+        if let Err(e) = moving_series(tools, ctx, src, end, 120, &all()) {
             *failed.lock().unwrap() = Some(e);
         }
     }
     let ok: Vec<PathBuf> = all().into_iter().filter(|f| f.is_file()).collect();
     if ok.is_empty() && ctx.cancelled() {
-        return Err(ff::CANCELLED.into()); // vor dem ersten Bild abgebrochen, dann gibt es auch keinen Fehlertext
+        return Err(ff::CANCELLED.into()); // cancelled before the first picture, then there is no error text either
     }
     match failed.into_inner().unwrap() {
         Some(e) if ok.is_empty() || ctx.cancelled() => Err(e),
-        // einzelne Luecken mit dem Nachbarbild fuellen, damit es immer n Bilder sind
+        // fill single gaps with the neighbouring picture, so that there are always n pictures
         _ => Ok((all().into_iter().enumerate().map(|(k, f)| if f.is_file() { f } else { ok[(k * ok.len() / n).min(ok.len() - 1)].clone() }).collect(), Some(end))),
     }
 }
 
-/// Name im Zwischenspeicher, haengt an Pfad, Groesse und Aenderungszeit der Quelle.
+/// Name in the cache, depends on path, size and modification time of the source.
 pub(crate) fn cached(src: &Path, what: &str, ext: &str) -> Result<PathBuf, String> {
     let mut h = src_hasher(src)?;
     what.hash(&mut h);
@@ -253,7 +254,7 @@ pub(crate) fn cached(src: &Path, what: &str, ext: &str) -> Result<PathBuf, Strin
     Ok(proxy_dir().join(format!("{:016x}.{ext}", h.finish())))
 }
 
-/// Kleine Textdatei schreiben (Einstellungen, Warteschlange). Die alte bleibt, bis die neue vollstaendig ist.
+/// Write a small text file (settings, queue). The old one stays until the new one is complete.
 pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
     if ff::VIDEO_EXT.contains(&crate::jobs::ext_of(path).as_str()) {
         return Err("Eine Videodatei wird nicht mit Text überschrieben.".into());
@@ -279,7 +280,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn raender_nur_wenn_es_wirklich_welche_sind() {
+    fn borders_only_if_there_really_are_some() {
         let full = [0.0, 0.0, 1280.0, 720.0];
         let film = [0.0, 92.0, 1280.0, 628.0];
         assert_eq!(union(&[film, film], 1280, 720), Some(Crop { x: 0.0, y: 92.0, w: 1280.0, h: 536.0 }));
@@ -289,28 +290,28 @@ mod tests {
         assert_eq!(last_box("lavfi.cropdetect.x=4\nlavfi.cropdetect.y=0\nlavfi.cropdetect.w=-8\nlavfi.cropdetect.h=2\n"), None);
     }
 
-    /// Nur ein Schluesselbild ganz am Anfang, und das ist schwarz: Das Listenbild zeigt trotzdem etwas, die Reihe bewegt sich.
+    /// Only one key frame right at the start, and that one is black: the list picture still shows something, the series moves.
     #[test]
-    fn bilder_auch_mit_nur_einem_schluesselbild() {
+    fn pictures_even_with_a_single_key_frame() {
         let Some((tools, d, _)) = crate::jobs::tests::clip("mreihe") else { return };
         let src = d.join("ein Schlüsselbild.mkv");
         let mut c = ff::cmd(&tools.ffmpeg);
         c.args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4", "-vf", "fade=in:d=0.5", "-c:v", "mpeg4", "-g", "600", "-sc_threshold", "1000000000", "-bf", "0"]).arg(&src);
         ff::run(None, c).unwrap();
         let ctx = Ctx::default();
-        let eins = thumbs(&tools, &ctx, &src, 1).unwrap();
-        assert!(eins.len() == 1 && !einfarbig(&eins[0]));
+        let one = thumbs(&tools, &ctx, &src, 1).unwrap();
+        assert!(one.len() == 1 && !single_colour(&one[0]));
         let r = thumbs(&tools, &ctx, &src, 12).unwrap();
-        assert!(r.len() == 12 && !standbild(&r) && r.windows(2).all(|p| std::fs::read(&p[0]).unwrap() != std::fs::read(&p[1]).unwrap()) && r.iter().all(|p| p.is_file()));
+        assert!(r.len() == 12 && !is_still(&r) && r.windows(2).all(|p| std::fs::read(&p[0]).unwrap() != std::fs::read(&p[1]).unwrap()) && r.iter().all(|p| p.is_file()));
         assert_eq!(thumbs(&tools, &ctx, &src, 12).unwrap(), r, "beim zweiten Mal aus dem Zwischenspeicher");
-        for p in [&eins[0], &r[0]] {
+        for p in [&one[0], &r[0]] {
             std::fs::remove_dir_all(p.parent().unwrap()).unwrap();
         }
         std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
-    fn text_schreiben_und_lesen() {
+    fn text_is_written_and_read() {
         let p = std::env::temp_dir().join(format!("g2p-text-{} ü.json", std::process::id()));
         write_text(&p, "{\"a\":\"ü\"}").unwrap();
         write_text(&p, "{}").unwrap();
@@ -319,9 +320,9 @@ mod tests {
         std::fs::remove_file(p).unwrap();
     }
 
-    /// Schnell eine andere Datei angeklickt: der Abbruch kann jederzeit kommen, auch bevor das erste Bild geholt wird.
+    /// Quickly clicked on another file: cancelling can come at any time, even before the first picture is fetched.
     #[test]
-    fn vorschaubilder_vertragen_abbruch_zu_jeder_zeit() {
+    fn preview_pictures_survive_cancelling_at_any_time() {
         let Some((tools, d, src)) = crate::jobs::tests::clip("bilder") else { return };
         for ms in (0..400).step_by(12) {
             let ctx = Ctx::default();

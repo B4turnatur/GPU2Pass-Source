@@ -1,7 +1,7 @@
 # GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 # SPDX-License-Identifier: GPL-3.0-only
 # Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-# Packs the portable version into dist\GPU2Pass-Open-<version>-portable.zip. Run bauen.ps1 first.
+# Packs the portable version into dist\GPU2Pass-Open-<version>-portable.zip. Run build.ps1 first.
 #   powershell -ExecutionPolicy Bypass -File portable.ps1 [-Ffmpeg C:\ffmpeg-frei\bin]
 # ffmpeg.exe has to be a build that may be passed on (no --enable-nonfree), with libvmaf_cuda.
 param([string]$Ffmpeg = 'C:\ffmpeg-frei\bin')

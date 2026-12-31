@@ -1,8 +1,8 @@
 # GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 # SPDX-License-Identifier: GPL-3.0-only
 # Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-"""Passt libvmaf an: eigener kleiner pthread-Ersatz statt pthread-win32 (LGPL), clang-Kerne ohne CUDA-Toolkit.
-Aufruf: python vmaf-anpassen.py <vmaf-Ordner>   (einmalig, prueft die Fundstellen)"""
+"""Adapts libvmaf: our own small pthread replacement instead of pthread-win32 (LGPL), clang kernels without the CUDA toolkit.
+Usage: python adapt.py <vmaf folder>   (once, fails if a place it changes isn't found)"""
 import re,sys,pathlib
 R=pathlib.Path(sys.argv[1])/"libvmaf"
 m=R/"meson.build";s=m.read_text(encoding="utf8")

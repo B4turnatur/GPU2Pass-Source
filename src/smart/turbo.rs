@@ -1,135 +1,134 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Turbo (3.0): ein einziger Durchgang statt Szenensuche + Proben + Nachbessern.
-//! Das Video wird in gleich lange Stücke geteilt, neun davon laufen gleichzeitig (3 Prozesse g2pnv zu je 3 Aufträgen).
-//! g2pnv misst jedes fertige Bild sofort mit VMAF und stellt die Qualitätsstufe des laufenden Encoders nach.
-//! Nur Stücke, die das Ziel trotzdem verfehlen, werden noch einmal mit höherem Ziel encodiert.
-//! Jeder Fehler führt zurück auf den Ablauf von Smart 2.5.
+//! Turbo: a single pass instead of scene search + probes + corrections.
+//! The video is split into pieces of equal length, nine of them run at the same time (3 processes of g2pnv with 3 jobs each).
+//! g2pnv scores every finished frame right away and adjusts the quality level of the running encoder.
+//! Only pieces that still miss the target are encoded once more with a plan for the weak parts.
 use super::adaptive::Outcome;
-use super::werk::{self, Anteil, Bedarf, PROCS, TOT};
+use super::pool::{self, PoolShare, Demand, PROCS, DEAD};
 use super::*;
 use crate::jobs::Job;
 
-const JOBS: usize = 3; // Aufträge je Prozess
-/// Grafikspeicher in GiB: je Prozess, je Auftrag und je Auftrag und Million Bildpunkte. VRAM_SPARE bleibt für Windows frei.
+const JOBS: usize = 3; // jobs per process
+/// Graphics memory in GiB: per process, per job, and per job and million pixels. VRAM_SPARE stays free for Windows.
 const VRAM_PROC: f64 = 0.22;
 const VRAM_JOB: f64 = 0.2;
 const VRAM_PIXEL: f64 = 0.165;
-/// So viel mehr Grafikspeicher je Bild braucht 10 Bit. Die Bildprüfung rechnet auch dann in 8 Bit (gemessen: 1,4 bei 4K, 1,6 bei 1440p).
-const ZEHN: f64 = 1.7;
+/// 10 bit needs this much more graphics memory per frame. The frame check still works in 8 bit then (measured: 1.4 at 4K, 1.6 at 1440p).
+const TEN_BIT: f64 = 1.7;
 const VRAM_SPARE: f64 = 0.5;
-/// Größte Kantenlänge, die NVDEC und NVENC annehmen (8K).
+/// Longest edge that NVDEC and NVENC accept (8K).
 const MOST: u32 = 8192;
-/// Mehr Bildpunkte als das gilt als 4K.
+/// More pixels than this count as 4K.
 const UHD: f64 = 5.0e6;
-/// Bis zu so vielen Bildpunkten je Sekunde (bei zehnfacher Geschwindigkeit) reicht der Encoder für P2, darüber P1.
+/// Up to this many pixels per second (at ten times the speed) the encoder is fast enough for P2, above that P1.
 const P2_LIMIT: f64 = 2.3e9;
-/// Zwischen dieser Grenze und P2_LIMIT ist P2 allein knapp zu langsam: jedes dritte Stück läuft mit P1.
+/// Between this limit and P2_LIMIT P2 alone is slightly too slow: every third piece runs with P1.
 const P2_ONLY: f64 = 2.0e9;
-/// HEVC und H.264: bis hierhin (z. B. 1080p60) P2, darüber P1. P4 wäre 3–8 % kleiner, schafft aber nur 6–8×.
+/// HEVC and H.264: up to here (e.g. 1080p60) P2, above that P1. P4 would be 3–8 % smaller but only reaches 6–8×.
 const P2_LIMIT_HEVC: f64 = 1.3e9;
-/// Ab hier reicht der Video-Dekoder der Karte allein nicht: je Prozess ein Auftrag dekodiert auf der CPU.
+/// From here on the video decoder of the card alone isn't enough: one job per process decodes on the CPU.
 const CPU_DECODE_FROM: f64 = 2.0e9;
-/// Feste Größe: höchstens so viele Runden, und mit dieser Qualität geht es los, wenn nichts vorgegeben ist.
-const RUNDEN: usize = 5;
-const ANFANG: f64 = 88.0;
+/// Fixed size: at most this many rounds, and it starts with this quality if nothing is given.
+const ROUNDS: usize = 5;
+const START_GOAL: f64 = 88.0;
 
-/// Werte des Reglers in g2pnv, abgestimmt auf Spiel- und Naturaufnahmen bei Ziel 90, 93 und 95 in allen drei Formaten.
-/// `delay`/`wait`: wie schnell er vom Ergebnis erfährt · `cap`: ruhige Bilder zählen höchstens so viel über dem Ziel · `carry`: so viel
-/// höher zielt er, um Rückstand aufzuholen · `again`: so oft darf ein Stück mit falscher Startstufe gleich neu beginnen.
-const REGLER: [(&str, f64); 7] = [("dip", 0.0), ("win_fast", 10.0), ("wait", 3.0), ("delay", 5.0), ("cap", 3.0), ("carry", 2.0), ("again", 2.0)];
+/// Values of the controller in g2pnv, tuned on game and nature recordings at targets 90, 93 and 95 in all three formats.
+/// `delay`/`wait`: how soon it learns the result · `cap`: calm frames count at most this much above the target · `carry`: it aims this much
+/// higher to catch up · `again`: a piece with a wrong starting level may start over right away this many times.
+const CONTROLLER: [(&str, f64); 7] = [("dip", 0.0), ("win_fast", 10.0), ("wait", 3.0), ("delay", 5.0), ("cap", 3.0), ("carry", 2.0), ("again", 2.0)];
 
-/// SSIMULACRA 2 und CVVDP vergleichen nur jedes dritte Bild, CVVDP bei sehr vielen Bildern je Sekunde noch weniger (bewertet wird immer eine
-/// Viertelsekunde). Der Abstand muss ungerade sein: NVENC macht jedes zweite und vierte Bild besser, bei geradem Abstand liegt die Note
-/// daneben, bei SSIMULACRA 2 um bis zu elf Punkte.
-pub(super) fn abstand(art: Messart, fps: f64) -> usize {
-    match art {
-        Messart::Cvvdp if fps > 130.0 => 7,
-        Messart::Cvvdp if fps > 75.0 => 5,
+/// SSIMULACRA 2 and CVVDP only compare every third frame, CVVDP even fewer at very high frame rates (each score always covers a
+/// quarter of a second). The distance has to be odd: NVENC makes every second and fourth frame better, with an even distance the score
+/// is off, for SSIMULACRA 2 by up to eleven points.
+pub(super) fn spacing(metric: Metric, fps: f64) -> usize {
+    match metric {
+        Metric::Cvvdp if fps > 130.0 => 7,
+        Metric::Cvvdp if fps > 75.0 => 5,
         _ => 3,
     }
 }
 
-/// Kann der Turbo dieses Video so messen? Sonst misst er mit VMAF.
-pub(super) fn misst(art: Messart, hdr: bool, fps: f64) -> bool {
-    match art {
-        Messart::Ssimu2 => !hdr,
-        Messart::Cvvdp => fps <= 245.0, // Zeiten in MKV sind auf Millisekunden gerundet
+/// Can Turbo measure this video this way? Otherwise it measures with VMAF.
+pub(super) fn can_measure(metric: Metric, hdr: bool, fps: f64) -> bool {
+    match metric {
+        Metric::Ssimu2 => !hdr,
+        Metric::Cvvdp => fps <= 245.0, // times in MKV are rounded to milliseconds
     }
 }
 
-/// Punkte je Stufe und Stufe für die übliche Note (gemessen an fünf Clips, Spiele reagieren stärker als Filme)
-fn werte(art: Messart, codec: &str) -> (f64, f64) {
-    match (art, codec) {
-        (Messart::Ssimu2, "hevc") => (2.5, 32.0),
-        (Messart::Ssimu2, "h264") => (2.7, 31.0),
-        (Messart::Ssimu2, _) => (2.0, 39.5),
-        (Messart::Cvvdp, "hevc") => (0.05, 32.0),
-        (Messart::Cvvdp, "h264") => (0.058, 32.0),
-        (Messart::Cvvdp, _) => (0.038, 40.0),
+/// Points per level, and level for the usual score (measured on five clips, games react more strongly than films)
+fn metric_values(metric: Metric, codec: &str) -> (f64, f64) {
+    match (metric, codec) {
+        (Metric::Ssimu2, "hevc") => (2.5, 32.0),
+        (Metric::Ssimu2, "h264") => (2.7, 31.0),
+        (Metric::Ssimu2, _) => (2.0, 39.5),
+        (Metric::Cvvdp, "hevc") => (0.05, 32.0),
+        (Metric::Cvvdp, "h264") => (0.058, 32.0),
+        (Metric::Cvvdp, _) => (0.038, 40.0),
     }
 }
 
-/// Übliche Note, wenn der Auftrag keine nennt. Bei CVVDP sind die Dateien damit ungefähr so groß wie mit VMAF 93, und zwar bei Spielen
-/// und Filmen: Fünf Clips in drei Formaten kamen mit VMAF 93 alle auf 9,61 bis 9,70. Der Regler
-/// landet etwas über dem Ziel, deshalb 9,55.
-fn ueblich(art: Messart) -> f64 {
-    if art == Messart::Cvvdp { 9.55 } else { 60.0 }
+/// Usual score if the job doesn't name one. With CVVDP the files are about as large as with VMAF 93 then, for games
+/// and films alike: five clips in three formats all reached 9.61 to 9.70 with VMAF 93. The controller
+/// lands slightly above the target, hence 9.55.
+fn usual_score(metric: Metric) -> f64 {
+    if metric == Metric::Cvvdp { 9.55 } else { 60.0 }
 }
 
-pub(super) fn skala(art: Messart, codec: &str, ziel: f64) -> super::Skala {
-    let ziel = match art {
-        _ if ziel <= 0.0 || ziel.is_nan() => ueblich(art),
-        Messart::Ssimu2 => ziel.clamp(30.0, 95.0),
-        Messart::Cvvdp => ziel.clamp(8.0, 9.95),
+pub(super) fn scale(metric: Metric, codec: &str, target: f64) -> super::Scale {
+    let target = match metric {
+        _ if target <= 0.0 || target.is_nan() => usual_score(metric),
+        Metric::Ssimu2 => target.clamp(30.0, 95.0),
+        Metric::Cvvdp => target.clamp(8.0, 9.95),
     };
-    super::Skala { art, ziel, punkt: werte(art, codec).0 / Format::of(codec, 1.0, 1.0).slope }
+    super::Scale { metric, target, per_vmaf: metric_values(metric, codec).0 / Format::of(codec, 1.0, 1.0).slope }
 }
 
-/// CVVDP rechnet mit einem Bildschirm aus doppelter Bildhöhe Abstand. Bildpunkte je Grad wie bei „standard_fhd“ und „standard_4k“ der
-/// Vorlage, dazwischen anteilig. Es zählt die kürzere Kante, ein Hochkantvideo mit 1080×1920 ist kein 4K.
-fn je_grad(w: u32, h: u32) -> f64 {
+/// CVVDP assumes a display seen from twice the picture height. Pixels per degree as in "standard_fhd" and "standard_4k" of the
+/// reference, in between proportionally. The shorter edge counts, a portrait video with 1080×1920 isn't 4K.
+fn per_degree(w: u32, h: u32) -> f64 {
     37.843 + (75.402 - 37.843) * ((w.min(h) as f64 - 1080.0) / 1080.0).clamp(0.0, 1.0)
 }
 
-/// Ruhige Stellen bevorzugen: Je Verdopplung der Bewegung darf ein Bild so viele VMAF-Punkte schwächer sein, je Halbierung muss es besser
-/// sein, höchstens so viele. Im ersten Blindtest gewann es 17 zu 0 gegen gleichmäßige Qualität, mit neuen
-/// Clips war kein Vorteil zu sehen. Deshalb nur ein Schalter.
-const RUHE: (f64, f64) = (4.0, 7.0);
-/// Mehr VMAF als das wird nie verlangt, stehende Bilder verschlängen sonst beliebig viele Daten. Mit 97 wurde ein Clip 26 % größer.
-const RUHE_DECKEL: f64 = 96.0;
-/// So viel weniger als aus der Bewegung gerechnet darf das Ziel im Schnitt steigen, damit die Dateien so groß bleiben wie ohne (gemessen).
-const RUHE_ABZUG: f64 = 0.8;
+/// Prefer calm parts: per doubling of the motion a frame may be this many VMAF points weaker, per halving it has to be better,
+/// at most by the second value. In the first blind test it won 17 to 0 against even quality, with new
+/// clips there was no advantage. That is why it is only a switch.
+const CALM: (f64, f64) = (4.0, 7.0);
+/// More VMAF than this is never asked for, still pictures would otherwise swallow any amount of data. With 97 one clip got 26 % larger.
+const CALM_CEILING: f64 = 96.0;
+/// The target may rise on average by this much less than the motion would suggest, so that files stay as large as without (measured).
+const CALM_DISCOUNT: f64 = 0.8;
 
-/// Was die Bewegung im Schnitt ausmacht. Eine Stelle mit viel Abzug kostet mehr Daten, als eine mit gleich viel Zuschlag spart, deshalb nicht
-/// der einfache Mittelwert: Ein VMAF-Punkt sind rund 10 % Daten.
-fn ausgleich(zuschlaege: &[f64]) -> f64 {
-    let n = zuschlaege.len().max(1) as f64;
-    -10.0 * (zuschlaege.iter().map(|b| (-0.1 * b).exp()).sum::<f64>() / n).ln() - RUHE_ABZUG
+/// What the motion amounts to on average. A part with a large deduction costs more data than one with the same bonus saves, so it is not
+/// the simple mean: one VMAF point is about 10 % of the data.
+fn balance(bonuses: &[f64]) -> f64 {
+    let n = bonuses.len().max(1) as f64;
+    -10.0 * (bonuses.iter().map(|b| (-0.1 * b).exp()).sum::<f64>() / n).ln() - CALM_DISCOUNT
 }
 
-/// Was sich je Ausgabeformat unterscheidet.
+/// What differs per output format.
 struct Format {
-    /// VMAF-Verlust je Stufe rund um das Ziel (gemessen)
+    /// VMAF loss per level around the target (measured)
     slope: f64,
-    /// Startstufe für Ziel 93 (gemessen, 4K verträgt mehr; zu niedrig verschenkt am Anfang jedes Stücks Bits) und größte erlaubte Stufe
+    /// Starting level for target 93 (measured, 4K takes more; too low wastes bits at the start of every piece) and highest level allowed
     start: f64,
     top: f64,
-    /// Level wie in nvEncodeAPI.h (0 = automatisch), HEVC-Tier, Obergrenze der Bitrate (bit/s)
+    /// Level as in nvEncodeAPI.h (0 = automatic), HEVC tier, upper limit of the bitrate (bit/s)
     level: u32,
     tier: u32,
     maxrate: f64,
-    /// So viel schwächer (VMAF) sind die ersten Bilder eines Stücks von Natur aus. Der Regler nimmt sie nicht als Maß, sonst wird die Datei
-    /// bei kurzen, ruhigen Videos bis zu ein Fünftel größer
+    /// The first frames of a piece are naturally this much weaker (VMAF). The controller doesn't go by them, otherwise the file
+    /// gets up to a fifth larger with short, calm videos
     ease: f64,
-    /// drei B-Bilder: bei AV1 kleiner, bei HEVC und H.264 nur langsamer
+    /// three B-frames: smaller with AV1, only slower with HEVC and H.264
     b3: bool,
 }
 
 impl Format {
-    /// `rate` = Bildpunkte je Sekunde. H.264/HEVC bekommen ein festes, möglichst kleines Level: Bei „automatisch“ leitet NVENC
-    /// es aus der hohen Obergrenze ab (6.1/6.2) und viele Fernseher und Handys spielen die Datei dann nicht.
+    /// `rate` = pixels per second. H.264/HEVC get a fixed level that is as low as possible: with "automatic" NVENC derives
+    /// it from the high upper limit (6.1/6.2), and many TVs and phones don't play the file then.
     fn of(codec: &str, pixels: f64, rate: f64) -> Format {
         let uhd = pixels > UHD;
         match codec {
@@ -142,9 +141,9 @@ impl Format {
                 Format { slope: 1.5, start: if uhd { 34.0 } else { 30.0 }, top: 45.0, level, tier: 1, maxrate, ease: 3.0, b3: false }
             }
             "h264" => {
-                let blocks = rate / 256.0 * 1.01; // Makroblöcke je Sekunde, 1080 wird auf 1088 aufgerundet
+                let blocks = rate / 256.0 * 1.01; // macroblocks per second, 1080 is rounded up to 1088
                 let (level, maxrate) = match () {
-                    _ if pixels <= 2_228_224.0 && blocks <= 522_240.0 => (42, 62.5e6), // 4.2: bis 1080p60
+                    _ if pixels <= 2_228_224.0 && blocks <= 522_240.0 => (42, 62.5e6), // 4.2: up to 1080p60
                     _ if pixels <= 9_437_184.0 && blocks <= 983_040.0 => (51, 300e6),
                     _ if pixels <= 9_437_184.0 && blocks <= 2_073_600.0 => (52, 300e6),
                     _ => (0, 800e6),
@@ -156,12 +155,12 @@ impl Format {
     }
 }
 
-/// Höchste Stufe bei fester Größe. Bei wenig Platz muss der Encoder weiter herunter als bei einer Zielqualität.
-fn hoechste(codec: &str) -> f64 {
+/// Highest level with a fixed size. With little space the encoder has to go lower than with a quality target.
+fn highest_level(codec: &str) -> f64 {
     if codec == "av1" { 60.0 } else { 51.0 }
 }
 
-/// Passen Ziel und Encoder-Einstellungen zum Turbo? (unabhängig von der Quelle) Sonst der Grund.
+/// Do target and encoder settings suit Turbo? (independent of the source) Otherwise the reason.
 fn wanted(j: &Job) -> Result<(), &'static str> {
     match () {
         _ if !matches!(j.smart.target.as_str(), "vmaf" | "size") => Err("er kann nur auf eine Qualität (VMAF) oder eine Größe in MB zielen"),
@@ -174,7 +173,7 @@ fn wanted(j: &Job) -> Result<(), &'static str> {
     }
 }
 
-/// Geht der Turbo mit dieser Quelle? Sonst der Grund (fürs Protokoll).
+/// Does Turbo work with this source? Otherwise the reason (for the log).
 pub(super) fn check(env: &Env, shape: &Shape) -> Result<(), String> {
     let (j, i) = (env.job, env.info);
     wanted(j)?;
@@ -190,7 +189,7 @@ pub(super) fn check(env: &Env, shape: &Shape) -> Result<(), String> {
     Ok(())
 }
 
-/// Diese Quellen liest der Dekoder der Karte nicht, die CPU dekodiert.
+/// The decoder of the card can't read these sources, the CPU decodes.
 pub(super) fn needs_cpu(codec: &str, pix_fmt: &str, w: u32, h: u32) -> bool {
     let full = pix_fmt.contains("420");
     match codec {
@@ -201,45 +200,45 @@ pub(super) fn needs_cpu(codec: &str, pix_fmt: &str, w: u32, h: u32) -> bool {
     }
 }
 
-/// Kein Platz auf der Karte: alle Encoder-Sitzungen belegt oder Grafikspeicher voll?
+/// No room on the card: all encoder sessions taken or graphics memory full?
 pub(super) fn crowded(e: &str) -> bool {
     e.contains("nvEncOpenEncodeSessionEx") || (e.starts_with("CUDA cuMem") && e.ends_with("= 2")) || (e.starts_with("NVENC") && e.contains(" = 10"))
 }
 
-/// Wie viel Grafikspeicher (GiB) so viele Prozesse mit so vielen Aufträgen brauchen (gemessen).
-/// `weight` = Bildpunkte je Bild, bei 10 Bit mal `ZEHN`. `mehr` = was ein Auftrag zusätzlich braucht, siehe `fenster`.
-fn vram(procs: usize, jobs: usize, weight: f64, mehr: f64) -> f64 {
-    procs as f64 * (VRAM_PROC + jobs as f64 * (VRAM_JOB + VRAM_PIXEL * weight / 1e6 + mehr))
+/// How much graphics memory (GiB) this many processes with this many jobs need (measured).
+/// `weight` = pixels per frame, times `TEN_BIT` with 10 bit. `extra_vram` = what a job needs in addition, see `window_vram`.
+fn vram(procs: usize, jobs: usize, weight: f64, extra_vram: f64) -> f64 {
+    procs as f64 * (VRAM_PROC + jobs as f64 * (VRAM_JOB + VRAM_PIXEL * weight / 1e6 + extra_vram))
 }
 
-/// Mehrbedarf je Auftrag (GiB), wenn CVVDP statt VMAF misst: Es hebt Quelle und Ergebnis der letzten Viertelsekunde auf, dafür fällt der
-/// Speicher von VMAF weg. Gemessen: 0,24 bei 1440p60 und 0,55 bei 4K60 in 10 Bit, 0,04 und 0,10 in 8 Bit.
-fn fenster(pixels: f64, ten: bool, fps: f64) -> f64 {
-    let bilder = (0.125 * fps - 0.005).ceil() * 2.0 + 1.0;
-    (bilder * 2.0 * 1.5 * pixels * if ten { 2.0 } else { 1.0 } / 1024f64.powi(3) - 0.028 * pixels / 1e6).max(0.0)
+/// What each job needs in addition (GiB) if CVVDP measures instead of VMAF: it keeps source and result of the last quarter of a second, but the
+/// memory of VMAF isn't needed. Measured: 0.24 at 1440p60 and 0.55 at 4K60 in 10 bit, 0.04 and 0.10 in 8 bit.
+fn window_vram(pixels: f64, ten: bool, fps: f64) -> f64 {
+    let frames = (0.125 * fps - 0.005).ceil() * 2.0 + 1.0;
+    (frames * 2.0 * 1.5 * pixels * if ten { 2.0 } else { 1.0 } / 1024f64.powi(3) - 0.028 * pixels / 1e6).max(0.0)
 }
 
-/// Womit der Turbo rechnen darf (frei, gesamt). Untätige Programme lagert Windows aus, deshalb mindestens die halbe Karte.
+/// What Turbo may count on (free, total). Windows swaps out idle programs, so at least half the card.
 fn usable((free, total): (f64, f64)) -> f64 {
     free.max(total / 2.0)
 }
 
-/// Prozesse und Aufträge je Prozess. Passt nicht alles in den freien Grafikspeicher, laufen weniger gleichzeitig:
-/// Weicht der Treiber in den Arbeitsspeicher aus, wird alles um ein Vielfaches langsamer.
-fn places(weight: f64, mehr: f64, free: Option<f64>) -> (usize, usize) {
+/// Processes and jobs per process. If not everything fits into the free graphics memory, fewer run at the same time:
+/// once the driver falls back to main memory, everything gets several times slower.
+fn places(weight: f64, extra_vram: f64, free: Option<f64>) -> (usize, usize) {
     let most = if weight > 2.4 * UHD { 1 } else if weight > UHD { 2 } else { JOBS };
     let Some(free) = free else { return (PROCS, most) };
     let mut all: Vec<(usize, usize)> = (1..=PROCS).flat_map(|p| (1..=most).map(move |j| (p, j))).collect();
-    all.sort_by_key(|&(p, j)| std::cmp::Reverse((p * j, p))); // viele Stücke zuerst, bei gleich vielen lieber mehr Prozesse
-    all.into_iter().find(|&(p, j)| vram(p, j, weight, mehr) <= free - VRAM_SPARE).unwrap_or((1, 1))
+    all.sort_by_key(|&(p, j)| std::cmp::Reverse((p * j, p))); // many pieces first, with equally many rather more processes
+    all.into_iter().find(|&(p, j)| vram(p, j, weight, extra_vram) <= free - VRAM_SPARE).unwrap_or((1, 1))
 }
 
-/// Liegt es an der Karte selbst? Dann hilft auch ein zweiter Versuch nicht.
+/// Is it the card itself? Then a second attempt doesn't help either.
 pub(super) fn lasting(e: &str) -> bool {
     source_fault(e) || ["driver too old", "cannot output reconstructed frames", "gehört zu einer älteren Version"].iter().any(|k| e.contains(k))
 }
 
-/// Liegt es an der Quelle? Dann hilft es, sie vorher herzurichten (quelle.rs).
+/// Is it the source? Then it helps to prepare it first (source.rs).
 pub(super) fn source_fault(e: &str) -> bool {
     ["too many damaged pictures", "range start not found", "source ended early", "unsupported pixel format", "no decoder"].iter().any(|k| e.contains(k))
         || matches!(e, "decode" | "seek" | "stream info" | "no video" | "decoder open" | "download" | "upload" | "crop/scale")
@@ -247,7 +246,7 @@ pub(super) fn source_fault(e: &str) -> bool {
         || e.starts_with("filter ")
 }
 
-/// Fehlertexte von g2pnv verständlich machen.
+/// Make error messages of g2pnv understandable.
 pub(super) fn plain(e: &str) -> String {
     let known = [
         ("(os error 32)", "ein anderes Programm hält eine Zwischendatei fest, z. B. ein Virenscanner oder Cloud-Abgleich"),
@@ -268,15 +267,15 @@ pub(super) fn plain(e: &str) -> String {
     }
 }
 
-/// Offene Stücke. Fehlt der Karte ein Encoder-Platz, gibt ein Arbeiter sein Stück zurück und versucht es etwas später wieder.
+/// Open pieces. If the card lacks an encoder session, a worker returns its piece and tries again a little later.
 struct Queue {
     next: usize,
     again: Vec<usize>,
 }
 
-/// Plan für den nächsten Versuch: Aus Bildwerten und benutzten Stufen des letzten Versuchs ergibt sich für jeden Block von
-/// 8 Bildern die passende Stufe. So bekommen nur die schwachen Stellen mehr Bits, und zwar rechtzeitig vor dem Schnitt.
-/// Schreibweise wie in g2pnv: "ab Bild:Stufe", z. B. "0:36.50 48:31.00".
+/// Plan for the next attempt: from the frame scores and levels of the last attempt follows the right level for every block of
+/// 8 frames. That way only the weak parts get more bits, and in time before the cut.
+/// Notation as in g2pnv: "from frame:level", e.g. "0:36.50 48:31.00".
 fn plan_from(scores: &[f64], used: &str, target: f64, slope: f64, (lo, hi): (f64, f64)) -> String {
     const BLOCK: usize = 8;
     let mut cq = vec![36.0; scores.len()];
@@ -297,7 +296,7 @@ fn plan_from(scores: &[f64], used: &str, target: f64, slope: f64, (lo, hi): (f64
     let mut out = String::new();
     let mut last = f64::NAN;
     for i in 0..need.len() {
-        // schwacher Nachbar zählt mit: der Schnitt liegt selten genau auf der Blockgrenze
+        // a weak neighbour counts as well: a cut is rarely exactly on the edge of a block
         let near = need[i.saturating_sub(1)..(i + 2).min(need.len())].iter().copied().fold(f64::MAX, f64::min);
         let q = ((need[i] + near) / 2.0 * 4.0).round() / 4.0;
         if last.is_nan() || (q - last).abs() >= 0.5 {
@@ -308,105 +307,105 @@ fn plan_from(scores: &[f64], used: &str, target: f64, slope: f64, (lo, hi): (f64
     out
 }
 
-/// Eine Runde bei fester Größe: nur diese Stücke, jedes mit seinem Ziel. Ohne Runde läuft der ganze Film auf `Smart::goal`.
-pub(super) struct Runde {
-    stuecke: Vec<Aufgabe>,
-    /// Bereich der Fortschrittsanzeige: Anfang und Breite
-    anzeige: (f64, f64),
+/// One round with a fixed size: only these pieces, each with its own target. Without a round the whole film runs at `Smart::goal`.
+pub(super) struct Round {
+    pieces: Vec<Task>,
+    /// Range of the progress display: start and width
+    progress_range: (f64, f64),
 }
 
-struct Aufgabe {
-    /// Nummer im Film, danach heißt die Datei
-    nr: usize,
-    bilder: (usize, usize),
-    ziel: f64,
-    stufe: f64,
+struct Task {
+    /// Number within the film, the file is named after it
+    file_no: usize,
+    frames: (usize, usize),
+    target: f64,
+    level: f64,
 }
 
-/// Worauf der Regler zielt. Verlangt ist am Ende `ziel - spiel` im Schnitt des Stücks. Ein langes Stück gleicht einen schwachen Anfang
-/// leicht aus und braucht kaum Reserve, ein kurzes schon. Verfehlt es das Ziel, läuft es ein zweites Mal, und das kostet viel mehr Zeit.
-fn angepeilt(ziel: f64, spiel: f64, bilder: usize) -> f64 {
-    ziel - spiel + (45.0 / bilder.max(1) as f64).clamp(0.1, 0.4)
+/// What the controller aims for. In the end `target - slack` is required on average over the piece. A long piece easily makes up for a weak start
+/// and hardly needs a reserve, a short one does. If it misses the target, it runs a second time, and that costs much more time.
+fn aim_for(target: f64, slack: f64, frames: usize) -> f64 {
+    target - slack + (45.0 / frames.max(1) as f64).clamp(0.1, 0.4)
 }
 
-/// Schon gestartete Hilfsprozesse. CUDA braucht eine Weile zum Hochfahren, das läuft so neben dem Lesen der Datei.
-pub struct Warm(Anteil);
+/// Helper processes that are already started. CUDA takes a while to start up, this way it happens while the file is being read.
+pub struct Warm(PoolShare);
 
 impl Warm {
     pub fn start(tools: &ff::Tools, ctx: &ff::Ctx, job: &Job, src: &Path) -> Option<Self> {
         if job.mode != "smart" || !job.smart.turbo || wanted(job).is_err() || !tools.vmaf_cuda {
             return None;
         }
-        let w = Anteil::nimm(&ff::native_exe(tools)?).ok()?;
-        w.anmelden(ctx.rang());
-        werk::kennenlernen(&w, src);
+        let w = PoolShare::take(&ff::native_exe(tools)?).ok()?;
+        w.announce(ctx.rank());
+        pool::show_source(&w, src);
         Some(Warm(w))
     }
 }
 
-/// Liegt es nur an diesem einen Auftrag? Dann laufen die Helfer für die anderen weiter.
-fn nur_hier(e: &str) -> bool {
-    [TOO_BIG, CANCELLED, budget::ZU_KLEIN, "stopped"].contains(&e) || source_fault(e) || e.starts_with("Stück ")
+/// Is it only this one job? Then the helpers go on running for the others.
+fn only_here(e: &str) -> bool {
+    [TOO_BIG, CANCELLED, budget::TOO_SMALL, "stopped"].contains(&e) || source_fault(e) || e.starts_with("Stück ")
 }
 
 impl Smart<'_> {
-    /// Wo Bild `k` liegt: Datei, Zeit darin, Anfang der Datei, ist es ihr erstes?
-    fn herkunft(&self, k: usize) -> (&Path, f64, f64, bool) {
+    /// Where frame `k` is: file, time in it, start of the file, is it its first one?
+    fn origin(&self, k: usize) -> (&Path, f64, f64, bool) {
         (&self.env.src, self.pts[k], self.t0, k == 0)
     }
 
-    /// Wie viel Bewegung steckt im Video? Kurze Blicke an Schlüsselbildern, übers Video verteilt und auf die Helfer aufgeteilt (rund 0,15 s).
-    /// 200 Bilder an zwölf Stellen lagen bei fünf Clips höchstens 0,9 Punkte neben dem ganzen Video. Lange Filme bekommen mehr Stellen.
-    fn bewegung(&self, werk: &werk::Werk, bedarf: Bedarf, packets: &[Packet], sw_threads: usize, halt: impl Fn() -> bool + Sync) -> Result<f64, String> {
+    /// How much motion is in the video? Short looks at key frames, spread over the video and divided among the helpers (about 0.15 s).
+    /// 200 frames at twelve places were at most 0.9 points off the whole video for five clips. Long films get more places.
+    fn motion(&self, pool: &pool::Pool, demand: Demand, packets: &[Packet], sw_threads: usize, halt: impl Fn() -> bool + Sync) -> Result<f64, String> {
         let (a, b) = (self.a0, self.b0);
         let mut keys: Vec<usize> = (a..b).filter(|&i| packets[i].key).collect();
         if keys.is_empty() {
             keys.push(a);
         }
         let n = (12 + ((b - a) as f64 * self.fdur / 120.0) as usize).min(36).min(keys.len());
-        let mut wo: Vec<usize> = (0..n)
+        let mut spots: Vec<usize> = (0..n)
             .map(|i| {
-                let mitte = a + (b - a) * (2 * i + 1) / (2 * n);
-                keys[keys.partition_point(|&k| k <= mitte).saturating_sub(1)]
+                let middle = a + (b - a) * (2 * i + 1) / (2 * n);
+                keys[keys.partition_point(|&k| k <= middle).saturating_sub(1)]
             })
             .collect();
-        wo.dedup();
-        let bilder = (if wo.len() < 4 { 400 } else { 200 } / wo.len()).max(16);
-        let (pkt, deckel) = RUHE;
-        let teile: Vec<Vec<usize>> = (0..bedarf.procs.min(wo.len())).map(|t| wo.iter().copied().skip(t).step_by(bedarf.procs).collect()).collect();
-        let eins = |teil: &Vec<usize>| -> Result<Vec<f64>, String> {
-            let mut alle = Vec::new();
+        spots.dedup();
+        let frames = (if spots.len() < 4 { 400 } else { 200 } / spots.len()).max(16);
+        let (pkt, ceiling) = CALM;
+        let parts: Vec<Vec<usize>> = (0..demand.procs.min(spots.len())).map(|t| spots.iter().copied().skip(t).step_by(demand.procs).collect()).collect();
+        let one = |part: &Vec<usize>| -> Result<Vec<f64>, String> {
+            let mut all = Vec::new();
             let mut i = 0;
-            while i < teil.len() {
-                let src = self.herkunft(teil[i]).0; // im Editor kann jede Stelle aus einer anderen Datei kommen
-                let bis = teil[i..].iter().position(|&k| self.herkunft(k).0 != src).map_or(teil.len(), |d| i + d);
-                let at: Vec<String> = teil[i..bis].iter().map(|&k| format!("{:.4}", self.herkunft(k).1 + self.fdur / 2.0)).collect();
-                let Some(platz) = werk.platz(Bedarf { voraus: false, cpu: false, ..bedarf }, || !halt())? else { return Err(CANCELLED.into()) };
-                let id = werk::nummer();
-                let r = platz.run(id, &json!({"id": id, "op": "motion", "src": src, "at": at.join(" "), "frames": bilder, "fdur": self.fdur, "calm": pkt, "calm_max": deckel, "sw_threads": sw_threads, "lace": self.lace}), &halt, |_| {})?;
-                alle.extend(r["bonus"].as_array().into_iter().flatten().filter_map(Value::as_f64));
-                i = bis;
+            while i < part.len() {
+                let src = self.origin(part[i]).0; // every place can come from another file
+                let until = part[i..].iter().position(|&k| self.origin(k).0 != src).map_or(part.len(), |d| i + d);
+                let at: Vec<String> = part[i..until].iter().map(|&k| format!("{:.4}", self.origin(k).1 + self.fdur / 2.0)).collect();
+                let Some(slot) = pool.slot(Demand { one_ahead: false, cpu: false, ..demand }, || !halt())? else { return Err(CANCELLED.into()) };
+                let id = pool::next_number();
+                let r = slot.run(id, &json!({"id": id, "op": "motion", "src": src, "at": at.join(" "), "frames": frames, "fdur": self.fdur, "calm": pkt, "calm_max": ceiling, "sw_threads": sw_threads, "lace": self.lace}), &halt, |_| {})?;
+                all.extend(r["bonus"].as_array().into_iter().flatten().filter_map(Value::as_f64));
+                i = until;
             }
-            Ok(alle)
+            Ok(all)
         };
-        let v: Vec<Result<Vec<f64>, String>> = std::thread::scope(|s| teile.iter().map(|t| s.spawn(|| eins(t))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
-        let mut alle = Vec::new();
+        let v: Vec<Result<Vec<f64>, String>> = std::thread::scope(|s| parts.iter().map(|t| s.spawn(|| one(t))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+        let mut all = Vec::new();
         for r in v {
-            alle.extend(r?);
+            all.extend(r?);
         }
-        if alle.is_empty() { Err("no pictures".into()) } else { Ok(ausgleich(&alle)) }
+        if all.is_empty() { Err("no pictures".into()) } else { Ok(balance(&all)) }
     }
 
-    /// Gleich lange Stücke, geschnitten an Keyframes der Quelle (dann muss beim Sprung nichts umsonst dekodiert werden).
-    /// `kurz` = kürzestes Stück in Sekunden. Jedes Stück beginnt mit einem Schlüsselbild, und die sind teuer.
-    fn turbo_chunks(&self, packets: &[Packet], slots: usize, kurz: f64) -> Vec<(usize, usize)> {
+    /// Pieces of equal length, cut at key frames of the source (then nothing has to be decoded for nothing when seeking).
+    /// `shortest` = shortest piece in seconds. Every piece begins with a key frame, and those are expensive.
+    fn turbo_chunks(&self, packets: &[Packet], slots: usize, shortest: f64) -> Vec<(usize, usize)> {
         let (a, b) = (self.a0, self.b0);
         let n = b - a;
         let sec = |s: f64| ((s / self.fdur) as usize).max(1);
-        // mindestens 2 s, sonst 6 s (kurze Videos: genau ein Stück je Platz), bei langen Videos bis 15 s
+        // at least 2 s, otherwise 6 s (short videos: exactly one piece per slot), up to 15 s for long videos
         let len = (n / (3 * slots)).clamp(sec(6.0), sec(15.0));
-        // volle Runden: sonst stehen am Ende Plätze leer, während die letzten Stücke laufen
-        let count = (n / len).div_ceil(slots).max(1).saturating_mul(slots).min((n / sec(kurz)).max(1));
+        // full rounds: otherwise slots are empty at the end while the last pieces are running
+        let count = (n / len).div_ceil(slots).max(1).saturating_mul(slots).min((n / sec(shortest)).max(1));
         let mut cuts = vec![a];
         for k in 1..count {
             let want = a + n * k / count;
@@ -423,233 +422,233 @@ impl Smart<'_> {
         cuts.windows(2).map(|w| (w[0], w[1])).collect()
     }
 
-    /// Turbo mit fester Größe (Versuch, nur über `--cli` erreichbar): `platz` Bytes hat das Bild, `goal` ist die Obergrenze der Qualität.
-    /// Erst läuft eine Stichprobe echter Stücke, daraus folgt die Qualität, die überall in den Platz passt, damit läuft der Rest. Danach werden
-    /// nur Stücke neu gerechnet, die deutlich danebenliegen. Am Ende zählt nur, was wirklich auf der Platte liegt: nie mehr als `platz`.
-    pub(super) fn turbo_budget(&self, exe: &Path, mut warm: Option<Warm>, packets: &[Packet], csum: &[u64], platz: f64) -> Result<Vec<Outcome>, String> {
+    /// Turbo with a fixed size (experiment, only reachable through `--cli`): the video may have `room` bytes, `goal` is the upper limit of the
+    /// quality. First a sample of real pieces runs, from that follows the quality that fits into the room everywhere, and the rest runs with it.
+    /// After that only pieces that are clearly off are encoded again. In the end only what is really on the disk counts: never more than `room`.
+    pub(super) fn turbo_budget(&self, exe: &Path, mut warm: Option<Warm>, packets: &[Packet], csum: &[u64], room: f64) -> Result<Vec<Outcome>, String> {
         let pixels = self.shape.w as f64 * self.shape.h as f64;
         let format = Format::of(&self.env.job.video.codec, pixels, pixels / self.fdur);
-        let (procs, jobs) = places(if self.shape.ten { 2.0 * pixels } else { pixels }, 0.0, crate::karte::karte_speicher().map(usable));
+        let (procs, jobs) = places(if self.shape.ten { 2.0 * pixels } else { pixels }, 0.0, crate::gpu::card_memory().map(usable));
         let chunks = self.turbo_chunks(packets, procs * jobs, 4.0);
         let n = chunks.len();
-        let stufen = (12.0, hoechste(&self.env.job.video.codec));
-        let je_stufe = crate::jobs::je_stufe(&self.env.job.video.codec);
-        let (bilder, quelle) = ((self.b0 - self.a0) as f64, (csum[self.b0] - csum[self.a0]).max(1) as f64);
-        let mut film: Vec<budget::Stueck> = chunks
+        let levels = (12.0, highest_level(&self.env.job.video.codec));
+        let per_level = crate::jobs::per_level(&self.env.job.video.codec);
+        let (frames, source) = ((self.b0 - self.a0) as f64, (csum[self.b0] - csum[self.a0]).max(1) as f64);
+        let mut film: Vec<budget::Piece> = chunks
             .iter()
-            .map(|&(a, b)| budget::Stueck { gewicht: ((b - a) as f64 / bilder * (csum[b] - csum[a]).max(1) as f64 / quelle).sqrt(), fassungen: Vec::new() })
+            .map(|&(a, b)| budget::Piece { weight: ((b - a) as f64 / frames * (csum[b] - csum[a]).max(1) as f64 / source).sqrt(), versions: Vec::new() })
             .collect();
-        let mut fertig: Vec<(BTreeMap<Cq, Point>, BTreeMap<Cq, f64>, String)> = vec![Default::default(); n]; // Messpunkte, schwächste Sekunde je Stufe, Preset
-        let _offen = Anteil::nimm(exe)?; // zwischen den Runden nicht schließen
-        let deckel = self.goal.min(97.0);
+        let mut results: Vec<(BTreeMap<Cq, Point>, BTreeMap<Cq, f64>, String)> = vec![Default::default(); n]; // measured points, weakest second per level, preset
+        let _kept_open = PoolShare::take(exe)?; // don't close between the rounds
+        let ceiling = self.goal.min(97.0);
         let start = self.env.job.smart.start;
-        let mut ziel = if start > 0.0 { start } else { ANFANG }.min(deckel);
-        let mut nur = budget::verteilt(n, 2 * procs * jobs);
-        let auswahl = |film: &[budget::Stueck]| budget::auswahl(&film.iter().map(|s| s.fassungen.clone()).collect::<Vec<_>>(), platz);
-        for k in 0..RUNDEN {
-            let bekannt: Vec<f64> = film.iter().filter_map(|s| s.naechste(ziel).zip(s.bytes_bei(ziel))).map(|(f, b)| f.cq + (f.bytes / b).ln() / je_stufe).collect();
-            let typisch = (!bekannt.is_empty()).then(|| bekannt.iter().sum::<f64>() / bekannt.len() as f64);
-            let stuecke = nur
+        let mut target = if start > 0.0 { start } else { START_GOAL }.min(ceiling);
+        let mut only = budget::spread(n, 2 * procs * jobs);
+        let selection = |film: &[budget::Piece]| budget::selection(&film.iter().map(|s| s.versions.clone()).collect::<Vec<_>>(), room);
+        for k in 0..ROUNDS {
+            let known: Vec<f64> = film.iter().filter_map(|s| s.nearest(target).zip(s.bytes_at(target))).map(|(f, b)| f.cq + (f.bytes / b).ln() / per_level).collect();
+            let typical = (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64);
+            let pieces = only
                 .iter()
                 .map(|&i| {
-                    let stufe = match (film[i].naechste(ziel), film[i].bytes_bei(ziel)) {
-                        (Some(f), Some(b)) => f.cq + (f.bytes / b).ln() / je_stufe,
-                        // noch unbekannt: wie die gemessenen Stücke im Schnitt, sonst die übliche Anfangsstufe
-                        _ => typisch.unwrap_or(format.start + (93.0 - ziel) / (1.3 * format.slope)),
+                    let level = match (film[i].nearest(target), film[i].bytes_at(target)) {
+                        (Some(f), Some(b)) => f.cq + (f.bytes / b).ln() / per_level,
+                        // not known yet: like the measured pieces on average, otherwise the usual starting level
+                        _ => typical.unwrap_or(format.start + (93.0 - target) / (1.3 * format.slope)),
                     };
-                    Aufgabe { nr: i, bilder: chunks[i], ziel, stufe }
+                    Task { file_no: i, frames: chunks[i], target, level }
                 })
                 .collect();
-            let anzeige = if k == 0 && nur.len() < n { (0.02, 0.15) } else if k < 2 { (0.17, 0.55) } else { (0.72 + 0.08 * (k - 2) as f64, 0.08) };
-            for o in self.turbo(exe, warm.take(), packets, csum, Some(&Runde { stuecke, anzeige }))? {
+            let progress_range = if k == 0 && only.len() < n { (0.02, 0.15) } else if k < 2 { (0.17, 0.55) } else { (0.72 + 0.08 * (k - 2) as f64, 0.08) };
+            for o in self.turbo(exe, warm.take(), packets, csum, Some(&Round { pieces, progress_range }))? {
                 let p = o.points[&key(o.cq)];
-                film[o.index].dazu(budget::Fassung { cq: o.cq, bytes: p.size as f64, guete: p.vmaf.min(o.window + 2.9) });
-                let f = &mut fertig[o.index];
+                film[o.index].add(budget::Version { cq: o.cq, bytes: p.size as f64, quality: p.vmaf.min(o.window + 2.9) });
+                let f = &mut results[o.index];
                 f.0.extend(o.points);
                 f.1.insert(key(o.cq), o.window);
                 f.2 = o.preset;
             }
-            (ziel, nur) = budget::naechste_runde(&film, platz, deckel, k + 1, stufen);
-            let passt = auswahl(&film).map(|w| {
-                let f: Vec<budget::Fassung> = w.iter().zip(&film).map(|(&k, s)| s.fassungen[k]).collect();
-                (f.iter().map(|f| f.bytes).sum::<f64>(), f.iter().map(|f| f.guete).fold(f64::MAX, f64::min))
+            (target, only) = budget::next_round(&film, room, ceiling, k + 1, levels);
+            let fits = selection(&film).map(|w| {
+                let f: Vec<budget::Version> = w.iter().zip(&film).map(|(&k, s)| s.versions[k]).collect();
+                (f.iter().map(|f| f.bytes).sum::<f64>(), f.iter().map(|f| f.quality).fold(f64::MAX, f64::min))
             });
-            self.sink.log(&match passt {
-                Some((bytes, tiefste)) => format!("Runde {}: {:.2} von {:.2} MB, schwächstes Stück VMAF {tiefste:.1}, möglich etwa {ziel:.1}", k + 1, bytes / 1048576.0, platz / 1048576.0),
-                None => format!("Runde {}: passt noch nicht, möglich etwa VMAF {ziel:.1}", k + 1),
+            self.sink.log(&match fits {
+                Some((bytes, lowest)) => format!("Runde {}: {:.2} von {:.2} MB, schwächstes Stück VMAF {lowest:.1}, möglich etwa {target:.1}", k + 1, bytes / 1048576.0, room / 1048576.0),
+                None => format!("Runde {}: passt noch nicht, möglich etwa VMAF {target:.1}", k + 1),
             });
-            if passt.is_some_and(|(bytes, tiefste)| nur.is_empty() || (bytes > 0.96 * platz && (tiefste > ziel - 1.5 || k >= 2))) {
+            if fits.is_some_and(|(bytes, lowest)| only.is_empty() || (bytes > 0.96 * room && (lowest > target - 1.5 || k >= 2))) {
                 break;
             }
         }
-        let wahl = auswahl(&film).ok_or(budget::ZU_KLEIN)?;
-        Ok(fertig
+        let choice = selection(&film).ok_or(budget::TOO_SMALL)?;
+        Ok(results
             .into_iter()
             .enumerate()
-            .map(|(i, (punkte, fenster, preset))| {
-                let cq = film[i].fassungen[wahl[i]].cq;
-                Outcome::turbo(i, chunks[i], cq, fenster[&key(cq)], punkte, preset)
+            .map(|(i, (points, windows, preset))| {
+                let cq = film[i].versions[choice[i]].cq;
+                Outcome::turbo(i, chunks[i], cq, windows[&key(cq)], points, preset)
             })
             .collect())
     }
 
-    pub(super) fn turbo(&self, exe: &Path, warm: Option<Warm>, packets: &[Packet], csum: &[u64], runde: Option<&Runde>) -> Result<Vec<Outcome>, String> {
+    pub(super) fn turbo(&self, exe: &Path, warm: Option<Warm>, packets: &[Packet], csum: &[u64], round: Option<&Round>) -> Result<Vec<Outcome>, String> {
         let t = Instant::now();
         let (job, info, ctx) = (self.env.job, self.env.info, self.env.ctx);
         let cfg = &job.smart;
         let pixels = self.shape.w as f64 * self.shape.h as f64;
         let need = pixels / self.fdur * 10.0;
-        let weight = if self.shape.ten { ZEHN * pixels } else { pixels };
+        let weight = if self.shape.ten { TEN_BIT * pixels } else { pixels };
         let uhd = weight > UHD;
         let goal = self.goal;
         let format = Format::of(&job.video.codec, pixels, pixels / self.fdur);
-        let hi = if runde.is_some() { hoechste(&job.video.codec) } else { self.cq_max.min(format.top) };
-        let lo = if cfg.cq_min > 0.0 { self.cq_min } else { 12.0 }.min(hi); // eine Untergrenze über `top` brachte clamp() zum Absturz
+        let hi = if round.is_some() { highest_level(&job.video.codec) } else { self.cq_max.min(format.top) };
+        let lo = if cfg.cq_min > 0.0 { self.cq_min } else { 12.0 }.min(hi); // a lower limit above `top` made clamp() panic
         let av1 = job.video.codec == "av1";
         let preset_of = |i: usize| if !av1 { if need <= P2_LIMIT_HEVC { 2 } else { 1 } } else if need > P2_LIMIT || (need > P2_ONLY && i % 3 == 2) { 1 } else { 2 };
-        let werk = match warm {
+        let pool = match warm {
             Some(Warm(w)) => w,
-            None => Anteil::nimm(exe)?,
+            None => PoolShare::take(exe)?,
         };
-        // Gezählt wird, was vor dem Start der Helfer frei war: Was sie belegen, gehört ja uns
-        let free = werk.speicher.map(usable);
-        let mehr = if self.skala.is_some_and(|k| k.art == Messart::Cvvdp) { fenster(pixels, self.shape.ten, 1.0 / self.fdur) } else { 0.0 };
-        let (procs, jobs) = places(weight, mehr, free);
-        werk.hoechstens(procs);
-        // Abbruch und Pause gelten für die Helfer. Wer nur vorarbeitet, darf sie dem Auftrag davor nicht wegnehmen
-        let _gebunden = (!ctx.im_hintergrund()).then(|| werk::binde(ctx));
+        // What was free before the helpers started counts: what they take belongs to us, after all
+        let free = pool.memory.map(usable);
+        let extra_vram = if self.scale.is_some_and(|k| k.metric == Metric::Cvvdp) { window_vram(pixels, self.shape.ten, 1.0 / self.fdur) } else { 0.0 };
+        let (procs, jobs) = places(weight, extra_vram, free);
+        pool.at_most(procs);
+        // Cancel and pause apply to the helpers. A job that only works ahead must not take them away from the one before it
+        let _bound = (!ctx.in_background()).then(|| pool::bind(ctx));
         let slots = procs * jobs;
         let cpus = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(8);
         let cpu_only = self.lace || needs_cpu(&info.codec, &info.pix_fmt, info.width, info.height);
-        let cpu_decode = need >= CPU_DECODE_FROM && cpus >= 16 && !uhd && !self.shape.changed && !self.shape.ten; // bei 4K bremst die CPU nur
-        let chunks = match runde {
-            Some(r) => r.stuecke.iter().map(|a| a.bilder).collect(),
+        let cpu_decode = need >= CPU_DECODE_FROM && cpus >= 16 && !uhd && !self.shape.changed && !self.shape.ten; // at 4K the CPU only slows things down
+        let chunks = match round {
+            Some(r) => r.pieces.iter().map(|a| a.frames).collect(),
             None => self.turbo_chunks(packets, slots, 2.0),
         };
-        let nummer = |i: usize| runde.map_or(i, |r| r.stuecke[i].nr);
-        let (von, breite) = runde.map_or((0.02, 0.94), |r| r.anzeige);
-        // Je Prozess ein Stück im Voraus öffnen, wenn der Grafikspeicher auch dafür reicht
-        let ahead = (chunks.len() > slots || werk::kommt_noch()) && free.is_none_or(|f| vram(procs, jobs + 1, weight, mehr) <= f - VRAM_SPARE);
+        let number_of = |i: usize| round.map_or(i, |r| r.pieces[i].file_no);
+        let (from, width) = round.map_or((0.02, 0.94), |r| r.progress_range);
+        // Open one piece ahead per process if the graphics memory is enough for that, too
+        let ahead = (chunks.len() > slots || pool::more_to_come()) && free.is_none_or(|f| vram(procs, jobs + 1, weight, extra_vram) <= f - VRAM_SPARE);
         let floor = goal - cfg.tol_low.min(0.5);
         let missing = AtomicUsize::new(0);
         let limit = match self.total_limit(csum) {
             Some(l) => l,
             None => u64::MAX,
         };
-        // Zusätze fürs Ausprobieren neuer Regler-Werte, z. B. G2P_TURBO={"aq_strength":2}
+        // Additions for trying out new controller values, e.g. G2P_TURBO={"aq_strength":2}
         let extra: Value = std::env::var("G2P_TURBO").ok().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or(Value::Null);
 
         let mut order: Vec<usize> = (0..chunks.len()).collect();
-        // Der Reihe nach, damit das Zusammenfügen nebenher mitkommt. Nur in den letzten Runden lange Stücke zuerst
+        // In order, so that the joining on the side can keep up. Only in the last rounds the long pieces go first
         let tail = chunks.len().saturating_sub(3 * slots);
         order[tail..].sort_by_key(|&i| (chunks[i].0 as i64) - (chunks[i].1 as i64));
-        // Bei fester Größe steht erst am Ende fest, welche Fassung genommen wird
-        let fluss = if runde.is_none() { self.start_fluss(&chunks) } else { None };
+        // With a fixed size it is only known at the end which version is used
+        let joiner = if round.is_none() { self.start_joiner(&chunks) } else { None };
         let queue = Mutex::new(Queue { next: 0, again: Vec::new() });
         let crowd = AtomicBool::new(false);
-        let live: Vec<Mutex<(usize, u64)>> = chunks.iter().map(|_| Mutex::new((0, 0))).collect(); // Bilder, Bytes je Stück
+        let live: Vec<Mutex<(usize, u64)>> = chunks.iter().map(|_| Mutex::new((0, 0))).collect(); // frames, bytes per piece
         let done: Vec<Mutex<Option<Outcome>>> = chunks.iter().map(|_| Mutex::new(None)).collect();
         let failed: Mutex<Option<String>> = Mutex::new(None);
         let total: usize = chunks.iter().map(|c| c.1 - c.0).sum();
         let fail = |e: String| {
-            if !nur_hier(&e) {
-                werk.toeten(); // hängende Helfer gäben sonst nie Ruhe
+            if !only_here(&e) {
+                pool.kill_all(); // helpers that hang would otherwise never give up
             }
             failed.lock().unwrap().get_or_insert(e);
-            werk.wecken();
+            pool.wake();
         };
         let halt = || ctx.cancelled() || failed.lock().unwrap().is_some();
-        let gemeldet = Mutex::new(0usize);
+        let reported = Mutex::new(0usize);
         let report = || {
             let (f, bytes) = live.iter().map(|l| *l.lock().unwrap()).fold((0, 0), |s, x| (s.0 + x.0, s.1 + x.1));
-            let neu = f as f64 - std::mem::replace(&mut *gemeldet.lock().unwrap(), f) as f64;
+            let new = f as f64 - std::mem::replace(&mut *reported.lock().unwrap(), f) as f64;
             let el = t.elapsed().as_secs_f64().max(0.001);
-            let (fps, mal) = super::tempo::melde(neu, neu * self.fdur).unwrap_or((f as f64 / el, f as f64 * self.fdur / el));
+            let (fps, times) = super::speed::report(new, new * self.fdur).unwrap_or((f as f64 / el, f as f64 * self.fdur / el));
             self.sink.progress(
                 "Turbo",
-                von + breite * f as f64 / total as f64,
-                &format!("{fps:.0} Bilder/s · {mal:.1}× Echtzeit"),
+                from + width * f as f64 / total as f64,
+                &format!("{fps:.0} Bilder/s · {times:.1}× Echtzeit"),
             );
             if bytes >= limit {
                 fail(TOO_BIG.into());
             }
         };
-        let bedarf = Bedarf { rang: ctx.rang(), procs, jobs, voraus: ahead, cpu: cpu_decode };
-        // Ruhige Stellen bevorzugen: nur mit VMAF und einer Zielqualität
-        let ruhig = match cfg.ruhig && cfg.target == "vmaf" && self.skala.is_none() && runde.is_none() {
+        let demand = Demand { rank: ctx.rank(), procs, jobs, one_ahead: ahead, cpu: cpu_decode };
+        // Prefer calm parts: only with VMAF and a quality target
+        let calm = match cfg.calm && cfg.target == "vmaf" && self.scale.is_none() && round.is_none() {
             false => None,
-            true => match self.bewegung(&werk, bedarf, packets, if cpu_only { (cpus / slots).clamp(2, 6) } else { 0 }, halt) {
+            true => match self.motion(&pool, demand, packets, if cpu_only { (cpus / slots).clamp(2, 6) } else { 0 }, halt) {
                 Ok(v) => {
                     self.sink.log(&format!("Ruhige Stellen bekommen mehr Daten, schnelle weniger. Dieses Video ist {} (Ausgleich {v:+.1}).", if v < -2.0 { "eher ruhig" } else if v > 2.0 { "eher schnell" } else { "gemischt" }));
                     Some(v)
                 }
                 Err(_) if halt() => return Err(CANCELLED.into()),
-                Err(e) if e == TOT || e == werk::ZU_ALT => return Err(e),
+                Err(e) if e == DEAD || e == pool::TOO_OLD => return Err(e),
                 Err(e) => {
                     self.sink.log(&format!("Hinweis: Wie viel Bewegung in diesem Video steckt, ließ sich nicht feststellen ({}). Alle Stellen werden gleich behandelt.", plain(&e)));
                     None
                 }
             },
         };
-        let one = |h: &werk::Platz, i: usize| -> Result<Outcome, String> {
+        let one = |h: &pool::Slot, i: usize| -> Result<Outcome, String> {
             let on_cpu = h.cpu;
             let (a, b) = chunks[i];
-            let (src, ta, t0, vorn) = self.herkunft(a);
-            let (nr, aufgabe) = (nummer(i), runde.map(|r| &r.stuecke[i]));
-            let ziel = aufgabe.map_or(goal, |a| a.ziel);
-            let start = match self.skala {
+            let (src, ta, t0, is_first) = self.origin(a);
+            let (file_no, task) = (number_of(i), round.map(|r| &r.pieces[i]));
+            let target = task.map_or(goal, |a| a.target);
+            let start = match self.scale {
                 Some(k) => {
-                    let (je, bei) = werte(k.art, &job.video.codec);
-                    bei + (ueblich(k.art) - k.ziel) / je + if uhd { 3.0 } else { 0.0 }
+                    let (per, usual_level) = metric_values(k.metric, &job.video.codec);
+                    usual_level + (usual_score(k.metric) - k.target) / per + if uhd { 3.0 } else { 0.0 }
                 }
                 None => format.start + (93.0 - goal) / format.slope,
             };
-            let stufe = aufgabe.map_or(start, |a| a.stufe).clamp(lo, hi);
-            // Je schwächer das Bild, desto mehr verliert es je Stufe (gemessen, siehe `jobs::ABSTAND`)
-            let steil = aufgabe.map_or(format.slope, |a| format.slope.max(crate::jobs::je_stufe(&job.video.codec) * crate::jobs::ABSTAND.0 * (crate::jobs::ABSTAND.1 - a.ziel)));
+            let level = task.map_or(start, |a| a.level).clamp(lo, hi);
+            // The weaker the picture, the more it loses per level (measured, see `jobs::QUALITY_CURVE`)
+            let steepness = task.map_or(format.slope, |a| format.slope.max(crate::jobs::per_level(&job.video.codec) * crate::jobs::QUALITY_CURVE.0 * (crate::jobs::QUALITY_CURVE.1 - a.target)));
             let mut plan = String::new();
             let mut points = BTreeMap::new();
-            let mut best: Option<(f64, f64, f64)> = None; // Wertung, Stufe, schwächstes Fenster
+            let mut best: Option<(f64, f64, f64)> = None; // score, level, weakest window
             let mut lost = 0;
-            let mut last: Option<(f64, f64)> = None; // Stufe und Wertung des vorigen Versuchs
+            let mut last: Option<(f64, f64)> = None; // level and score of the previous attempt
             for attempt in 0..5 {
-                let id = werk::nummer();
-                let tmp = self.work.join(format!("tmp_{nr:05}_{attempt}.mkv")); // eigener Name: der vorige Versuch kann noch gesperrt sein
+                let id = pool::next_number();
+                let tmp = self.work.join(format!("tmp_{file_no:05}_{attempt}.mkv")); // own name: the previous attempt can still be locked
                 let mut req = json!({
                     "id": id, "op": "encode", "src": src, "out": tmp, "frames": b - a, "ta": ta, "t0": t0,
-                    "ss": if vorn { -1.0 } else { (ta - t0 - self.fdur / 2.0).max(0.0) },
+                    "ss": if is_first { -1.0 } else { (ta - t0 - self.fdur / 2.0).max(0.0) },
                     "fdur": self.fdur, "model": self.model, "progress": 60,
                     "preset": preset_of(i), "b3": format.b3, "lookahead": 0, "la_level": -1,
                     "spatial_aq": job.video.spatial_aq, "temporal_aq": job.video.temporal_aq, "aq_strength": job.video.aq_strength.min(3),
-                    "slots": jobs, "rank": ctx.rang(), "split": 15, "spare": if weight > 2.4 * UHD { 4 } else if uhd { 8 } else { 14 }, "lace": self.lace, "codec": job.video.codec, "level": format.level, "tier": format.tier, "maxrate": format.maxrate,
-                    "cq": stufe, "cq_min": lo, "cq_max": hi, "slope": steil,
-                    "target": if aufgabe.is_some() { ziel } else { angepeilt(ziel, cfg.tol_low.min(0.5), b - a) }, "plan": plan,
+                    "slots": jobs, "rank": ctx.rank(), "split": 15, "spare": if weight > 2.4 * UHD { 4 } else if uhd { 8 } else { 14 }, "lace": self.lace, "codec": job.video.codec, "level": format.level, "tier": format.tier, "maxrate": format.maxrate,
+                    "cq": level, "cq_min": lo, "cq_max": hi, "slope": steepness,
+                    "target": if task.is_some() { target } else { aim_for(target, cfg.tol_low.min(0.5), b - a) }, "plan": plan,
                     "sw_threads": if on_cpu { (cpus / 6).clamp(2, 6) } else if cpu_only { (cpus / slots).clamp(2, 6) } else { 0 }
                 });
                 self.source_fields(&mut req, (a, b));
-                for (k, v) in REGLER {
+                for (k, v) in CONTROLLER {
                     req[k] = json!(v);
                 }
                 req["ease"] = json!(format.ease);
-                // Vorsprung zurückgeben: nur bei sehr kurzen Stücken. Bei langen kostet es kaum Platz und hält schwache Stellen fern
+                // Give back a lead: only with very short pieces. With long ones it costs hardly any space and keeps weak parts away
                 req["back"] = json!(if b - a <= 100 { 1.0 } else { 0.0 });
-                if let Some(k) = self.skala {
-                    let feld = if k.art == Messart::Cvvdp { ["cv", "cv_goal", "cv_step"] } else { ["s2", "s2_goal", "s2_step"] };
-                    let werte = [abstand(k.art, 1.0 / self.fdur) as f64, k.ziel, werte(k.art, &job.video.codec).0];
-                    for (f, v) in feld.into_iter().zip(werte) {
+                if let Some(k) = self.scale {
+                    let field = if k.metric == Metric::Cvvdp { ["cv", "cv_goal", "cv_step"] } else { ["s2", "s2_goal", "s2_step"] };
+                    let values = [spacing(k.metric, 1.0 / self.fdur) as f64, k.target, metric_values(k.metric, &job.video.codec).0];
+                    for (f, v) in field.into_iter().zip(values) {
                         req[f] = json!(v);
                     }
-                    if k.art == Messart::Cvvdp {
-                        req["cv_ppd"] = json!(je_grad(self.shape.w, self.shape.h));
+                    if k.metric == Metric::Cvvdp {
+                        req["cv_ppd"] = json!(per_degree(self.shape.w, self.shape.h));
                     }
                 }
-                if let Some(v) = ruhig {
-                    // HDR: Die VMAF-Skala ist dort gestaucht, siehe `Shape::goal`
+                if let Some(v) = calm {
+                    // HDR: the VMAF scale is compressed there, see `Shape::goal`
                     let f = (100.0 - self.shape.goal(90.0)) / 10.0;
-                    for (k, v) in [("calm", RUHE.0 * f), ("calm_max", RUHE.1 * f), ("calm_off", v * f), ("calm_top", 100.0 - (100.0 - RUHE_DECKEL) * f)] {
+                    for (k, v) in [("calm", CALM.0 * f), ("calm_max", CALM.1 * f), ("calm_off", v * f), ("calm_top", 100.0 - (100.0 - CALM_CEILING) * f)] {
                         req[k] = json!(v);
                     }
-                    // Keinen Rückstand aufholen: Nach einer ruhigen Stelle, die ihre hohe Note nicht ganz erreicht, bekämen sonst die schnellen danach mehr
+                    // Don't catch up: after a calm part that doesn't quite reach its high score, the fast ones after it would otherwise get more
                     req["carry"] = json!(0.0);
                 }
                 if let Some(o) = extra.as_object() {
@@ -657,24 +656,24 @@ impl Smart<'_> {
                         req[k] = v.clone();
                     }
                 }
-                let stand = |p: &Value| {
+                let progress = |p: &Value| {
                     let now = (p["progress"].as_u64().unwrap_or(0) as usize, p["bytes"].as_u64().unwrap_or(0));
                     *live[i].lock().unwrap() = now;
                     report();
                 };
-                let r = h.run(id, &req, halt, stand)?;
-                if self.skala.is_some_and(|k| !r[k.art.id()].is_number()) {
-                    return Err(werk::ZU_ALT.into());
+                let r = h.run(id, &req, halt, progress)?;
+                if self.scale.is_some_and(|k| !r[k.metric.id()].is_number()) {
+                    return Err(pool::TOO_OLD.into());
                 }
                 lost = r["missing"].as_u64().unwrap_or(0) as usize;
-                // libvmaf lässt unter Last vereinzelt ein Bild aus: Nachbarwert nehmen, wenn es wirklich einzelne sind
-                let noten = |feld: &str| -> Vec<f64> {
-                    let raw: Vec<Option<f64>> = r[feld].as_array().into_iter().flatten().map(Value::as_f64).collect();
+                // Under load libvmaf sometimes leaves out a frame: take the neighbouring value if it is really only a few
+                let scores_of = |field: &str| -> Vec<f64> {
+                    let raw: Vec<Option<f64>> = r[field].as_array().into_iter().flatten().map(Value::as_f64).collect();
                     let holes = raw.iter().filter(|s| s.is_none()).count();
                     let mut near = raw.iter().flatten().next().copied();
                     if holes * 50 > raw.len() { Vec::new() } else { raw.iter().filter_map(|s| { near = s.or(near); near }).collect() }
                 };
-                let scores = noten("scores");
+                let scores = scores_of("scores");
                 if scores.len() != b - a || r["frames"].as_u64() != Some((b - a) as u64) {
                     return Err(format!("Stück {}: {} statt {} Bilder gemessen", i + 1, scores.len(), b - a));
                 }
@@ -683,49 +682,49 @@ impl Smart<'_> {
                 let cq = val(key(r["cq_mean"].as_f64().unwrap_or(36.0)));
                 let mut pt = Point { size, vmaf, vmin, p5 };
                 let quality = pt.score(self.floor).min(window + 2.9);
-                // Entschieden wird nach den gewichteten Noten, gezeigt werden die echten
-                let gewichtet = (vmaf, window);
-                let (mut vmaf, mut window) = gewichtet;
-                if ruhig.is_some() {
-                    let echt = noten("real");
-                    if echt.len() != scores.len() {
-                        return Err(werk::ZU_ALT.into());
+                // The weighted scores decide, the real ones are shown
+                let weighted = (vmaf, window);
+                let (mut vmaf, mut window) = weighted;
+                if calm.is_some() {
+                    let real = scores_of("real");
+                    if real.len() != scores.len() {
+                        return Err(pool::TOO_OLD.into());
                     }
-                    (pt.vmaf, pt.vmin, pt.p5, window) = self.score_stats(&echt, (a, b));
+                    (pt.vmaf, pt.vmin, pt.p5, window) = self.score_stats(&real, (a, b));
                     vmaf = pt.vmaf;
                 }
                 self.encodes.fetch_add(1, SeqCst);
                 self.enc_frames.fetch_add(b - a, SeqCst);
                 if best.is_none_or(|(q, ..)| quality > q) {
-                    ff::rename_waiting(Some(ctx), &tmp, &self.work.join(Self::chunk_name(nr, cq)))?;
+                    ff::rename_waiting(Some(ctx), &tmp, &self.work.join(Self::chunk_name(file_no, cq)))?;
                     points.insert(key(cq), pt);
                     best = Some((quality, cq, window));
-                    if ruhig.is_some() {
-                        self.gewichtet.lock().unwrap().insert(a, gewichtet);
+                    if calm.is_some() {
+                        self.weighted.lock().unwrap().insert(a, weighted);
                     }
-                    // nur die Bilddaten zählen, wie bei der Quelle: Die Verpackung je Stück entfällt beim Zusammenfügen
+                    // only count the video data, as for the source: the container overhead per piece goes away when joining
                     *live[i].lock().unwrap() = (b - a, r["bytes"].as_u64().unwrap_or(size));
                     report();
                 }
-                if quality >= floor || attempt == 4 || aufgabe.is_some() {
+                if quality >= floor || attempt == 4 || task.is_some() {
                     break;
                 }
-                // Dunkle und verrauschte Bilder reagieren schwächer auf die Stufe als üblich: aus den letzten zwei Versuchen lernen
+                // Dark and noisy pictures react less to the level than usual: learn from the last two attempts
                 let slope = match last {
                     Some((c, q)) if c - cq > 0.5 => ((quality - q) / (c - cq)).clamp(0.3, format.slope),
                     _ => format.slope,
                 };
                 if attempt >= 2 && (cq <= lo + 0.1 || last.is_some_and(|(_, q)| quality < q + 0.2)) {
-                    break; // mehr Bits helfen hier nicht mehr
+                    break; // more bits don't help here any more
                 }
                 last = Some((cq, quality));
                 plan = plan_from(&scores, r["cqs"].as_str().unwrap_or(""), goal + 0.3, slope, (lo, hi));
-                let zahl = |v: f64| self.skala.map_or_else(|| format!("{v:.1}"), |k| k.art.zahl(k.note(v)));
-                self.sink.log(&format!("Stück {}: {} {}, schwächste Sekunde {} – {}. Durchgang mit Plan", i + 1, self.skala.map_or("VMAF", |k| k.art.kurz()), zahl(vmaf), zahl(window), attempt + 2));
+                let show = |v: f64| self.scale.map_or_else(|| format!("{v:.1}"), |k| k.metric.show(k.note(v)));
+                self.sink.log(&format!("Stück {}: {} {}, schwächste Sekunde {} – {}. Durchgang mit Plan", i + 1, self.scale.map_or("VMAF", |k| k.metric.label()), show(vmaf), show(window), attempt + 2));
             }
             missing.fetch_add(lost, SeqCst);
             let (_, cq, window) = best.unwrap();
-            Ok(Outcome::turbo(nr, (a, b), cq, window, points, format!("p{}", preset_of(i))))
+            Ok(Outcome::turbo(file_no, (a, b), cq, window, points, format!("p{}", preset_of(i))))
         };
 
         self.sink.log(&format!(
@@ -734,15 +733,15 @@ impl Smart<'_> {
             if av1 && need > P2_ONLY && need <= P2_LIMIT { "P2 und P1".into() } else { format!("P{}", preset_of(0)) },
             if cpu_only { ", CPU dekodiert" } else if cpu_decode { ", CPU hilft beim Dekodieren" } else { "" }
         ));
-        self.sink.progress("Turbo", von, "");
-        let noch = || !halt() && { let q = queue.lock().unwrap(); q.next < chunks.len() || !q.again.is_empty() };
-        let erste = slots.min(chunks.len()); // so lange hält er spätere Dateien zurück, sonst rutschen sie zwischen zwei Anfragen
+        self.sink.progress("Turbo", from, "");
+        let more_work = || !halt() && { let q = queue.lock().unwrap(); q.next < chunks.len() || !q.again.is_empty() };
+        let first_slots = slots.min(chunks.len()); // it holds back later files for this long, otherwise they slip in between two requests
         std::thread::scope(|scope| {
             for _ in 0..(slots + if ahead { procs } else { 0 }).min(chunks.len()) {
                 scope.spawn(|| {
                     let (mut waited, mut seen) = (0, 0);
                     loop {
-                        let platz = match werk.platz(bedarf, noch) {
+                        let slot = match pool.slot(demand, more_work) {
                             Ok(Some(p)) => p,
                             Ok(None) => return,
                             Err(e) => return fail(e),
@@ -757,31 +756,31 @@ impl Smart<'_> {
                                 }
                                 None => {
                                     drop(q);
-                                    return platz.raeumen();
+                                    return slot.release();
                                 }
                             }
                         };
-                        if n + 1 >= erste {
-                            werk.da();
+                        if n + 1 >= first_slots {
+                            pool.arrived();
                         }
-                        match one(&platz, order[n]) {
+                        match one(&slot, order[n]) {
                             Ok(o) => {
-                                if let Some(f) = &fluss {
+                                if let Some(f) = &joiner {
                                     f.ready(o.index, self.work.join(Self::chunk_name(o.index, o.cq)));
                                 }
                                 *done[order[n]].lock().unwrap() = Some(o);
-                                if !noch() {
-                                    platz.raeumen();
+                                if !more_work() {
+                                    slot.release();
                                 }
                             }
-                            // Kein Platz auf der Karte: mit weniger Stücken gleichzeitig weiter
+                            // No room on the card: go on with fewer pieces at the same time
                             Err(e) if crowded(&e) && !halt() => {
-                                drop(platz);
+                                drop(slot);
                                 queue.lock().unwrap().again.push(n);
                                 if !crowd.swap(true, SeqCst) {
                                     self.sink.log(&format!("Hinweis: Turbo läuft mit weniger Stücken gleichzeitig ({}).", plain(&e)));
                                 }
-                                // Aufgeben erst, wenn eine halbe Minute lang kein einziges Stück fertig wird
+                                // Only give up when not a single piece gets finished for half a minute
                                 let ready = done.iter().filter(|d| d.lock().unwrap().is_some()).count();
                                 waited = if ready == seen { waited + 1 } else { 0 };
                                 seen = ready;
@@ -808,15 +807,15 @@ impl Smart<'_> {
         }
         match missing.load(SeqCst) {
             0 => {}
-            // Fehlt schon beim ersten Anlauf so viel, stimmen eher die Zeiten in der Datei nicht
-            n if n * if self.stufe == 0 { quelle::LUECKEN } else { 2 } > total => return Err("too many damaged pictures".into()),
+            // If this many are missing at the very first attempt, it is more likely that the times in the file are wrong
+            n if n * if self.stage == 0 { source::GAPS_ALLOWED } else { 2 } > total => return Err("too many damaged pictures".into()),
             n => self.sink.log(&format!("Hinweis: Die Quelle ist beschädigt. {n} Bilder ließen sich nicht dekodieren, dort bleibt das Bild davor stehen.")),
         }
-        *self.fluss.lock().unwrap() = fluss;
+        *self.joiner.lock().unwrap() = joiner;
         Ok(v)
     }
 
-    /// Ab so vielen Video-Bytes ist sicher, dass die Datei nicht kleiner als das Original wird.
+    /// From this many video bytes on it is certain that the file won't be smaller than the original.
     fn total_limit(&self, csum: &[u64]) -> Option<u64> {
         let j = self.env.job;
         let whole = self.a0 == 0 && self.b0 == self.pts.len();
@@ -828,15 +827,15 @@ impl Smart<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{abstand, ausgleich, fenster, je_grad, lasting, misst, places, plan_from, skala, usable, vram, Format, Messart, VRAM_SPARE, ZEHN};
+    use super::{spacing, balance, window_vram, per_degree, lasting, can_measure, places, plan_from, scale, usable, vram, Format, Metric, VRAM_SPARE, TEN_BIT};
 
     #[test]
-    fn stuecke_passen_in_den_grafikspeicher() {
+    fn pieces_fit_into_graphics_memory() {
         let (hd, qhd, uhd) = (1920.0 * 1080.0, 2560.0 * 1440.0, 3840.0 * 2160.0);
-        // 16 GB wie bisher, ohne Angabe auch
+        // 16 GB as before, also without a figure
         assert_eq!([hd, qhd, uhd].map(|w| places(w, 0.0, Some(14.0))), [(3, 3), (3, 3), (3, 2)]);
         assert_eq!([hd, qhd, uhd, 2.0 * uhd].map(|w| places(w, 0.0, None)), [(3, 3), (3, 3), (3, 2), (3, 1)]);
-        // gemessen (GiB): 1080p 9 Stücke 5,25 · 1440p 7,32 · 4K 6 Stücke 9,73 - die Schätzung darf nie darunter liegen
+        // measured (GiB): 1080p 9 pieces 5.25 · 1440p 7.32 · 4K 6 pieces 9.73; the estimate must never be below that
         assert!(vram(3, 3, hd, 0.0) >= 5.25 && vram(3, 3, qhd, 0.0) >= 7.32 && vram(3, 2, uhd, 0.0) >= 9.73);
         for free in [1.0, 3.0, 5.0, 7.0, 10.0] {
             for w in [hd, qhd, uhd, 2.0 * uhd] {
@@ -845,49 +844,49 @@ mod tests {
             }
         }
         assert!(places(qhd, 0.0, Some(7.0)).0 * places(qhd, 0.0, Some(7.0)).1 >= 6, "8-GB-Karte bleibt schnell");
-        // 10 Bit (gemessen: 1440p 6 Stücke 7,75 · 4K 3 Stücke 7,05, dazu eins voraus)
-        assert!(vram(3, 2, ZEHN * qhd, 0.0) >= 7.75 && vram(3, 2, ZEHN * uhd, 0.0) >= 7.05);
-        assert_eq!([hd, qhd, uhd].map(|w| places(ZEHN * w, 0.0, Some(14.0))), [(3, 3), (3, 2), (3, 1)]);
-        assert!(places(ZEHN * qhd, 0.0, Some(7.0)).0 * places(ZEHN * qhd, 0.0, Some(7.0)).1 >= 4, "8-GB-Karte");
+        // 10 bit (measured: 1440p 6 pieces 7.75 · 4K 3 pieces 7.05, plus one ahead)
+        assert!(vram(3, 2, TEN_BIT * qhd, 0.0) >= 7.75 && vram(3, 2, TEN_BIT * uhd, 0.0) >= 7.05);
+        assert_eq!([hd, qhd, uhd].map(|w| places(TEN_BIT * w, 0.0, Some(14.0))), [(3, 3), (3, 2), (3, 1)]);
+        assert!(places(TEN_BIT * qhd, 0.0, Some(7.0)).0 * places(TEN_BIT * qhd, 0.0, Some(7.0)).1 >= 4, "8-GB-Karte");
         assert_eq!((usable((0.4, 16.0)), usable((14.0, 16.0))), (8.0, 14.0));
     }
 
     #[test]
-    fn cvvdp_braucht_mehr_speicher_und_passende_werte() {
+    fn cvvdp_needs_more_memory_and_matching_values() {
         let (qhd, uhd) = (2560.0 * 1440.0, 3840.0 * 2160.0);
-        // gemessen je Auftrag (GiB), die Schätzung darf nie darunter liegen
-        for (p, ten, ist) in [(qhd, true, 0.235), (qhd, false, 0.041), (uhd, true, 0.547), (uhd, false, 0.102)] {
-            let f = fenster(p, ten, 60.0);
-            assert!(f >= ist && f < ist + 0.08, "{p} {ten}: {f}");
+        // measured per job (GiB), the estimate must never be below that
+        for (p, ten, actual) in [(qhd, true, 0.235), (qhd, false, 0.041), (uhd, true, 0.547), (uhd, false, 0.102)] {
+            let f = window_vram(p, ten, 60.0);
+            assert!(f >= actual && f < actual + 0.08, "{p} {ten}: {f}");
         }
-        assert!(fenster(qhd, true, 120.0) > 0.5 && fenster(1280.0 * 720.0, false, 24.0) < 0.01);
-        assert_eq!(places(ZEHN * uhd, fenster(uhd, true, 60.0), Some(14.0)), (3, 1));
-        assert_eq!([24.0, 60.0, 120.0, 240.0].map(|f| abstand(Messart::Cvvdp, f)), [3, 3, 5, 7]);
-        assert!(misst(Messart::Cvvdp, true, 239.76) && !misst(Messart::Cvvdp, false, 300.0) && !misst(Messart::Ssimu2, true, 60.0));
-        // ohne Angabe gilt die übliche Note, 93 steht innen immer für das Ziel, ein VMAF-Punkt ist bei AV1 rund 0,042
-        assert_eq!((Messart::gewaehlt("", true), Messart::gewaehlt("", false), Messart::gewaehlt("vmaf", true)), (Some(Messart::Cvvdp), None, None));
-        let k = skala(Messart::Cvvdp, "av1", 0.0);
-        assert!(k.ziel == 9.55 && (k.note(93.0) - 9.55).abs() < 1e-9 && (k.note(92.0) - 9.508).abs() < 1e-3);
-        assert_eq!((skala(Messart::Cvvdp, "hevc", 93.0).ziel, skala(Messart::Ssimu2, "av1", 0.0).ziel), (9.95, 60.0));
-        assert!((je_grad(1920, 1080) - 37.843).abs() < 1e-9 && (je_grad(2160, 3840) - 75.402).abs() < 1e-9 && je_grad(1080, 1920) == je_grad(640, 360));
+        assert!(window_vram(qhd, true, 120.0) > 0.5 && window_vram(1280.0 * 720.0, false, 24.0) < 0.01);
+        assert_eq!(places(TEN_BIT * uhd, window_vram(uhd, true, 60.0), Some(14.0)), (3, 1));
+        assert_eq!([24.0, 60.0, 120.0, 240.0].map(|f| spacing(Metric::Cvvdp, f)), [3, 3, 5, 7]);
+        assert!(can_measure(Metric::Cvvdp, true, 239.76) && !can_measure(Metric::Cvvdp, false, 300.0) && !can_measure(Metric::Ssimu2, true, 60.0));
+        // without a figure the usual score applies, inside 93 always stands for the target, one VMAF point is about 0.042 with AV1
+        assert_eq!((Metric::chosen("", true), Metric::chosen("", false), Metric::chosen("vmaf", true)), (Some(Metric::Cvvdp), None, None));
+        let k = scale(Metric::Cvvdp, "av1", 0.0);
+        assert!(k.target == 9.55 && (k.note(93.0) - 9.55).abs() < 1e-9 && (k.note(92.0) - 9.508).abs() < 1e-3);
+        assert_eq!((scale(Metric::Cvvdp, "hevc", 93.0).target, scale(Metric::Ssimu2, "av1", 0.0).target), (9.95, 60.0));
+        assert!((per_degree(1920, 1080) - 37.843).abs() < 1e-9 && (per_degree(2160, 3840) - 75.402).abs() < 1e-9 && per_degree(1080, 1920) == per_degree(640, 360));
     }
 
     #[test]
-    fn ausgleich_haelt_die_dateigroesse() {
-        // gleich viel Zuschlag und Abzug: Die ruhigen Stellen kosten mehr, als die schnellen sparen
-        assert!((ausgleich(&[0.0; 50]) + 0.8).abs() < 1e-9);
-        assert!(ausgleich(&[-5.0, 5.0]) < -1.5 && ausgleich(&[-5.0, 5.0]) > -2.5);
-        assert!(ausgleich(&[4.0; 9]) > ausgleich(&[1.0; 9]));
+    fn balance_keeps_the_file_size() {
+        // as much bonus as deduction: the calm parts cost more than the fast ones save
+        assert!((balance(&[0.0; 50]) + 0.8).abs() < 1e-9);
+        assert!(balance(&[-5.0, 5.0]) < -1.5 && balance(&[-5.0, 5.0]) > -2.5);
+        assert!(balance(&[4.0; 9]) > balance(&[1.0; 9]));
     }
 
     #[test]
-    fn zweiter_versuch_nur_bei_voruebergehendem() {
+    fn second_attempt_only_for_passing_problems() {
         assert!(lasting("too many damaged pictures") && lasting("decode") && lasting("NVENC: driver too old"));
         assert!(!lasting("NVENC nv.nvEncOpenEncodeSessionEx(&op, &enc) = 21") && !lasting("CUDA cuMemAlloc = 2") && !lasting("nicht alle Stücke wurden fertig"));
     }
 
     #[test]
-    fn level_passt_zu_groesse_und_bildrate() {
+    fn level_fits_size_and_frame_rate() {
         let l = |c, w: f64, h: f64, f: f64| Format::of(c, w * h, w * h * f).level;
         assert_eq!([l("h264", 1920.0, 1080.0, 60.0), l("h264", 2560.0, 1440.0, 60.0), l("h264", 3840.0, 2160.0, 60.0)], [42, 51, 52]);
         assert_eq!([l("hevc", 1920.0, 1080.0, 60.0), l("hevc", 3840.0, 2160.0, 60.0), l("hevc", 3840.0, 2160.0, 120.0)], [153, 153, 156]);
@@ -895,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_hebt_nur_die_schwache_stelle() {
+    fn plan_lifts_only_the_weak_spot() {
         let mut s = vec![93.0; 64];
         s[24..40].fill(84.0);
         let p = plan_from(&s, "0:40.00", 93.0, 0.9, (12.0, 50.0));
@@ -903,7 +902,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_kennt_benutzte_stufen_und_grenzen() {
+    fn plan_knows_used_levels_and_limits() {
         assert_eq!(plan_from(&[20.0; 16], "0:20.00", 93.0, 0.9, (12.0, 50.0)), "0:12.00");
         assert_eq!(plan_from(&[93.0; 32], "0:36.00 16:30.00", 93.0, 0.9, (12.0, 50.0)), "0:36.00 8:33.00 16:30.00");
     }

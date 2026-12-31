@@ -34,7 +34,7 @@ extern "C" {
 #include <libvmaf/libvmaf_cuda.h>
 }
 #include <ffnvcodec/nvEncodeAPI.h>
-#include "luma8_ptx.h"  // luma8_ptx, made from luma8.cu by bauen.bat
+#include "luma8_ptx.h"  // luma8_ptx, made from luma8.cu by build.bat
 // from our libvmaf build (libvmaf/one-stream.patch): every VmafContext runs on exactly one CUDA stream
 extern "C" CUstream vmaf_cuda_picture_get_stream(VmafPicture *);
 #include <algorithm>

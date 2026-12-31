@@ -1,11 +1,11 @@
 // GPU2Pass Open. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Nativer GPU-Pfad (Smart 2.4): Szene in g2pnv.exe dekodieren, encodieren und pruefen.
-//! NVENC liefert das rekonstruierte Bild direkt an libvmaf, die fertige Datei muss nicht erneut dekodiert
-//! werden, und die Pruefung laeuft waehrend des Encodens statt danach. Mehrere Szenen gleichzeitig laufen in
-//! getrennten Prozessen (libvmaf-CUDA ist innerhalb eines Prozesses nicht parallel nutzbar).
-//! Jeder Fehler faellt auf den bisherigen ffmpeg-Weg zurueck.
+//! Native GPU path: decode, encode and check a scene in g2pnv.exe.
+//! NVENC hands the reconstructed picture directly to libvmaf, the finished file doesn't have to be decoded
+//! again, and the check runs during the encode instead of after it. Several scenes at once run in
+//! separate processes (libvmaf's CUDA code can't be used in parallel within one process here).
+//! Every error falls back to the ffmpeg path.
 use super::*;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
@@ -22,11 +22,11 @@ pub(super) struct Native<'a> {
     ctx: &'a ff::Ctx,
     idle: Mutex<Vec<Proc>>,
     cv: Condvar,
-    /// laufende Hilfsprozesse (frei oder beschaeftigt), hoechstens `max`
+    /// running helper processes (free or busy), at most `max`
     alive: AtomicUsize,
     max: usize,
     next: AtomicUsize,
-    /// Prozesse, die gerade eine Szene bearbeiten (für den Frühabbruch)
+    /// Processes that are working on a scene right now (for stopping early)
     busy: Mutex<std::collections::HashSet<u32>>,
     aborted: AtomicBool,
 }
@@ -46,7 +46,7 @@ impl<'a> Native<'a> {
         }
     }
 
-    /// Einen Prozess vorab starten (CUDA- und NVENC-Start laufen dann parallel zur Schnittsuche).
+    /// Start a process in advance (starting CUDA and NVENC then runs in parallel with the cut search).
     pub(super) fn prestart(&self) {
         if self.alive.fetch_add(1, SeqCst) >= self.max {
             self.alive.fetch_sub(1, SeqCst);
@@ -61,7 +61,7 @@ impl<'a> Native<'a> {
         }
     }
 
-    /// Ergebnis steht fest (wird sicher verworfen): laufende Szenen sofort beenden.
+    /// The result is certain (it will be discarded): end running scenes at once.
     pub(super) fn abort_busy(&self) {
         self.aborted.store(true, SeqCst);
         for pid in self.busy.lock().unwrap().iter() {
@@ -77,7 +77,7 @@ impl<'a> Native<'a> {
         self.cv.notify_one();
     }
 
-    /// Freien Prozess nehmen, sonst neuen starten (bis `max`), sonst warten.
+    /// Take a free process, otherwise start a new one (up to `max`), otherwise wait.
     fn take(&self) -> Result<Proc, String> {
         let mut idle = self.idle.lock().unwrap();
         loop {
@@ -117,7 +117,7 @@ impl<'a> Native<'a> {
         Ok(Proc { child, input, output, supports_b3: ready["b3"] == true })
     }
 
-    /// Ein Auftrag an einen freien Hilfsprozess (oder einen neuen). Antwort mit "ok": true, sonst Fehlertext.
+    /// A request to a free helper process (or a new one). Answers with "ok": true, otherwise the error text.
     fn run(&self, mut req: Value) -> Result<Value, String> {
         if self.ctx.cancelled() {
             return Err(CANCELLED.into());
@@ -126,7 +126,7 @@ impl<'a> Native<'a> {
             return Err(TOO_BIG.into());
         }
         let mut p = self.take()?;
-        // 2.3 würde ein unbekanntes Feld kommentarlos ignorieren.
+        // An old helper would silently ignore an unknown field.
         if req["b3"] == true && !p.supports_b3 {
             self.give(p);
             return Err("Für drei B-Bilder wird g2pnv ab 2.4 benötigt.".into());
@@ -162,7 +162,7 @@ impl<'a> Native<'a> {
 
 impl Drop for Native<'_> {
     fn drop(&mut self) {
-        // Alle CUDA-Kontexte gleichzeitig freigeben, bevor wir auf den ersten warten.
+        // Release all CUDA contexts at the same time, before we wait for the first one.
         let idle = self.idle.get_mut().unwrap();
         for p in idle.iter_mut() {
             let _ = writeln!(p.input, "quit");
@@ -176,9 +176,9 @@ impl Drop for Native<'_> {
 }
 
 impl Smart<'_> {
-    /// Felder fuer g2pnv, die beschreiben, welche Bilder der Quelle gemeint sind und wie sie vorbereitet werden.
+    /// Fields for g2pnv that describe which frames of the source are meant and how they are prepared.
     pub(super) fn source_fields(&self, req: &mut Value, (a, b): (usize, usize)) {
-        // Abstaende der Bilder in Mikrosekunden: g2pnv ordnet danach zu und fuellt Luecken defekter Quellen
+        // Distances of the frames in microseconds: g2pnv assigns by them and fills gaps in damaged sources
         let us = |k: usize| (self.pts[k] * 1e6).round() as i64;
         let list: Vec<String> = (a + 1..b).map(|k| (us(k) - us(k - 1)).to_string()).collect();
         req["pts"] = json!(list.join(" "));
@@ -192,9 +192,9 @@ impl Smart<'_> {
         }
     }
 
-    /// Encoder-Einstellungen fuer g2pnv, oder None, wenn der native Weg sie nicht 1:1 nachbildet.
+    /// Encoder settings for g2pnv, or None if the native path doesn't reproduce them 1:1.
     fn native_opts(&self, v: &crate::jobs::VideoOpts) -> Option<Value> {
-        // Seit 3.3 fuer alle Quellen: libvmaf_cuda in ffmpeg misst unter Last einzelne Bilder falsch.
+        // For all sources: under load libvmaf_cuda in ffmpeg measures single frames wrongly.
         if v.codec != "av1" || v.tune != "hq" || self.sw_decode.load(SeqCst) {
             return None;
         }
@@ -213,7 +213,7 @@ impl Smart<'_> {
             "spatial_aq": v.spatial_aq, "temporal_aq": v.temporal_aq, "aq_strength": v.aq_strength.clamp(1, 15)}))
     }
 
-    /// Szene i (Bilder a..b) mit Stufe cq encodieren und jedes Bild pruefen. Ergebnis wie encode_with + vmaf_range.
+    /// Encode scene i (frames a..b) at level cq and check every frame. Result as encode_with + vmaf_range.
     pub(super) fn encode_measure(
         &self, i: usize, (a, b): (usize, usize), cq: f64, profile: &crate::jobs::VideoOpts,
     ) -> Result<(u64, (f64, f64, f64, f64)), String> {
@@ -226,7 +226,7 @@ impl Smart<'_> {
                 req["out"] = json!(tmp);
                 req["frames"] = json!(b - a);
                 req["ta"] = json!(self.pts[a]);
-                // dieselbe Zeitrechnung wie ffmpeg mit -ss (seek_args) bzw. ohne Sprung am Anfang
+                // the same time calculation as ffmpeg with -ss (seek_args), or without a seek at the start
                 req["t0"] = json!(self.t0);
                 req["ss"] = json!(if a == 0 { -1.0 } else { (self.pts[a] - self.t0 - self.fdur / 2.0).max(0.0) });
                 req["fdur"] = json!(self.fdur);
@@ -240,7 +240,7 @@ impl Smart<'_> {
                 let res = {
                     let _slot = self.gpu.take(1);
                     let mut r = n.run(req.clone());
-                    // Alle Encoder-Plätze der Karte belegt (andere Programme): kurz warten statt aufgeben
+                    // All encoder sessions of the card taken (other programs): wait a moment instead of giving up
                     for _ in 0..40 {
                         if !matches!(&r, Err(e) if turbo::crowded(e)) || self.env.ctx.cancelled() {
                             break;
@@ -258,7 +258,7 @@ impl Smart<'_> {
                         if scores.len() == b - a {
                             return Ok((size, self.score_stats(&scores, (a, b))));
                         }
-                        // Datei ist gueltig, nur die Messung unvollstaendig: wie bisher mit ffmpeg messen
+                        // The file is valid, only the measurement is incomplete: measure with ffmpeg
                         let _slot = self.cpu.take(1);
                         return Ok((size, self.vmaf_range(i, (a, b), &[cq], Self::chunk_name)?[0]));
                     }

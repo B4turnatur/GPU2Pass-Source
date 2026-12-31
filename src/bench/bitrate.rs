@@ -21,18 +21,24 @@ const REMEMBERED: usize = 12;
 #[derive(Clone, Serialize, Default, Debug)]
 pub struct Bitrate {
     /// seconds
-    dauer: f64,
+    #[serde(rename = "dauer")]
+    duration: f64,
     /// length of a slice in seconds
-    schritt: f64,
+    #[serde(rename = "schritt")]
+    step: f64,
     /// bytes of the video track per slice
-    teile: Vec<u64>,
+    #[serde(rename = "teile")]
+    slices: Vec<u64>,
     /// frames, key frames among them, and the bytes of those
-    bilder: usize,
+    #[serde(rename = "bilder")]
+    frames: usize,
     keyframes: usize,
     key_bytes: u64,
     /// bytes of the video track and of all audio tracks
-    bild: u64,
-    ton: u64,
+    #[serde(rename = "bild")]
+    video_bytes: u64,
+    #[serde(rename = "ton")]
+    audio_bytes: u64,
 }
 
 struct Packet {
@@ -67,13 +73,13 @@ fn kinds(lines: &[String]) -> HashMap<u32, Kind> {
     let mut m = HashMap::new();
     for l in lines {
         let f: Vec<&str> = l.split(',').map(str::trim).collect();
-        let Some(nr) = f.get(1).and_then(|n| n.parse().ok()) else { continue };
+        let Some(number) = f.get(1).and_then(|n| n.parse().ok()) else { continue };
         let kind = match f.get(2) {
             Some(&"video") if f.get(3) != Some(&"1") && !m.values().any(|k| *k == Kind::Video) => Kind::Video,
             Some(&"audio") => Kind::Audio,
             _ => Kind::Other,
         };
-        m.entry(nr).or_insert(kind);
+        m.entry(number).or_insert(kind);
     }
     m
 }
@@ -84,10 +90,10 @@ fn add_up(packets: &[Packet], kinds: &HashMap<u32, Kind>, start: f64, length: f6
     let mut last = 0.0;
     for p in packets {
         match kinds.get(&p.track) {
-            Some(Kind::Audio) => b.ton += p.bytes,
+            Some(Kind::Audio) => b.audio_bytes += p.bytes,
             Some(Kind::Video) if !p.hidden => {
                 last = p.time.map_or(last, |t| (t - start).max(0.0));
-                b.bild += p.bytes;
+                b.video_bytes += p.bytes;
                 if p.key {
                     b.keyframes += 1;
                     b.key_bytes += p.bytes;
@@ -97,15 +103,15 @@ fn add_up(packets: &[Packet], kinds: &HashMap<u32, Kind>, start: f64, length: f6
             _ => {}
         }
     }
-    b.bilder = frames.len();
+    b.frames = frames.len();
     let end = frames.iter().map(|f| f.0).fold(0.0, f64::max) + if fps > 0.0 { 1.0 / fps } else { 0.04 };
-    b.dauer = if frames.is_empty() { length } else { length.max(end) };
-    let n = ((b.dauer / SLICE_MIN).ceil() as usize).clamp(1, SLICES_MAX);
-    b.schritt = b.dauer / n as f64;
-    b.teile = vec![0; n];
+    b.duration = if frames.is_empty() { length } else { length.max(end) };
+    let n = ((b.duration / SLICE_MIN).ceil() as usize).clamp(1, SLICES_MAX);
+    b.step = b.duration / n as f64;
+    b.slices = vec![0; n];
     for (t, bytes) in frames {
-        let i = if b.schritt > 0.0 { (t / b.schritt) as usize } else { 0 };
-        b.teile[i.min(n - 1)] += bytes;
+        let i = if b.step > 0.0 { (t / b.step) as usize } else { 0 };
+        b.slices[i.min(n - 1)] += bytes;
     }
     b
 }
@@ -131,7 +137,7 @@ pub fn read(tools: &Tools, ctx: &Ctx, src: &Path) -> Result<Value, String> {
         }
     })?;
     let b = add_up(&packets, &kinds(&tracks), info.start, info.duration, info.fps);
-    if b.bilder == 0 {
+    if b.frames == 0 {
         return Err(format!("Keine Bilder gefunden in {}", src.display()));
     }
     let v = serde_json::to_value(b).map_err(|e| e.to_string())?;
@@ -180,9 +186,9 @@ mod tests {
         p.push(Packet { track: 2, time: None, bytes: 30, key: true, hidden: false });
         p.push(Packet { track: 0, time: Some(-0.2), bytes: 5, key: true, hidden: true });
         let b = add_up(&p, &tracks(), 0.0, 10.0, 10.0);
-        assert_eq!((b.bild, b.ton, b.teile.iter().sum::<u64>()), (55_000, 700, 55_000));
-        assert_eq!((b.teile.len(), b.bilder, b.keyframes, b.key_bytes), (40, 100, 5, 300 + 2000));
-        assert_eq!(b.teile[..20].iter().sum::<u64>(), 5000);
+        assert_eq!((b.video_bytes, b.audio_bytes, b.slices.iter().sum::<u64>()), (55_000, 700, 55_000));
+        assert_eq!((b.slices.len(), b.frames, b.keyframes, b.key_bytes), (40, 100, 5, 300 + 2000));
+        assert_eq!(b.slices[..20].iter().sum::<u64>(), 5000);
     }
 
     #[test]
@@ -190,7 +196,7 @@ mod tests {
         // starts at 5 s, says nothing about its length, B-frames out of order
         let p = [frame(5.0, 10, true), frame(5.3, 20, false), frame(5.1, 30, false), frame(5.2, 40, false)];
         let b = add_up(&p, &tracks(), 5.0, 0.0, 10.0);
-        assert!((b.dauer - 0.4).abs() < 1e-9 && b.teile.iter().sum::<u64>() == 100, "{b:?}");
-        assert_eq!(add_up(&[], &tracks(), 0.0, 0.0, 0.0).teile, [0]);
+        assert!((b.duration - 0.4).abs() < 1e-9 && b.slices.iter().sum::<u64>() == 100, "{b:?}");
+        assert_eq!(add_up(&[], &tracks(), 0.0, 0.0, 0.0).slices, [0]);
     }
 }
