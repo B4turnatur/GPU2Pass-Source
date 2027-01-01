@@ -134,6 +134,9 @@ pub struct SmartOpts {
     /// Only Turbo with a quality target in VMAF
     #[serde(rename = "ruhig", default)]
     pub calm: bool,
+    /// Smaller files with AV1 and CVVDP, short videos take longer (smart/steer.rs). Without the field it is on
+    #[serde(default = "d_true")]
+    pub smaller: bool,
     pub percent: f64,
     pub size_mb: f64,
     pub bitrate_k: f64,
@@ -306,6 +309,9 @@ pub struct SceneRow {
     pub vmaf_p5: f64,
     #[serde(rename = "versuche")]
     pub attempts: usize,
+    /// "Smaller files" aims at the whole film: this much weaker than the target is fine for a single piece (0 = usual rules)
+    #[serde(skip)]
+    pub allowed: f64,
 }
 
 #[derive(Clone, Serialize)]
@@ -1286,6 +1292,7 @@ fn cut_short_with(info: &MediaInfo, cuts: &[Cut], source: Result<(f64, f64), Str
 pub(crate) fn quality_missed(s: &SmartSummary, o: &SmartOpts) -> bool {
     s.scenes.iter().any(|r| match r.vmaf_window {
         Some(_) if r.steered.is_some_and(|(v, w)| v >= s.target_vmaf - o.tol_low.min(0.5) && w + 2.9 >= s.target_vmaf - o.tol_low.min(0.5)) => false,
+        Some(_) if r.allowed > 0.0 => r.vmaf < s.target_vmaf - r.allowed,
         Some(w) => {
             let min = s.target_vmaf - o.tol_low.min(0.5) * s.per_vmaf;
             r.vmaf < min || w + 2.9 * s.per_vmaf < min || (o.floor_drop > 0. && r.vmaf_p5 + o.floor_drop < min)
@@ -2889,7 +2896,7 @@ pub mod tests {
         let row = |vmaf: f64, window: Option<f64>| SceneRow {
             metric: "",
             preset: "p4".into(), predicted_cq: None, vmaf_window: window, steered: None, start_s: 0.0, duration_s: 1.0, frames: 30, cq: 40.0, bytes: 1,
-            source_bytes: 2, vmaf, vmaf_min_frame: vmaf, vmaf_p5: vmaf, attempts: 1,
+            source_bytes: 2, vmaf, vmaf_min_frame: vmaf, vmaf_p5: vmaf, attempts: 1, allowed: 0.0,
         };
         let sum = |r: SceneRow| summarize(vec![smart::Part { rows: vec![r], frames: 30, video_in: 2, video_out: 1, scale: None, target_vmaf: 93.0, encodes: 1, measure: String::new(), report_file: None }]).unwrap();
         let mut o = job().smart;
@@ -2908,6 +2915,13 @@ pub mod tests {
         assert!(!quality_missed(&fast, &o));
         fast.scenes[0].steered = Some((91.0, 90.0));
         assert!(quality_missed(&fast, &o));
+        // "Smaller files" aims at the whole film: a piece may be a little weaker, but not much
+        let mut film = s2(59.9, 50.0);
+        assert!(quality_missed(&film, &o));
+        film.scenes[0].allowed = 0.15;
+        assert!(!quality_missed(&film, &o));
+        film.scenes[0].vmaf = 59.8;
+        assert!(quality_missed(&film, &o));
         o.target = "size".into();
         assert!(!quality_missed(&sum(row(85.0, None)), &o), "bei Zielgroesse ist die Qualitaet keine Vorgabe");
     }

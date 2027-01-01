@@ -21,9 +21,9 @@ const VRAM_SPARE: f64 = 0.5;
 /// Longest edge that NVDEC and NVENC accept (8K).
 const MOST: u32 = 8192;
 /// More pixels than this count as 4K.
-const UHD: f64 = 5.0e6;
+pub(super) const UHD: f64 = 5.0e6;
 /// Up to this many pixels per second (at ten times the speed) the encoder is fast enough for P2, above that P1.
-const P2_LIMIT: f64 = 2.3e9;
+pub(super) const P2_LIMIT: f64 = 2.3e9;
 /// Between this limit and P2_LIMIT P2 alone is slightly too slow: every third piece runs with P1.
 const P2_ONLY: f64 = 2.0e9;
 /// HEVC and H.264: up to here (e.g. 1080p60) P2, above that P1. P4 would be 3–8 % smaller but only reaches 6–8×.
@@ -59,7 +59,7 @@ pub(super) fn can_measure(metric: Metric, hdr: bool, fps: f64) -> bool {
 }
 
 /// Points per level, and level for the usual score (measured on five clips, games react more strongly than films)
-fn metric_values(metric: Metric, codec: &str) -> (f64, f64) {
+pub(super) fn metric_values(metric: Metric, codec: &str) -> (f64, f64) {
     match (metric, codec) {
         (Metric::Ssimu2, "hevc") => (2.5, 32.0),
         (Metric::Ssimu2, "h264") => (2.7, 31.0),
@@ -88,7 +88,7 @@ pub(super) fn scale(metric: Metric, codec: &str, target: f64) -> super::Scale {
 
 /// CVVDP assumes a display seen from twice the picture height. Pixels per degree as in "standard_fhd" and "standard_4k" of the
 /// reference, in between proportionally. The shorter edge counts, a portrait video with 1080×1920 isn't 4K.
-fn per_degree(w: u32, h: u32) -> f64 {
+pub(super) fn per_degree(w: u32, h: u32) -> f64 {
     37.843 + (75.402 - 37.843) * ((w.min(h) as f64 - 1080.0) / 1080.0).clamp(0.0, 1.0)
 }
 
@@ -109,9 +109,9 @@ fn balance(bonuses: &[f64]) -> f64 {
 }
 
 /// What differs per output format.
-struct Format {
+pub(super) struct Format {
     /// VMAF loss per level around the target (measured)
-    slope: f64,
+    pub(super) slope: f64,
     /// Starting level for target 93 (measured, 4K takes more; too low wastes bits at the start of every piece) and highest level allowed
     start: f64,
     top: f64,
@@ -129,7 +129,7 @@ struct Format {
 impl Format {
     /// `rate` = pixels per second. H.264/HEVC get a fixed level that is as low as possible: with "automatic" NVENC derives
     /// it from the high upper limit (6.1/6.2), and many TVs and phones don't play the file then.
-    fn of(codec: &str, pixels: f64, rate: f64) -> Format {
+    pub(super) fn of(codec: &str, pixels: f64, rate: f64) -> Format {
         let uhd = pixels > UHD;
         match codec {
             "hevc" => {
@@ -219,7 +219,7 @@ fn window_vram(pixels: f64, ten: bool, fps: f64) -> f64 {
 }
 
 /// What Turbo may count on (free, total). Windows swaps out idle programs, so at least half the card.
-fn usable((free, total): (f64, f64)) -> f64 {
+pub(super) fn usable((free, total): (f64, f64)) -> f64 {
     free.max(total / 2.0)
 }
 
@@ -249,6 +249,7 @@ pub(super) fn source_fault(e: &str) -> bool {
 /// Make error messages of g2pnv understandable.
 pub(super) fn plain(e: &str) -> String {
     let known = [
+        ("film: groups up to", "diese Grafikkarte kann es nicht"),
         ("(os error 32)", "ein anderes Programm hält eine Zwischendatei fest, z. B. ein Virenscanner oder Cloud-Abgleich"),
         ("nvEncOpenEncodeSessionEx", "alle Encoder-Plätze der Grafikkarte sind belegt, z. B. durch OBS oder eine laufende Aufnahme"),
         ("CUDA cuMem", "der Grafikspeicher ist voll"),
@@ -344,13 +345,13 @@ impl Warm {
 }
 
 /// Is it only this one job? Then the helpers go on running for the others.
-fn only_here(e: &str) -> bool {
+pub(super) fn only_here(e: &str) -> bool {
     [TOO_BIG, CANCELLED, budget::TOO_SMALL, "stopped"].contains(&e) || source_fault(e) || e.starts_with("Stück ")
 }
 
 impl Smart<'_> {
     /// Where frame `k` is: file, time in it, start of the file, is it its first one?
-    fn origin(&self, k: usize) -> (&Path, f64, f64, bool) {
+    pub(super) fn origin(&self, k: usize) -> (&Path, f64, f64, bool) {
         (&self.env.src, self.pts[k], self.t0, k == 0)
     }
 
@@ -492,6 +493,16 @@ impl Smart<'_> {
             .collect())
     }
 
+    /// Throw away what was encoded so far, somebody else starts from the beginning.
+    fn remove_pieces(&self) {
+        for f in std::fs::read_dir(&self.work).into_iter().flatten().flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".mkv") && (name.starts_with("tmp_") || name.starts_with('c') && name.contains("_q")) {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+
     pub(super) fn turbo(&self, exe: &Path, warm: Option<Warm>, packets: &[Packet], csum: &[u64], round: Option<&Round>) -> Result<Vec<Outcome>, String> {
         let t = Instant::now();
         let (job, info, ctx) = (self.env.job, self.env.info, self.env.ctx);
@@ -506,10 +517,26 @@ impl Smart<'_> {
         let lo = if cfg.cq_min > 0.0 { self.cq_min } else { 12.0 }.min(hi); // a lower limit above `top` made clamp() panic
         let av1 = job.video.codec == "av1";
         let preset_of = |i: usize| if !av1 { if need <= P2_LIMIT_HEVC { 2 } else { 1 } } else if need > P2_LIMIT || (need > P2_ONLY && i % 3 == 2) { 1 } else { 2 };
-        let pool = match warm {
+        let mut pool = match warm {
             Some(Warm(w)) => w,
             None => PoolShare::take(exe)?,
         };
+        // "Smaller files" (steer.rs). Whatever goes wrong there, nothing may fail that works in the usual way
+        let mut way = if round.is_none() { self.steerable(pool.memory) } else { None };
+        while let Some(set) = way {
+            match self.steered(pool, set, packets, csum) {
+                Err(e) if !ctx.cancelled() && !steer::final_error(&e) => {
+                    self.whole_film.store(false, SeqCst);
+                    self.remove_pieces();
+                    pool = PoolShare::take(exe)?;
+                    way = if steer::groups_too_long(&e) { self.steerable(pool.memory) } else { None };
+                    if way.is_none() {
+                        self.sink.log(&format!("Hinweis: „Kleinere Dateien“ geht hier nicht ({}), Turbo macht es wie bisher.", plain(&e)));
+                    }
+                }
+                r => return r,
+            }
+        }
         // What was free before the helpers started counts: what they take belongs to us, after all
         let free = pool.memory.map(usable);
         let extra_vram = if self.scale.is_some_and(|k| k.metric == Metric::Cvvdp) { window_vram(pixels, self.shape.ten, 1.0 / self.fdur) } else { 0.0 };
@@ -816,7 +843,7 @@ impl Smart<'_> {
     }
 
     /// From this many video bytes on it is certain that the file won't be smaller than the original.
-    fn total_limit(&self, csum: &[u64]) -> Option<u64> {
+    pub(super) fn total_limit(&self, csum: &[u64]) -> Option<u64> {
         let j = self.env.job;
         let whole = self.a0 == 0 && self.b0 == self.pts.len();
         let a = &j.audio;

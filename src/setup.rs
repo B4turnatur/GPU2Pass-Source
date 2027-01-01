@@ -214,14 +214,15 @@ fn quote(p: &Path) -> String {
 }
 
 /// PowerShell that creates the wanted shortcuts and removes the others, but only ever our own. If "GPU2Pass" already belongs to another
-/// program (the earlier GPU2Pass), ours is called "GPU2Pass 1".
+/// program (the earlier GPU2Pass), ours is called "GPU2Pass 2". One that version 1 made gets the new name.
 fn shortcuts(exe: &Path, desktop: bool, startmenu: bool) -> String {
     let info = tx("Videos mit der Grafikkarte verkleinern", "Shrink videos on your graphics card");
     format!(
         "$w = New-Object -ComObject WScript.Shell; $t = {t}\n\
          foreach ($x in @(@('Desktop', ${desktop}), @('Programs', ${startmenu}))) {{\n\
-           $dir = [Environment]::GetFolderPath($x[0]); $l = 'GPU2Pass', 'GPU2Pass 1' | ForEach-Object {{ Join-Path $dir \"$_.lnk\" }}\n\
-           $own = $l | Where-Object {{ (Test-Path -LiteralPath $_) -and $w.CreateShortcut($_).TargetPath -eq $t }}\n\
+           $dir = [Environment]::GetFolderPath($x[0]); $l = 'GPU2Pass', 'GPU2Pass 2', 'GPU2Pass 1' | ForEach-Object {{ Join-Path $dir \"$_.lnk\" }}\n\
+           $own = @($l | Where-Object {{ (Test-Path -LiteralPath $_) -and $w.CreateShortcut($_).TargetPath -eq $t }})\n\
+           if ($own -contains $l[2] -and -not (Test-Path -LiteralPath $l[1])) {{ Move-Item -LiteralPath $l[2] $l[1]; $own = @($own | Where-Object {{ $_ -ne $l[2] }}) + $l[1] }}\n\
            if (-not $x[1]) {{ foreach ($f in $own) {{ Remove-Item -LiteralPath $f }} }}\n\
            elseif (-not $own) {{\n\
              $f = $l | Where-Object {{ -not (Test-Path -LiteralPath $_) }} | Select-Object -First 1\n\
@@ -300,7 +301,7 @@ fn do_install(report: &dyn Fn(Progress), dir: &Path, desktop: bool, startmenu: b
     report(Progress { pct: 98.0, file: tx("Eintrag unter „Apps“", "Entry under “Apps”") });
     let d = dir.to_string_lossy().trim_end_matches('\\').to_string();
     let entries: [(&str, &str, String); 11] = [
-        ("DisplayName", "REG_SZ", "GPU2Pass 1".into()),
+        ("DisplayName", "REG_SZ", "GPU2Pass 2".into()),
         ("DisplayVersion", "REG_SZ", env!("CARGO_PKG_VERSION").into()),
         ("Publisher", "REG_SZ", "Baturnatur".into()),
         ("URLInfoAbout", "REG_SZ", env!("CARGO_PKG_REPOSITORY").into()),

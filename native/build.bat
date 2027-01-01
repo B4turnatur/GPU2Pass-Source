@@ -26,6 +26,11 @@ rem CVVDP on the card (cvvdp\cvvdp.cu)
 if errorlevel 1 (echo ERROR in cvvdp.cu & exit /b 1)
 "%CU%\bin\bin2c.exe" -c -p 0 -n cvvdp_ptx build\cvvdp.ptx > build\cvvdp_ptx.h
 if errorlevel 1 (echo ERROR in cvvdp_ptx.h & exit /b 1)
+rem How hard a scene is (difficulty.cu)
+"%CU%\bin\nvcc.exe" -ptx -arch=compute_75 -O3 -use_fast_math difficulty.cu -o build\difficulty.ptx
+if errorlevel 1 (echo ERROR in difficulty.cu & exit /b 1)
+"%CU%\bin\bin2c.exe" -c -p 0 -n difficulty_ptx build\difficulty.ptx > build\difficulty_ptx.h
+if errorlevel 1 (echo ERROR in difficulty_ptx.h & exit /b 1)
 cl /nologo /std:c++17 /O2 /MD /EHsc /W3 /utf-8 /DNDEBUG /Zi g2pnv.cpp /Fobuild\ /Fdbuild\ /Febuild\g2pnv.exe ^
   /Ibuild /I"%L%\include" /I"%B%\deps\include" /I"%CU%\include" ^
   /link /DEBUG /PDBALTPATH:%%_PDB%% /OPT:REF /OPT:ICF /MAP:build\g2pnv.map /LIBPATH:"%L%\bin" /LIBPATH:"%CU%\lib\x64" ^

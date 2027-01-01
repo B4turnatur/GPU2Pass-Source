@@ -64,6 +64,7 @@ static bool g_dbg = getenv("G2PNV_DEBUG") != nullptr;
 static bool g_novmaf = getenv("G2PNV_NOVMAF") != nullptr;
 static bool g_vmaf16 = getenv("G2PNV_VMAF16") != nullptr;  // for comparison: check 10 bit pictures with 16 bit samples, as before 6.9
 static bool g_norecon = getenv("G2PNV_NORECON") != nullptr;
+static int g_most_b = getenv("G2PNV_MOST_B") ? atoi(getenv("G2PNV_MOST_B")) : 99;  // for tests: behave like a card that can only do so many B pictures
 static double now_ms() {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
@@ -237,7 +238,47 @@ struct Decoder {
     AVFrame *raw = nullptr;
     int lw = 0, lh = 0, lf = -1;
     AVRational fps{0, 1};
+    // Works ahead in a thread of its own: NVENC calculates during the call, otherwise the encoder waits for every single picture
+    struct Ahead {
+        std::thread t;
+        std::mutex m;
+        std::condition_variable cv;
+        std::deque<std::pair<AVFrame *, double>> q;
+        bool end = false, stop = false;
+        std::string err;
+        size_t n = 0;
+    } ah;
+    void ahead(int n) {  // from here on only the thread reads from the file
+        if (n <= 0 || lace || ah.n) return;
+        ah.n = n;
+        ah.t = std::thread([this] {
+            for (;;) {
+                {
+                    std::unique_lock<std::mutex> g(ah.m);
+                    ah.cv.wait(g, [&] { return ah.stop || ah.q.size() < ah.n; });
+                    if (ah.stop) return;
+                }
+                AVFrame *f = av_frame_alloc();
+                double x = 0;
+                std::string e;
+                const bool ok = next_raw(x, e, f);
+                {
+                    std::lock_guard<std::mutex> g(ah.m);
+                    if (ok) ah.q.push_back({f, x});
+                    else { av_frame_free(&f); ah.end = true; ah.err = e; }
+                }
+                ah.cv.notify_all();
+                if (!ok) return;
+            }
+        });
+    }
     ~Decoder() {
+        if (ah.n) {
+            { std::lock_guard<std::mutex> g(ah.m); ah.stop = true; }
+            ah.cv.notify_all();
+            ah.t.join();
+            for (auto &x : ah.q) av_frame_free(&x.first);
+        }
         avfilter_graph_free(&lg);
         av_frame_free(&raw);
         av_frame_free(&fr);
@@ -313,7 +354,20 @@ struct Decoder {
         return true;
     }
     bool next(double &t, std::string &err) {
-        if (!lace) return next_raw(t, err);
+        if (ah.n) {
+            std::unique_lock<std::mutex> g(ah.m);
+            ah.cv.wait(g, [&] { return ah.end || !ah.q.empty(); });
+            if (ah.q.empty()) { err = ah.err; return false; }
+            av_frame_unref(fr);
+            av_frame_move_ref(fr, ah.q.front().first);
+            av_frame_free(&ah.q.front().first);
+            t = ah.q.front().second;
+            ah.q.pop_front();
+            g.unlock();
+            ah.cv.notify_all();
+            return true;
+        }
+        if (!lace) return next_raw(t, err, fr);
         if (!raw) raw = av_frame_alloc();
         for (;;) {
             av_frame_unref(fr);
@@ -323,7 +377,7 @@ struct Decoder {
             }
             if (lace_end) return false;
             double x = 0;
-            if (!next_raw(x, err)) {
+            if (!next_raw(x, err, fr)) {
                 if (!err.empty()) return false;
                 lace_end = true;
                 if (!lg || av_buffersrc_add_frame_flags(lin, nullptr, AV_BUFFERSRC_FLAG_PUSH) < 0) return false;
@@ -339,8 +393,8 @@ struct Decoder {
             if (av_buffersrc_add_frame_flags(lin, raw, AV_BUFFERSRC_FLAG_PUSH) < 0) { err = "filter bwdif"; return false; }
         }
     }
-    // Next decoded frame (owned by fr until the next call) or false at the end.
-    bool next_raw(double &t, std::string &err) {
+    // Next decoded frame (in fr until the next call) or false at the end.
+    bool next_raw(double &t, std::string &err, AVFrame *fr) {
         for (;;) {
             av_frame_unref(fr);
             int r = avcodec_receive_frame(dc, fr);
@@ -597,8 +651,25 @@ struct Pending {
     int in = -1, rec = -1, bs = -1;
 };
 
+// A whole film, cut into pieces that are steered together: the level of every picture is set here, NVENC decides nothing. The pieces
+// report their errors while they encode, GPU2Pass answers with "shift", and that moves the level of everything still to come.
+struct Film {
+    int nr = 0;            // > 0: on, and which film it is. Two can run at once, each has a shift of its own
+    double level = 120;    // qindex of the first picture (0..255)
+    int group = 31;        // pictures per group minus one, 31 or 15
+    int steer = 0;         // 0 = fixed level, 1 = follows the shift, 2 = only lifts weak parts
+    double steep = 0.0215; // growth of the error per level, as a logarithm
+    double limit = 0;      // parts with a larger error than this get more data, 0 = never
+    double benefit = 0;    // levels per unit of ln(bytes per error), compared with the whole film: coarser where many bytes hide hardly any error
+    double off = 0;        // start over if the first scores show that the start was so many levels off, 0 = never
+    double start = 0;      // and with this correction then
+    static constexpr double LAYER = 10, HARD = 10, USUAL = 2.9, LOOK = 0.5;  // coarser per layer of the group and per doubling of the difficulty, compared with the usual one over so many seconds
+    bool on() const { return nr > 0; }
+};
+
 struct Job {
     // request
+    Film film;
     int id = 0;
     std::string src, out, model, codec = "av1";  // codec of the output: av1 | hevc | h264
     int64_t frames = 0;
@@ -736,6 +807,9 @@ static void slot_put(Slot *s, bool keep) {
     g_slot_cv.notify_all();
 }
 
+// What "shift" said last, for every film: levels to add, and the average of ln(bytes per error) of the whole film (0 = not known yet)
+static std::atomic<double> g_shift[64], g_benefit[64];
+
 // "release": one user of the slots is done for good. Close a slot nobody waits for, while other pieces are still running.
 static void cv_release();
 static void slot_release() {
@@ -764,6 +838,7 @@ static bool own_kernel(CUfunction &f, const char *name, std::string &err) {
 
 #include "ssimu2.h"
 #include "cvvdp/cvvdp.h"
+#include "difficulty.h"
 static void cv_release() { CvLease<CvRing>::clear(); CvLease<Cvvdp>::clear(); }
 
 // "stop": nobody needs this piece any more
@@ -972,9 +1047,12 @@ static bool run_job(Job &J, std::string &err) {
         op.device = g_ctx;
         op.deviceType = NV_ENC_DEVICE_TYPE_CUDA;
         op.apiVersion = NVENCAPI_VERSION;
-        char key[160];
+        const Film &F = J.film;
+        if (F.on() && (!isAv1 || !ten || !J.cv)) { err = "film: only AV1 in 10 bit with CVVDP"; return false; }
+        char key[200];
         snprintf(key, sizeof key, "%s %dx%d %d/%d sar%d:%d b%d t%d d%d s%d la%d sp%d", J.codec.c_str(), W, H, D.fps.num, D.fps.den, sar.num, sar.den,
                  J.eo.b3, ten, J.depth, J.spare, J.eo.lookahead, J.split);
+        if (F.on()) snprintf(key + strlen(key), sizeof key - strlen(key), " film%d p%d", F.group, J.eo.preset);
         slot = slot_get(key, in_fmt, J.slots, {J.rank, J.id});
         const bool reused = slot->enc != nullptr;
         enc = slot->enc;
@@ -1000,6 +1078,15 @@ static bool run_job(Job &J, std::string &err) {
             int v = 0;
             NK(nv.nvEncGetEncodeCaps(enc, codec, &cp, &v));
             if (!v) { err = "NVENC cannot output reconstructed frames on this GPU/driver"; return false; }
+            if (F.on()) {  // older cards: GPU2Pass then takes shorter groups or the usual way
+                int most = 0, tree = 0;
+                cp.capsToQuery = NV_ENC_CAPS_NUM_MAX_BFRAMES;
+                NK(nv.nvEncGetEncodeCaps(enc, codec, &cp, &most));
+                cp.capsToQuery = NV_ENC_CAPS_SUPPORT_BFRAME_REF_MODE;
+                NK(nv.nvEncGetEncodeCaps(enc, codec, &cp, &tree));
+                most = tree & NV_ENC_BFRAME_REF_MODE_HIERARCHICAL ? std::min(most, g_most_b) : 0;
+                if (most < F.group) { err = "film: groups up to " + std::to_string(most); return false; }
+            }
             int lim[4] = {0, 0, 0, 0};
             const NV_ENC_CAPS what[4] = {NV_ENC_CAPS_WIDTH_MIN, NV_ENC_CAPS_HEIGHT_MIN, NV_ENC_CAPS_WIDTH_MAX, NV_ENC_CAPS_HEIGHT_MAX};
             for (int k = 0; k < 4; k++) { cp.capsToQuery = what[k]; NK(nv.nvEncGetEncodeCaps(enc, codec, &cp, &lim[k])); }
@@ -1029,9 +1116,10 @@ static bool run_job(Job &J, std::string &err) {
         ip.encodeConfig = &cfg;
         cfg.gopLength = 9999;  // -g 9999: one scene = one GOP
         if (J.eo.b3) cfg.frameIntervalP = 4;  // -bf 3
+        if (F.on()) cfg.frameIntervalP = F.group + 1;
         // nvenc_recalc_surfaces + lookahead bound (ffmpeg: nb_surfaces = la + frameIntervalP + 1 + 4)
         int fip = (int)cfg.frameIntervalP;
-        int nb_surfaces = std::max(4, fip * 2 * 2);
+        int nb_surfaces = F.on() ? fip + 8 : std::max(4, fip * 2 * 2);
         if (J.eo.lookahead > 0) nb_surfaces = std::max(nb_surfaces, J.eo.lookahead + fip + 1 + 4);
         NV_ENC_RC_PARAMS &rc = cfg.rcParams;
         if (rc.averageBitRate > 0) rc.maxBitRate = rc.averageBitRate;  // -b:v 0
@@ -1063,6 +1151,16 @@ static bool run_job(Job &J, std::string &err) {
         rc.targetQualityLSB = (uint8_t)(q & 0xff);
         rc.averageBitRate = 0;
         rc.vbvBufferSize = 0;  // CQ ignores -bufsize
+        const int base = (int)lrint(F.level), map_w = (W + 63) / 64, map_h = (H + 63) / 64;
+        std::vector<int8_t> map;  // one map per picture under way, NVENC reads it later
+        if (F.on()) {
+            rc.rateControlMode = NV_ENC_PARAMS_RC_CONSTQP;
+            rc.constQP = {(uint32_t)base, (uint32_t)base, (uint32_t)base};
+            rc.targetQuality = rc.targetQualityLSB = 0;
+            rc.qpMapMode = NV_ENC_QP_MAP_DELTA;
+            rc.disableIadapt = rc.disableBadapt = 1;
+            map.assign((size_t)map_w * map_h * 64, 0);
+        }
         cfg.frameFieldMode = NV_ENC_PARAMS_FRAME_FIELD_MODE_FRAME;
         if (isAv1) {
             NV_ENC_CONFIG_AV1 &av1 = cfg.encodeCodecConfig.av1Config;
@@ -1086,6 +1184,10 @@ static bool run_job(Job &J, std::string &err) {
             av1.numFwdRefs = NV_ENC_NUM_REF_FRAMES_AUTOSELECT;  // avctx->refs = 0
             av1.numBwdRefs = NV_ENC_NUM_REF_FRAMES_AUTOSELECT;
             if (J.eo.b3) av1.useBFramesAsRef = NV_ENC_BFRAME_REF_MODE_MIDDLE;
+            if (F.on()) {
+                av1.useBFramesAsRef = NV_ENC_BFRAME_REF_MODE_HIERARCHICAL;
+                av1.numFwdRefs = av1.numBwdRefs = NV_ENC_NUM_REF_FRAMES_1;
+            }
         } else {
             // H.264 / HEVC as ffmpeg's nvenc_setup_*_config; parameter sets also in front of every key frame
             auto vui = [&](auto &v) {
@@ -1147,6 +1249,27 @@ static bool run_job(Job &J, std::string &err) {
         NK(nv.nvEncGetSequenceParams(enc, &sp));
         DBG("seq");
         // ---- buffers: input copies (also VMAF reference), recon frames, bitstreams ----------
+        // layer of every picture in the tree of its group: 0 = the first one and the end of a group, then always the middle of what is left
+        std::vector<double> layer(F.on() ? J.frames : 0, 0);
+        if (F.on()) {
+            const int lowest = (int)lrint(log2((double)fip));
+            std::function<void(int64_t, int64_t)> halve = [&](int64_t a, int64_t b) {
+                if (b - a <= 3) {
+                    for (int64_t x = a + 1; x < b; x++) layer[x] = lowest;
+                    return;
+                }
+                const int64_t m = a + (b - a) / 2;
+                layer[m] = lowest + 1 - log2((double)(b - a));
+                halve(a, m);
+                halve(m, b);
+            };
+            for (int64_t k = 0; k < J.frames - 1;) {
+                const int64_t end = std::min<int64_t>(k + fip, J.frames - 1);
+                layer[end] = std::max(0.0, lowest - log2((double)(end - k)));
+                halve(k, end);
+                k = end;
+            }
+        }
         // enough pictures in flight to keep NVENC busy while decoder or VMAF hiccup (does not change the bitstream)
         const int depth = std::max(nb_surfaces, J.depth);
         const int POOL = depth + J.spare;
@@ -1154,13 +1277,14 @@ static bool run_job(Job &J, std::string &err) {
         for (auto &e : dev) CK(cuEventCreate(&e, CU_EVENT_DISABLE_TIMING));
         in.resize(POOL);
         rec.resize(POOL);
+        // NVENC writes 1.5 heights, rounded up to 64, into a finished picture. For a film exactly that much is enough, so more pieces fit (checked with a pattern behind it)
         const bool refit = reused && slot->in_fmt != in_fmt;  // CPU <-> GPU decoded: same memory, registered again
         slot->in_fmt = in_fmt;
         for (int k = 0; k < POOL; k++) {
             for (Surf *s : {&in[k], &rec[k]}) {
                 if (refit && s == &in[k] && s->reg) { NK(nv.nvEncUnregisterResource(enc, s->reg)); s->reg = nullptr; }
                 if (s->reg) continue;
-                if (!s->ptr) CK(cuMemAllocPitch(&s->ptr, &s->pitch, (size_t)W * BPS, s == &rec[k] ? ((H + 63) / 64 * 64) * 2 + 64 : H * 3 / 2, 16));
+                if (!s->ptr) CK(cuMemAllocPitch(&s->ptr, &s->pitch, (size_t)W * BPS, s == &rec[k] ? F.on() ? (H + 63) / 64 * 96 + 16 : ((H + 63) / 64 * 64) * 2 + 64 : H * 3 / 2, 16));
                 NV_ENC_REGISTER_RESOURCE rr = {NV_ENC_REGISTER_RESOURCE_VER};
                 rr.resourceType = NV_ENC_INPUT_RESOURCE_TYPE_CUDADEVICEPTR;
                 rr.width = W;
@@ -1320,6 +1444,12 @@ static bool run_job(Job &J, std::string &err) {
         for (auto &e : ev) CK(cuEventCreate(&e, CU_EVENT_DISABLE_TIMING));
         J.scores.assign(g_novmaf ? 0 : J.frames, NAN);
         std::vector<double> cq_at(J.frames, J.eo.cq);  // CQ each picture was handed in with
+        // Film: what was added to the level of each picture and how large it became. own = what this piece adds by itself, full = the part of it
+        // that comes from the benefit, ripe = number of scores behind it
+        std::vector<double> added(F.steer ? J.frames : 0, 0);
+        std::vector<int> size_of(F.steer ? J.frames : 0, 0);
+        std::atomic<double> own{F.start}, full{0};
+        std::atomic<int64_t> ripe{0};
         std::thread vt([&] {
             cuCtxPushCurrent(g_ctx);
             int64_t prev = -1;  // frame whose slots can be handed back next
@@ -1352,13 +1482,47 @@ static bool run_job(Job &J, std::string &err) {
             // The first pictures have no score of their own: they get the one of the first full window, but only at the end. Until then
             // the live control leaves them out.
             double cv_start = 0;
+            // Film: everything is converted to what it would be without any shift, so nothing can build up
+            struct { int64_t n = 0, until = 0, sized = 0; double sum = 0, plain = 0, bytes = 0, recent = 0, slow = 0, slow_bytes = 0; } sofar;
+            auto steer = [&](int64_t k, double error) {
+                const double every = J.s2 * J.fdur, sq = error * error, plain = sq * exp(-2 * F.steep * added[std::max<int64_t>(k - cv_half, 0)]);
+                sofar.n++;
+                sofar.sum += sq;
+                sofar.plain += plain;
+                sofar.recent += (plain - sofar.recent) * std::max(1.0 / sofar.n, std::min(1.0, every));  // the last second
+                double bytes = 0;
+                int pictures = 0;
+                for (int64_t i = sofar.until + 1; i <= k; i++, pictures++) bytes += size_of[i] * exp(0.017 * added[i]);  // without the first picture, a key frame
+                sofar.until = k;
+                sofar.bytes += bytes;
+                sofar.sized += pictures;
+                const double slow = std::max(1.0 / sofar.n, std::min(1.0, every / std::max(2.0, 96 * J.fdur)));
+                sofar.slow += (plain - sofar.slow) * slow;
+                sofar.slow_bytes += (bytes / std::max(pictures, 1) - sofar.slow_bytes) * slow;
+                const double all = g_benefit[F.nr].load(), shift = F.steer == 1 ? g_shift[F.nr].load() : 0;
+                double x = F.start;
+                if (F.steer == 1 && F.benefit > 0 && all != 0) {
+                    const double f = std::clamp(F.benefit * (log(std::max(sofar.slow_bytes, 1.0)) - log(std::max(sofar.slow, 1e-3)) - all), -25.0, 25.0), sure = std::min(1.0, sofar.n * every);
+                    x = F.start * (1 - sure) + f * sure;
+                    full = f;
+                    ripe = sofar.n;
+                }
+                if (F.limit > 0) x += std::clamp(-(0.5 * log(std::max(sofar.recent, 1e-9)) + F.steep * (shift + x) - log(F.limit)) / F.steep, -30.0, 0.0);
+                own = x;
+                if (sofar.n % 8 == 0) {
+                    char z[200];
+                    snprintf(z, sizeof z, "{\"id\":%d,\"progress\":0,\"sofar\":[%lld,%.6f,%.6f,%lld,%.0f,%lld]}", J.id, (long long)sofar.n, sofar.sum, sofar.plain, (long long)k, sofar.bytes, (long long)sofar.sized);
+                    reply(z);
+                }
+            };
             auto one_cv = [&](int64_t k, int s) -> bool {
                 const auto &a = in[s], &b = rec[rec_of[k]];
                 const CvPic pic[2] = {{b.ptr, b.ptr + b.pitch * H, (int)b.pitch}, {a.ptr, a.ptr + a.pitch * H, (int)a.pitch}};
                 if (!ring.p->push(pic, ev[s], e)) return false;
                 if (k == cv_first || (k > cv_first && k % J.s2 == 0)) {
                     CvLease<Cvvdp> w;
-                    if (!w.get(cvf, 2, e) || !w.p->run(*ring.p, s2_now, e)) return false;
+                    if (!w.get(cvf, F.on() ? 1 : 2, e) || !w.p->run(*ring.p, s2_now, e)) return false;  // one place per process is enough for a film
+                    if (F.steer) steer(k, w.p->last);
                     s2_sum += s2_now;
                     s2_n++;
                 }
@@ -1541,6 +1705,7 @@ static bool run_job(Job &J, std::string &err) {
                 if (key) pk->flags |= AV_PKT_FLAG_KEY;
                 pk->stream_index = 0;
                 J.bytes += pk->size;
+                if (F.steer) size_of[k] = pk->size;
                 if (av_write_frame(oc, pk) < 0) { err = "mkv write"; return false; }
                 av_packet_unref(pk);
                 J.written++;
@@ -1582,6 +1747,10 @@ static bool run_job(Job &J, std::string &err) {
         }
         nv_cll.maxContentLightLevel = (uint16_t)cll.MaxCLL;
         nv_cll.maxPicAverageLightLevel = (uint16_t)cll.MaxFALL;
+        Difficulty hard;
+        std::deque<double> lately;  // difficulty of the last half second, as a logarithm
+        double harder = 0;          // levels to add for it
+        if (F.on()) { if (!hard.open(W, H, err)) return false; D.ahead(4); }
         int dbgn = 0;
         while (fed < J.frames) {
             if (g_dbg && fed >= 30 && dbgn++ < 6) DBG("next frame");
@@ -1590,6 +1759,10 @@ static bool run_job(Job &J, std::string &err) {
             if (!recycle(free_in.empty())) return false;
             if (J.plan.empty()) { if (J.target > 0 && !control()) return false; }
             else if (auto pl = J.plan.find(fed); pl != J.plan.end() && fabs(pl->second - cq) > 0.01 && !set_cq(pl->second)) return false;
+            if (F.off > 0 && J.again > 0 && ripe * J.s2 * J.fdur >= 0.55) {
+                if (J.frames > 4 * (fed + 1) / 3 && fabs(g_shift[F.nr].load() + full - added[0]) > F.off) { J.film.start = full; over = true; }
+                else J.again = 0;
+            }
             if (over) break;
             if (free_in.empty() || free_bs.empty()) { err = "buffer pool exhausted"; return false; }
             int s = free_in.back();
@@ -1648,12 +1821,24 @@ static bool run_job(Job &J, std::string &err) {
             }
             CK(cuEventRecord(dev[s], ds));
             CK(cuStreamWaitEvent(cs, dev[s], CU_EVENT_WAIT_DEFAULT));
+            if (F.on() && fed % 4 == 0) {
+                double x = 0;
+                if (!hard.run(in[s].ptr, in[s].pitch, dev[s], x, err)) return false;
+                if (x >= 0) {
+                    lately.push_back(log2(x + 0.25));
+                    while (lately.size() > std::max<size_t>(1, (size_t)lrint(Film::LOOK / J.fdur / 4))) lately.pop_front();
+                    std::vector<double> v(lately.begin(), lately.end());
+                    std::sort(v.begin(), v.end());
+                    harder = Film::HARD * (v[v.size() / 2] - Film::USUAL);
+                }
+            }
             if (fed == 0 || cq_at[fed - 1] != cq) {
                 char c[48];
                 snprintf(c, sizeof c, "%s%lld:%.2f", fed ? " " : "", (long long)fed, cq);
                 J.cqs += c;
             }
             cq_at[fed] = cq;
+            if (F.steer) added[fed] = (F.steer == 1 ? g_shift[F.nr].load() : 0) + own;
             J.cq_sum += cq;
             ts[fed] = t;
             slot_of[fed] = s;
@@ -1679,6 +1864,11 @@ static bool run_job(Job &J, std::string &err) {
             pp.frameIdx = (uint32_t)fed;
             pp.inputTimeStamp = (uint64_t)t90s[fed];
             if (!g_norecon) { pp.outputReconBuffer = rec[q].map; pp.encodePicFlags = NV_ENC_PIC_FLAG_OUTPUT_RECON_FRAME; }
+            if (F.on()) {
+                pp.qpDeltaMap = map.data() + (size_t)(fed % 64) * map_w * map_h;
+                pp.qpDeltaMapSize = map_w * map_h;
+                memset(pp.qpDeltaMap, std::clamp((int)lrint(Film::LAYER * layer[fed] + harder + (F.steer ? added[fed] : 0)), 8 - base, 245 - base), pp.qpDeltaMapSize);
+            }
             if (isAv1) {
                 if (has_mdm) pp.codecPicParams.av1PicParams.pMasteringDisplay = &nv_mdm;
                 if (has_cll) pp.codecPicParams.av1PicParams.pMaxCll = &nv_cll;
@@ -2239,6 +2429,15 @@ static void handle(std::string line) {
         J.cv_ppd = std::clamp(j.n("cv_ppd", J.cv_ppd), 10.0, 200.0);
     }
     J.again = (int)j.n("again", 0);
+    Film &F = J.film;
+    F.nr = std::clamp((int)j.n("film", 0), 0, 63);
+    F.level = std::clamp(j.n("film_level", F.level), 8.0, 245.0);
+    F.group = j.n("film_group", F.group) > 15 ? 31 : 15;
+    F.steer = F.on() ? std::clamp((int)j.n("film_steer", 0), 0, 2) : 0;
+    F.steep = std::clamp(j.n("film_steep", F.steep), 0.005, 0.1);
+    F.limit = std::max(0.0, j.n("film_limit", 0));
+    F.benefit = std::max(0.0, j.n("film_benefit", 0));
+    F.off = std::max(0.0, j.n("film_off", 0));
     {
         const std::string p = j.s("plan");
         for (const char *c = p.c_str(); *c;) {
@@ -2335,7 +2534,7 @@ int main(int argc, char **argv) {
     }
     g_ctx = ((AVCUDADeviceContext *)((AVHWDeviceContext *)g_hw->data)->hwctx)->cuda_ctx;
     if (cuInit(0) != CUDA_SUCCESS) { reply("{\"ready\":false,\"error\":\"cuInit\"}"); return 1; }
-    reply("{\"ready\":true,\"b3\":true,\"multi\":true,\"turbo\":true,\"prep\":true,\"slots\":true,\"clean\":true,\"stop\":true,\"ssimu2\":true,\"cvvdp\":true,\"motion\":true,\"codecs\":\"av1 hevc h264\",\"nvenc_api\":\"" + std::to_string(mv >> 4) + "." + std::to_string(mv & 0xf) + "\"}");
+    reply("{\"ready\":true,\"b3\":true,\"multi\":true,\"turbo\":true,\"prep\":true,\"slots\":true,\"clean\":true,\"stop\":true,\"ssimu2\":true,\"cvvdp\":true,\"motion\":true,\"film\":true,\"codecs\":\"av1 hevc h264\",\"nvenc_api\":\"" + std::to_string(mv >> 4) + "." + std::to_string(mv & 0xf) + "\"}");
     // one-shot mode for tests: g2pnv.exe once "<json>"
     if (argc >= 3 && std::string(argv[1]) == "once") { handle(argv[2]); return 0; }
     // one thread per request; not collected, because a long list means thousands of them
@@ -2360,6 +2559,12 @@ int main(int argc, char **argv) {
         while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
         if (line.empty()) continue;
         if ((quit = line == "quit")) break;
+        if (line.rfind("shift ", 0) == 0) {  // "shift <film> <levels> [average benefit]", at once and in the order they come
+            int nr = 0;
+            double levels = 0, all = 0;
+            if (sscanf(line.c_str() + 6, "%d %lf %lf", &nr, &levels, &all) >= 2 && nr > 0 && nr < 64) { g_shift[nr] = levels; g_benefit[nr] = all; }
+            continue;
+        }
         if (line == "release") start(slot_release);
         else start([line] { handle(line); });
     }

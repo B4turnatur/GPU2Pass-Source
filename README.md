@@ -74,44 +74,60 @@ GPU2Pass.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
 GPU2Pass.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
 GPU2Pass.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
 GPU2Pass.exe shrink clip.mp4 --max-mb 10           as good as it gets below 10 MB
+GPU2Pass.exe shrink clip.mp4 --fast                quicker for short videos, larger files
 GPU2Pass.exe --help
 ```
 
-The installer works without a window too: `GPU2Pass-1.0.2-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
+The installer works without a window too: `GPU2Pass-2.0.0-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
 
 ## Measured, honestly
 
-GPU2Pass doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Five clips of 30 seconds, all AV1 with 10 bit,
-each program at five or more quality levels. Then we compared **the size each one needs for the same score**. Plus means GPU2Pass needs more:
+GPU2Pass doesn't make the smallest files, it makes them fast and steers them towards the score you ask for. Nine clips of 30 seconds, all AV1 with 10 bit, each
+program at several quality levels. Then we compared **the size each one needs for the same score**. Minus means GPU2Pass 2.0.0 needs less:
 
-| Average score | against HandBrake NVENC | against HandBrake SVT-AV1 |
-|---|---|---|
-| CVVDP | +4 % | +23 % |
-| VMAF | +14 % | +15 % |
-| VMAF NEG | +14 % | +12 % |
-| SSIMULACRA 2 | +8 % | +7 % |
-| Butteraugli | +10 % | +8 % |
+| Average score, against | GPU2Pass 1.0.2 | HandBrake NVENC | SVT-AV1 preset 9 | preset 8 | preset 6 | preset 4 |
+|---|---|---|---|---|---|---|
+| CVVDP | −15 % | −12 % | −11 % | +1 % | +20 % | +35 % |
+| VMAF | −9 % | +4 % | −16 % | −9 % | +10 % | +26 % |
+| VMAF NEG | −9 % | +4 % | −16 % | −10 % | +8 % | +23 % |
+| SSIMULACRA 2 | −11 % | −4 % | −25 % | −19 % | +2 % | +17 % |
+| Butteraugli | −11 % | −3 % | −25 % | −17 % | +6 % | +20 % |
 
-| Weakest 5 % of the seconds | against HandBrake NVENC | against HandBrake SVT-AV1 |
-|---|---|---|
-| CVVDP | 0 % | +25 % |
-| VMAF | +19 % | +17 % |
-| VMAF NEG | +20 % | +18 % |
-| SSIMULACRA 2 | +2 % | +14 % |
-| Butteraugli | +4 % | +15 % |
+| Weakest 5 % of the seconds, against | GPU2Pass 1.0.2 | HandBrake NVENC | SVT-AV1 preset 9 | preset 8 | preset 6 | preset 4 |
+|---|---|---|---|---|---|---|
+| CVVDP | −16 % | −16 % | −2 % | +10 % | +26 % | +32 % |
+| VMAF | −13 % | −14 % | −19 % | −14 % | −9 % | 0 % |
+| VMAF NEG | −12 % | −12 % | −16 % | −20 % | −7 % | +2 % |
+| SSIMULACRA 2 | −13 % | −4 % | −17 % | −16 % | +9 % | +18 % |
+| Butteraugli | −9 % | +1 % | −11 % | −5 % | +24 % | +36 % |
 
-<img src="docs/images/speed.png" alt="Time for 30 seconds of video at the same file size. Fast game at 120 fps: GPU2Pass 6.6 seconds, HandBrake NVENC 14.0, SVT-AV1 40.8. At 60 fps: 3.5, 7.5 and 19.3. Charge: 3.1, 6.0 and 12.9. Wing It!: 1.9, 2.4 and 4.7. Tears of Steel: 2.0, 2.1 and 3.3." width="100%">
+| Same file size, time in seconds | 30 seconds of video, average | 2:42 min of 1440p60 | Processor |
+|---|---|---|---|
+| **GPU2Pass 2.0.0** | 4.9 | 17.2 | 11 % |
+| GPU2Pass 1.0.2 | 3.2 | 17.8 | 9 % |
+| HandBrake NVENC | 5.6 | 34.0 | 21 % |
+| SVT-AV1 preset 9 | 7.7 | 54.7 | 62 % |
+| SVT-AV1 preset 8 | 8.9 | 66.1 | 64 % |
+| SVT-AV1 preset 6 | 12.4 | 94.9 | 63 % |
+| SVT-AV1 preset 4 | 18.1 | 141.1 | 65 % |
 
-The lead is large with big, fast video. With small 24 fps clips it shrinks to nothing, probably because starting up takes up more of the time there.
+<img src="docs/images/speed.png" alt="Time for 30 seconds of video at the same file size. Fast game at 120 fps: GPU2Pass 11.5 seconds, HandBrake NVENC 13.8, SVT-AV1 preset 6 39.4. At 60 fps: GPU2Pass 4.6 seconds, HandBrake NVENC 7.3, SVT-AV1 preset 6 18.8. Charge: GPU2Pass 4.5 seconds, HandBrake NVENC 6.1, SVT-AV1 preset 6 12.2. Wing It!: GPU2Pass 2.7 seconds, HandBrake NVENC 2.4, SVT-AV1 preset 6 4.7. Tears of Steel: GPU2Pass 3.1 seconds, HandBrake NVENC 2.0, SVT-AV1 preset 6 3.4." width="100%">
 
-- GPU2Pass 1.0.0 with default settings and CVVDP 9.3 to 9.75, HandBrake with NVENC "medium" and SVT-AV1 preset 6, both constant quality.
-- Clips: two recordings of a fast game (2560×1440, 60 and 120 fps), Tears of Steel, Wing It! and Charge (24 fps, 800 to 1608 lines).
-- With the default target of 9.55 the finished clips scored between 9.31 and 9.58, measured afterwards with a different tool (Vship).
-  The game clips came out lowest.
-- The weakest seconds differ a lot from clip to clip: against NVENC with CVVDP from 14 % smaller to 38 % larger.
+The lead is large with big, fast video. With small 24 fps clips HandBrake with NVENC is done sooner, because starting up and finding the right level take up more of
+the time there.
+
+- Default settings of GPU2Pass with CVVDP 9.3 to 9.75, HandBrake 1.12.0 with constant quality: NVENC "medium", SVT-AV1 4.3.1 tuned for "psnr" like HandBrake's own
+  profiles, because SVT-AV1 did better here that way than with its default.
+- Clips: four recordings of fast games (2560×1440, 60 and 120 fps), Tears of Steel, Wing It!, Charge and two parts of Big Buck Bunny. Four of the nine were
+  never used while the encoder was developed.
+- The clips differ a lot: against NVENC with CVVDP from 23 % smaller to 12 % larger.
+- CVVDP steers GPU2Pass, which helps it with that score. So look at the others as well.
 - Averages over the overlapping range of the curves, straight lines between the points over the logarithm of the size. One computer, RTX 5070 Ti.
 
-If size is all that counts, use SVT-AV1. If you want to set a quality target and don't want to wait, this is for you.
+Compared with 1.0.2 at the same setting, twelve more game recordings became 10 to 39 % smaller, 22 % on average. Part of that is a slightly lower score (0.04 CVVDP on
+average, 0.16 in the weakest seconds). In a blind test with five of them one viewer saw no difference in 8 of 10 rounds and preferred the new file twice.
+
+If size is all that counts, use SVT-AV1 with a low preset. If you want to set a quality target and don't want to wait, this is for you.
 
 All curves, for every clip and metric: [gpu2pass.com/benchmarks](https://www.gpu2pass.com/benchmarks)
 
@@ -129,7 +145,8 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 
 ## Known weak spots
 
-- It runs the fast NVENC presets without lookahead. That is where most of the extra size above comes from.
+- It runs the fast NVENC presets without lookahead. SVT-AV1 with a low preset stays clearly smaller.
+- Short videos take longer since 2.0, because finding the right level weighs more there. `--fast` brings back the speed of 1.0, and its larger files.
 - It reacts, it doesn't look ahead. After a hard cut the first pictures still use the old quality level.
 - Tested on one computer with an RTX 5070 Ti. Reports from other cards are very welcome.
 
@@ -139,6 +156,7 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 |---|---|
 | How it works, with pointers into the code | [docs/ENGINE.md](docs/ENGINE.md) |
 | Decode, encode, measure, control loop (C++) | [native/g2pnv.cpp](native/g2pnv.cpp), start at `run_job` and the lambda `control` |
+| Smaller files with AV1: one level for the whole video (Rust) | [src/smart/steer.rs](src/smart/steer.rs) |
 | Splitting, scheduling, second pass (Rust) | [src/smart/turbo.rs](src/smart/turbo.rs), [src/smart/pool.rs](src/smart/pool.rs) |
 | CVVDP on the card (CUDA) | [native/cvvdp](native/cvvdp) |
 | SSIMULACRA 2 on the card (CUDA) | [native/ssimu2.cu](native/ssimu2.cu), [native/ssimu2.h](native/ssimu2.h) |

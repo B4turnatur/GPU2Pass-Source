@@ -1315,6 +1315,9 @@ Messung: Grafikkarte (SSIMULACRA 2), jedes 3. Bild=Measurement: graphics card (S
 Grafikkarte (CVVDP), jedes 3. Bild=Graphics card (CVVDP), every 3rd frame
 Grafikkarte (CVVDP), jedes {}. Bild=Graphics card (CVVDP), every {}th frame
 Was ist CVVDP?=What is CVVDP?
+Kleinere Dateien=Smaller files
+bei gleicher Einstellung rund 20 % kleiner, kurze Videos dauern länger=around 20 % smaller at the same setting, short videos take longer
+Gilt für AV1 mit CVVDP bis zum Ziel 9,85. Aus = wie in Version 1.0. Das lohnt sich nur, wenn viele kurze Videos schnell fertig sein sollen.=For AV1 with CVVDP up to the target 9.85. Off = as in version 1.0. That only pays off if many short videos have to be done quickly.
 Ruhige Stellen schöner=Nicer calm scenes
 Schwächen fallen in ruhigen Bildern auf, in schneller Bewegung kaum. Die Datei bleibt ungefähr so groß wie ohne.=Flaws show in calm pictures, hardly in fast motion. The file stays about as large as without.
 Qualität VMAF #, ruhige Stellen schöner=Quality VMAF #, nicer calm scenes

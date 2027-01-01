@@ -24,6 +24,7 @@ pub(crate) mod joiner;
 mod native;
 mod source;
 mod speed;
+mod steer;
 mod turbo;
 use shape::Shape;
 pub use source::PreparedSource;
@@ -254,6 +255,8 @@ struct Smart<'a> {
     lace: bool,
     /// Joining that already runs next to Turbo (joiner.rs)
     joiner: Mutex<Option<joiner::Joiner<'a>>>,
+    /// "Smaller files" was used (steer.rs): it aims at the whole film, single pieces may be a little weaker
+    whole_film: AtomicBool,
 }
 
 fn interp(xs: &[f64], ys: &[f64], x: f64) -> f64 {
@@ -1365,6 +1368,7 @@ fn run_inner(inp: Input) -> Result<Part, String> {
         stage: inp.stage,
         lace,
         joiner: Mutex::new(None),
+        whole_film: AtomicBool::new(false),
         shape,
         pts,
     };
@@ -1533,6 +1537,7 @@ fn run_inner(inp: Input) -> Result<Part, String> {
                 vmaf_min_frame: note(pt.vmin),
                 vmaf_p5: note(pt.p5),
                 attempts: p.len(),
+                allowed: if s.whole_film.load(SeqCst) { steer::WEAK } else { 0.0 },
             }
         })
         .collect();

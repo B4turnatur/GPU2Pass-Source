@@ -202,6 +202,11 @@ g2pnv.exe gehört zu einer älteren Version, bitte zusammen mit GPU2Pass.exe ers
 #× Echtzeit=#× real time
 Stück #: # statt # Bilder gemessen=Piece #: measured # instead of # frames
 Turbo: # Stücke, # gleichzeitig, {}, Qualität wird beim Encodieren nachgeregelt=Turbo: # pieces, # at once, {}, quality is adjusted while encoding
+Turbo für kleinere Dateien: # Stücke, # gleichzeitig, P#, jedes Bild geprüft=Turbo for smaller files: # pieces, # at once, P#, every frame checked
+Turbo fertig: CVVDP #, schwächstes Stück #, # noch einmal gemacht, # s=Turbo done: CVVDP #, weakest piece #, # done again, # s
+Hinweis: „Kleinere Dateien“ geht hier nicht ({}), Turbo macht es wie bisher.=Note: “Smaller files” is not possible here ({}), Turbo does it the usual way.
+diese Grafikkarte kann es nicht=this graphics card cannot do it
+Hinweis: Es läuft ein Stück weniger gleichzeitig ({}).=Note: one piece less runs at once ({}).
 P2 und P1=P2 and P1
 CPU dekodiert=CPU decodes
 CPU hilft beim Dekodieren=CPU helps decoding

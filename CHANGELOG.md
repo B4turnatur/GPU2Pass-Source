@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 (2 January 2027)
+
+- **Smaller files with AV1:** around 20 % smaller at the same setting (12 game recordings: between 10 and 39 %). In a blind test with five of them one viewer saw no difference in 8 of 10 rounds and preferred the new file in the other two
+- Long videos take about as long as before, short ones longer: 45 seconds of 1440p at 120 fps take 12 instead of 7 seconds on average
+- New switch "Smaller files", on by default. If many short videos have to be done quickly, turn it off (`--fast` on the command line), then everything works as in 1.0, bit for bit
+- It applies to AV1 with CVVDP up to a target of 9.85. HEVC, H.264, VMAF, SSIMULACRA 2 and target size are unchanged
+- Cards that can't do it get the files of 1.0, GPU2Pass notices that by itself. So far only tested on an RTX 5070 Ti
+- Under "Apps" the program is now called "GPU2Pass 2"
+
 ## 1.0.2 (31 December 2026)
 
 - Ready for the Microsoft Store: as a Store app GPU2Pass keeps its data in a folder of its own, runs next to the installed or portable version, and its short command `gpu2pass.exe` works in every terminal

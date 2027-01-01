@@ -122,7 +122,7 @@ const Notifications = (() => {
     const C = cfg(f), v = C.video, part = [quote(exe), 'verkleinern', quote(f.path)];
     const matches = isWhole(f) && isNoGeo(f.geo) && !replaces(C) && (C.mode === 'smart' && C.smart.target === 'vmaf' || C.mode === 'simple' && v.rc === 'size');
     if (!matches) return '';
-    part.push(...(C.mode === 'smart' ? { ssimu2: ['--ssimu2', C.smart.ssimu2], cvvdp: ['--cvvdp', C.smart.cvvdp] }[metricOf(C)] || ['--vmaf', String(C.smart.vmaf).replace(',', '.'), ...(canCalm(C) && C.smart.ruhig ? ['--ruhig'] : [])] : ['--max-mb', v.size_mb]), '--format', v.codec, '--container', C.out.container, '--ton', { copy: 'kopieren', none: 'ohne' }[C.audio.mode] || 'aac');
+    part.push(...(C.mode === 'smart' ? { ssimu2: ['--ssimu2', C.smart.ssimu2], cvvdp: ['--cvvdp', C.smart.cvvdp, ...(canSmaller(C) && C.smart.smaller === false ? ['--schnell'] : [])] }[metricOf(C)] || ['--vmaf', String(C.smart.vmaf).replace(',', '.'), ...(canCalm(C) && C.smart.ruhig ? ['--ruhig'] : [])] : ['--max-mb', v.size_mb]), '--format', v.codec, '--container', C.out.container, '--ton', { copy: 'kopieren', none: 'ohne' }[C.audio.mode] || 'aac');
     if (v.scale_h) part.push('--hoehe', v.scale_h);
     if (C.out.dir_mode === 'fixed' && C.out.dir) part.push('--ziel', quote(C.out.dir.replace(/\\+$/, '')));
     if (!OutputName.isWholeName(C.out.suffix) && !C.out.suffix.includes('{') && C.out.suffix !== '.g2p' && C.out.suffix.trim()) part.push('--zusatz', quote(C.out.suffix));

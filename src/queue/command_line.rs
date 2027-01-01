@@ -30,6 +30,8 @@ Options for "shrink"
                      Fast games become much larger than with VMAF 93.
   --calm             Prefer calm scenes: more quality where you notice it, less
                      in fast motion, about the same size. Only with --vmaf.
+  --fast             Quicker for short videos, but larger files. Concerns AV1
+                     with CVVDP, works like version 1.0.
   --max-mb 20        Set a size limit in MB instead of the quality. Resolution
                      and frame rate are chosen so that it looks best. Several
                      audio tracks become one. What already fits stays as it is.
@@ -81,6 +83,8 @@ Optionen für "verkleinern"
   --ruhig            Ruhige Stellen bevorzugen: mehr Qualität, wo man hinsieht,
                      weniger in schneller Bewegung, etwa gleich groß. Nur mit
                      --vmaf.
+  --schnell          Kurze Videos gehen schneller, die Dateien werden aber
+                     größer. Betrifft AV1 mit CVVDP, wie in Version 1.0.
   --max-mb 20        Statt der Qualität eine Höchstgröße in MB vorgeben.
                      Auflösung und Bildrate werden so gewählt, dass es am besten
                      aussieht. Mehrere Tonspuren werden eine. Was schon passt,
@@ -116,6 +120,8 @@ struct Options {
     /// Target in CVVDP, 0 = not chosen. Without any of the three it is CVVDP 9.55
     cvvdp: f64,
     calm: bool,
+    /// Turbo as in version 1.0: larger files, but quicker for short videos
+    fast: bool,
     max_mb: f64,
     format: String,
     height: u32,
@@ -130,7 +136,7 @@ struct Options {
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
-    let mut w = Options { paths: vec![], vmaf: 0.0, ssimu2: 0.0, cvvdp: 0.0, calm: false, max_mb: 0.0, format: String::new(), height: 0, container: String::new(), audio: "copy".into(), target: None, suffix: ".g2p".into(), subfolders: false, only_if_smaller: true, tag: true };
+    let mut w = Options { paths: vec![], vmaf: 0.0, ssimu2: 0.0, cvvdp: 0.0, calm: false, fast: false, max_mb: 0.0, format: String::new(), height: 0, container: String::new(), audio: "copy".into(), target: None, suffix: ".g2p".into(), subfolders: false, only_if_smaller: true, tag: true };
     let mut i = args.iter();
     while let Some(a) = i.next() {
         let mut value = || i.next().filter(|v| !v.starts_with("--")).cloned().ok_or_else(|| t(format!("Hinter {a} fehlt eine Angabe."), format!("{a} needs a value.")));
@@ -141,6 +147,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--ssimu2" => w.ssimu2 = number(value()?, 30.0, 95.0)?,
             "--cvvdp" => w.cvvdp = number(value()?, 8.0, 9.95)?,
             "--ruhig" | "--calm" => w.calm = true,
+            "--schnell" | "--fast" => w.fast = true,
             "--max-mb" => w.max_mb = number(value()?, 1.0, 1e6)?,
             "--hoehe" | "--height" => w.height = number(value()?, 100.0, 8640.0)? as u32,
             "--format" => w.format = one_of(value()?, &["av1", "hevc", "h264"])?,
@@ -190,7 +197,7 @@ fn job(w: &Options, format: &str, file: &Path, root: &str) -> Result<Job, String
     serde_json::from_value(json!({ "id": "cli", "input": file, "output": out, "segments": [], "join": true, "mode": if smart { "smart" } else { "groesse" },
         "groesse": if smart { Value::Null } else { json!({ "mb": w.max_mb, "format": format, "max_h": w.height, "huelle": w.container, "ton": if w.audio == "none" { json!({ "mode": "none" }) } else { json!({}) }, "angaben": true, "tag": w.tag }) },
         "video": { "codec": format, "preset": "p7", "tune": "hq", "ten_bit": smart && format == "av1", "rc": "cq", "size_mb": 0, "cq": 30, "bitrate_k": 8000, "multipass": false, "scale_h": w.height, "fps": 0 },
-        "smart": { "adaptive": format == "av1", "turbo": true, "target": "vmaf", "vmaf": if w.vmaf > 0.0 { w.vmaf } else { 93.0 }, "metric": metric, "ssimu2": w.ssimu2, "cvvdp": if metric == "cvvdp" && w.cvvdp <= 0.0 { 9.55 } else { w.cvvdp }, "ruhig": w.calm, "percent": 50, "size_mb": 500, "bitrate_k": 6000, "probes": [26, 38], "workers": 6, "min_scene": 2, "max_scene": 10, "scene_threshold": 8,
+        "smart": { "adaptive": format == "av1", "turbo": true, "target": "vmaf", "vmaf": if w.vmaf > 0.0 { w.vmaf } else { 93.0 }, "metric": metric, "ssimu2": w.ssimu2, "cvvdp": if metric == "cvvdp" && w.cvvdp <= 0.0 { 9.55 } else { w.cvvdp }, "ruhig": w.calm, "smaller": !w.fast, "percent": 50, "size_mb": 500, "bitrate_k": 6000, "probes": [26, 38], "workers": 6, "min_scene": 2, "max_scene": 10, "scene_threshold": 8,
             "refine": 1, "tol_low": 0.5, "tol_high": 1.5, "measure": "auto", "subsample": 0, "keep_work": false, "report": false, "short_probe": 1 },
         "audio": { "mode": w.audio, "bitrate_k": 160, "first_only": false }, "subs": true, "metadata": true, "tag": w.tag, "overwrite": false, "on_exists": "rename", "faststart": true, "only_smaller": w.only_if_smaller && smart })).map_err(|e| e.to_string())
 }
@@ -325,6 +332,8 @@ mod tests {
         }
         assert_eq!(w("a.mp4 --ssimu2 70").unwrap().ssimu2, 70.0);
         assert_eq!(w("a.mp4 --cvvdp 9,7").unwrap().cvvdp, 9.7);
+        let smaller = |s: &str| job(&w(s).unwrap(), "av1", Path::new("a.mp4"), "").unwrap().smart.smaller;
+        assert!(smaller("a.mp4") && !smaller("a.mp4 --fast") && !smaller("a.mp4 --schnell"));
         // Without any choice it measures with CVVDP
         let metric_of = |s: &str| { let j = job(&w(s).unwrap(), "av1", Path::new("a.mp4"), "").unwrap().smart; (j.metric, j.vmaf, j.ssimu2, j.cvvdp) };
         assert_eq!(metric_of("a.mp4"), ("cvvdp".into(), 93.0, 0.0, 9.55));
@@ -334,10 +343,10 @@ mod tests {
         assert!(w("a.mp4 --vmaf 93 --cvvdp 9.5").is_err() && w("a.mp4 --vmaf 93 --ssimu2 60").is_err() && w("a.mp4 --calm").is_err());
         assert!(w("a.mp4 --ruhig --vmaf 94").unwrap().calm && w("a.mp4 --ruhig --max-mb 20").is_err() && w("a.mp4 --calm --cvvdp 9.5").is_err());
         assert!(w("a.mp4 --cvvdp 93").is_err() && w("a.mp4 --cvvdp 9.6 --ssimu2 60").is_err());
-        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--ruhig", "--max-mb", "--format", "--hoehe", "--container", "--ton", "--ziel", "--zusatz", "--unterordner", "--immer-behalten", "--ohne-eintrag"] {
+        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--ruhig", "--schnell", "--max-mb", "--format", "--hoehe", "--container", "--ton", "--ziel", "--zusatz", "--unterordner", "--immer-behalten", "--ohne-eintrag"] {
             assert!(HELP_DE.contains(o), "{o} fehlt in der Hilfe");
         }
-        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--calm", "--max-mb", "--format", "--height", "--container", "--audio", "--output", "--suffix", "--subfolders", "--keep-larger", "--no-tag"] {
+        for o in ["--vmaf", "--ssimu2", "--cvvdp", "--calm", "--fast", "--max-mb", "--format", "--height", "--container", "--audio", "--output", "--suffix", "--subfolders", "--keep-larger", "--no-tag"] {
             assert!(HELP.contains(o), "{o} fehlt in der englischen Hilfe");
         }
         assert!(HELP_DE.lines().chain(HELP.lines()).all(|l| l.chars().count() <= 80), "passt nicht in ein normales Fenster");

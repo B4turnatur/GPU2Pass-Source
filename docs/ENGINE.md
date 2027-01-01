@@ -20,7 +20,7 @@ gets a score a few pictures after it went into the encoder, and that score moves
 This is the loop with VMAF, the other two metrics are translated into its points, see below.
 
 - **Fixed delay.** The loop always waits for the score of the picture `LAG` pictures behind the input (12 with AV1, 9 with the others). It never
-  takes a score early, so the result doesn't depend on timing: the same input gives the same bits. (With SSIMULACRA 2 one of our three test clips
+  takes a score early, so the result doesn't depend on timing: the same input gives the same bits, except with "Smaller files" below. (With SSIMULACRA 2 one of our three test clips
   still changes by a few KB from run to run. We don't know why yet.)
 - **Corrections in flight.** Each score is first converted to what it would have been at the CQ in use now, with a measured slope (`slope`, about
   0.9 VMAF per CQ step for AV1). Otherwise a correction that hasn't come back yet would be made twice.
@@ -31,6 +31,26 @@ This is the loop with VMAF, the other two metrics are translated into its points
   instead of a whole second pass.
 
 The tuned values are in `CONTROLLER` and `Format` in [src/smart/turbo.rs](../src/smart/turbo.rs).
+
+## Smaller files: AV1 with CVVDP, since 2.0
+
+The loop above keeps every piece on the target by itself. For AV1 in 10 bit with CVVDP there is a better way to spend the bits, on by default as
+"Smaller files": [src/smart/steer.rs](../src/smart/steer.rs) together with `Film` in [native/g2pnv.cpp](../native/g2pnv.cpp).
+
+- **The level of every picture is set here**, as a constant QP with a map, NVENC's rate control is off. Groups have 32 pictures with a tree of B-frames
+  and one reference per direction. Each layer of the tree is 10 steps of qindex coarser.
+- **Hard scenes get a coarser level.** A small kernel ([native/difficulty.cu](../native/difficulty.cu)) looks at every fourth picture and measures what a
+  rough motion search leaves over.
+- **One level for the whole video.** Shorter videos begin with three probes of half a second. Then all pieces start with the same level and report their
+  errors while they encode. `Steering::learn` turns them into one shift for everything still to come, so that the whole video ends on the target.
+- **Bits go where they help.** Where many bytes hide hardly any error (fine noise in a calm picture) it gets coarser, elsewhere finer (`BENEFIT`).
+- **Weak parts are lifted** right away if the last second falls 0.1 below the target (`LIFT`). A piece that still ends 0.15 below it is encoded again.
+- **The target is the average of the video**, not of every piece. So the weakest seconds can be a little weaker than with the usual Turbo.
+- **Timing plays a part**: the shift arrives while the encoder runs, so two runs differ by a few percent in size.
+- **When it doesn't fit, the usual Turbo runs**: targets from 9.9, 8 bit, other formats and metrics, videos under two seconds, too little VRAM, or a card
+  that can't do groups of this length (it is asked first). If anything fails on the way, the usual Turbo starts over as well.
+
+`--fast` on the command line, or the switch in the window, turns it off. Then the result is the same as in 1.0, bit for bit.
 
 ## CVVDP, the default
 

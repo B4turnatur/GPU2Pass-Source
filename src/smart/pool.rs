@@ -61,7 +61,7 @@ impl Helper {
                 let mut line = String::new();
                 let _ = out.read_line(&mut line);
                 let ready: Value = serde_json::from_str(line.trim()).unwrap_or(Value::Null);
-                if ready["ready"] != true || ready["stop"] != true {
+                if ready["ready"] != true || ready["film"] != true {
                     return Err(ready["error"].as_str().unwrap_or(if line.is_empty() { DEAD } else { TOO_OLD }).to_string());
                 }
                 let h = self.clone();
@@ -150,6 +150,13 @@ impl Slot<'_> {
         if !STAYS_OPEN.load(SeqCst) && self.pool.state.lock().unwrap().users < 2 {
             self.pool.helpers.lock().unwrap()[self.helper].send("release");
         }
+    }
+}
+
+impl Slot<'_> {
+    /// Close the encoder session of this slot, also if more files are coming.
+    pub fn close_encoder(&self) {
+        self.pool.helpers.lock().unwrap()[self.helper].send("release");
     }
 }
 
@@ -267,6 +274,13 @@ impl Pool {
         let h = self.helpers.lock().unwrap()[k].clone();
         h.wait_ready()?;
         Ok(Some(p))
+    }
+
+    /// A line for all helpers, for example the shift of the level for a whole film.
+    pub fn tell(&self, line: &str) {
+        self.helpers.lock().unwrap().iter().for_each(|h| {
+            h.send(line);
+        });
     }
 
     /// Tell the waiting ones to check again whether there is something to do for them.
