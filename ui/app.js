@@ -31,7 +31,7 @@ const DEFAULTS = {
   video: { codec: 'av1', preset: 7, uhq: false, ten_bit: 'auto', rc: 'cq', cq: 30, bitrate: 8, size_mb: 50, multipass: false, scale_h: 0, fps: 0,
     lookahead: 32, deep_lookahead: false, spatial_aq: true, temporal_aq: true, aq_strength: 8, gop_s: 0, extra: '',
     aspect: '', speed: 1, fade_in: 0, fade_out: 0, denoise: 0, sharpen: 0, deinterlace: false, tonemap: false, burn_subs: null },
-  smart: { target: 'vmaf', vmaf: 93, metric: 'cvvdp', ssimu2: 60, cvvdp: 9.55, ruhig: false, smaller: true, percent: 50, size_mb: 500, bitrate: 6, probes: '26,38', workers: 6, min_scene: 2, max_scene: 10,
+  smart: { target: 'vmaf', vmaf: 93, metric: 'cvvdp', ssimu2: 60, cvvdp: 9.55, ruhig: false, smaller: true, thorough: false, percent: 50, size_mb: 500, bitrate: 6, probes: '26,38', workers: 6, min_scene: 2, max_scene: 10,
     scene_threshold: 8, refine: 1, tol_low: 0.5, tol_high: 1.5, measure: 'auto', subsample: 0, keep_work: false, report: false, cq_min: 0, cq_max: 0,
     rc: 'cq', floor_drop: 0, pilot: false, short_probe: 1, adaptive: true, turbo: true },
   audio: { mode: 'copy', bitrate_k: 160, first_only: false, mix: false, stereo: false, normalize: false, tracks: [], gain_db: 0 },
@@ -721,6 +721,7 @@ const VIRT = {
   mess: C => metricOf(C),
   ruhe: C => canCalm(C),
   kleiner: C => canSmaller(C),
+  gruendlich: C => canSmaller(C) && C.smart.smaller !== false,
 };
 const getK = k => k in VIRT ? (w => typeof w === 'string' ? w : w ? '1' : '0')(VIRT[k](cfg())) : k.split('.').reduce((a, p) => a?.[p], scopeOf(k));
 function setK(k, v) { const ps = k.split('.'), last = ps.pop(); ps.reduce((a, p) => a[p], scopeOf(k))[last] = v; }
@@ -1038,7 +1039,7 @@ function buildJob(f) {
       lookahead: Math.round(clamp(C.video.lookahead, 0, 250)), spatial_aq: C.video.spatial_aq, temporal_aq: C.video.temporal_aq,
       aq_strength: Math.round(clamp(C.video.aq_strength, 1, 15)), gop_s: Math.max(0, C.video.gop_s), extra: C.video.extra.trim(),
       deep_lookahead: C.video.deep_lookahead },
-    smart: { adaptive: canAdapt(C) && C.smart.adaptive, turbo: canTurbo(C) && C.smart.turbo, target: C.smart.target, vmaf: C.smart.vmaf, metric: metricOf(C), ssimu2: clamp(C.smart.ssimu2, 30, 95), cvvdp: clamp(C.smart.cvvdp, 8, 9.95), ruhig: canCalm(C) && !!C.smart.ruhig, smaller: C.smart.smaller !== false, percent: C.smart.percent, size_mb: C.smart.size_mb, bitrate_k: C.smart.bitrate * 1000,
+    smart: { adaptive: canAdapt(C) && C.smart.adaptive, turbo: canTurbo(C) && C.smart.turbo, target: C.smart.target, vmaf: C.smart.vmaf, metric: metricOf(C), ssimu2: clamp(C.smart.ssimu2, 30, 95), cvvdp: clamp(C.smart.cvvdp, 8, 9.95), ruhig: canCalm(C) && !!C.smart.ruhig, smaller: C.smart.smaller !== false, thorough: !!C.smart.thorough, percent: C.smart.percent, size_mb: C.smart.size_mb, bitrate_k: C.smart.bitrate * 1000,
       probes, workers: Math.round(clamp(C.smart.workers, 1, 12)), min_scene: C.smart.min_scene, max_scene: C.smart.max_scene,
       scene_threshold: C.smart.scene_threshold, refine: Math.round(clamp(C.smart.refine, 0, 5)), tol_low: C.smart.tol_low, tol_high: C.smart.tol_high,
       measure: C.smart.measure, subsample: Math.round(Math.max(0, C.smart.subsample)), keep_work: C.smart.keep_work, report: C.smart.report,

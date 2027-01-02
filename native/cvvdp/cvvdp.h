@@ -27,7 +27,7 @@ struct CvFirst {  // same in cvvdp.cu, as the two below
 };
 struct CvDown { unsigned long long from, to; int w, h, fp, tp; };
 struct CvBand {
-    unsigned long long fine, coarse, sum, sens;
+    unsigned long long fine, coarse, sum, sens, map;
     int w, h, fp, cp, cw, ch, row, blur;
     float p, q[4], c, x[4][4];
     float lo, step, top, pad;
@@ -185,6 +185,12 @@ struct Cvvdp {
     CUstream st = nullptr;
     CUevent done = nullptr;
     double *part = nullptr;  // tests only: time per step (first, down, band, rest), waits after each one
+    bool where = false;        // set before run(): also say in which part of the picture the error is ...
+    std::vector<float> field;  // ... namely the share of every field of 64x64 pixels in last * last
+    static const int MAPPED = 6;  // in coarser sizes a pixel is larger than a field
+    CUdeviceptr maps = 0;
+    unsigned long long *maps_host = nullptr;
+    size_t fields() const { return (size_t)((W + 63) / 64) * ((H + 63) / 64); }
     double q[4][BANDS];  // differences of the last run, per channel and size
     ~Cvvdp() {
         if (st) cuStreamSynchronize(st);
@@ -195,6 +201,8 @@ struct Cvvdp {
         for (CUdeviceptr p : {mem, sums}) if (p) cuMemFree(p);
         if (host) cuMemFreeHost(host);
         if (base) cuMemFreeHost(base);
+        if (maps) cuMemFree(maps);
+        if (maps_host) cuMemFreeHost(maps_host);
         if (done) cuEventDestroy(done);
         if (st) cuStreamDestroy(st);
     }
@@ -331,7 +339,7 @@ struct Cvvdp {
                                        3.8118371963500977, -1.0051705837249756, -0.5193376541137695, -0.5653647780418396, -7.054771423339844, -5.527150630950928, -3.5106418132781982, -2.08804988861084};
         for (int b = 0; b + 1 < levels; b++) {
             CvBand &p = band[b];
-            p = {lv[b], lv[b + 1], sums + b * 32, sens_t, lw[b], lh[b], lw[b], lw[b + 1], lw[b + 1], lh[b + 1], b, lw[b] > 6 && lh[b] > 6};
+            p = {lv[b], lv[b + 1], sums + b * 32, sens_t, 0, lw[b], lh[b], lw[b], lw[b + 1], lw[b + 1], lh[b + 1], b, lw[b] > 6 && lh[b] > 6};
             p.p = 2.264355182647705f;
             p.c = (float)pow(10, -0.7954971194267273);
             for (int c = 0; c < 4; c++) { p.q[c] = (float)mq[c]; for (int o = 0; o < 4; o++) p.x[c][o] = (float)pow(2, xcm[c * 4 + o]); }
@@ -354,6 +362,14 @@ struct Cvvdp {
         double t0 = part ? now_ms() : 0;
         auto step = [&](int i) { if (part) { cuStreamSynchronize(st); const double t = now_ms(); part[i] += t - t0; t0 = t; } };
         CK(cuMemsetD32Async(sums, 0, BANDS * 8, st));
+        const int mapped = where ? std::min((int)MAPPED, levels - 1) : 0;
+        const size_t one = fields() * 4 * 8;  // bytes per size
+        if (where) {
+            if (!maps) CK(cuMemAlloc(&maps, one * MAPPED));
+            if (!maps_host) CK(cuMemHostAlloc((void **)&maps_host, one * MAPPED, 0));
+            CK(cuMemsetD32Async(maps, 0, one * MAPPED / 4, st));
+        }
+        for (int l = 0; l + 1 < levels; l++) band[l].map = l < mapped ? maps + l * one : 0;
         { void *a[] = {&first}; CK(cuLaunchKernel(f1, grid((W + 1) / 2, 32), grid((H + 1) / 2, 8), 1, 32, 8, 1, 0, st, a, nullptr)); }
         step(0);
         for (int l = 0; l + 1 < levels; l++) {
@@ -367,6 +383,7 @@ struct Cvvdp {
         }
         const int L = levels - 1, n = lw[L] * lh[L];
         CK(cuMemcpyDtoHAsync(host, sums, BANDS * 4 * 8, st));
+        if (where) CK(cuMemcpyDtoHAsync(maps_host, maps, one * MAPPED, st));
         CK(cuMemcpyDtoHAsync(base, lv[L], (size_t)n * PX, st));
         CK(cuEventRecord(done, st));
         CK(cuEventSynchronize(done));
@@ -399,6 +416,18 @@ struct Cvvdp {
             sc4 += safe(safe(s, 0.25), 4);
         }
         last = safe(sc4, 0.25);
+        if (where) {  // last^2 is the sum of (w q)^4 / last^2, and q^2 the mean over the pixels of a size
+            const size_t n = fields();
+            const double all = std::max(last * last, 1e-12);
+            double rest = all;
+            field.assign(n, 0);
+            for (int l = 0; l < mapped; l++)
+                for (int c = 0; c < 4; c++) {
+                    const double f = pow(wc[c], 4) * q[c][l] * q[c][l] / all / 4194304.0 / ((double)lw[l] * lh[l]);
+                    for (size_t i = 0; i < n; i++) { const double v = f * maps_host[(l * n + i) * 4 + c]; field[i] += (float)v; rest -= v; }
+                }
+            for (auto &x : field) x += (float)(std::max(rest, 0.0) / n);  // the coarse sizes belong to everyone
+        }
         jod = score(last);
         step(3);
         return true;

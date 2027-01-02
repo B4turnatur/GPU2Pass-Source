@@ -4,6 +4,9 @@
 //! "Smaller files", the way for AV1 with CVVDP since 2.0. All pieces run with the same level, because that gives the smallest file for a film.
 //! While they encode, they report their scores, and one common shift keeps the whole film on the target. Parts that are clearly weaker get more
 //! data inside g2pnv. Only what still misses the target after that is encoded again. If anything goes wrong here, the usual Turbo takes over.
+//!
+//! "Thorough" encodes everything twice. A fast first round notes what every field of 64x64 pixels costs and how much visible error it hides, the
+//! second one, slow and with noise filter, puts the data where it helps most (native/fields.h).
 use super::adaptive::Outcome;
 use super::pool::{self, Demand, PoolShare, PROCS};
 use super::turbo::{crowded, metric_values, needs_cpu, only_here, per_degree, source_fault, spacing, usable, Format, P2_LIMIT, UHD};
@@ -30,14 +33,24 @@ const SHORTEST: f64 = 5.0;
 /// From this length on (seconds) a film learns fast enough while it encodes: no probes, and no second round at the end.
 const LONG: f64 = 60.0;
 const PROBES: usize = 3;
+/// Thorough: preset of the first round and of the second. The first one only has to show where the bits and the errors are, P1 is as good as P7 for that.
+const LOOK: u32 = 1;
+const FINE: u32 = 7;
+/// Thorough: the error of the second round at the same level, as a logarithm (nine clips: -0.03 to -0.21).
+const BETTER: f64 = -0.08;
 /// The probes count as much as this many scores.
 const PROBE_WEIGHT: f64 = 40.0;
 const LEVELS: (f64, f64) = (20.0, 190.0);
 /// The groups of pictures need a card that can do so many B pictures. g2pnv says so at the first try, then it is known for all files.
 static GROUPS: AtomicUsize = AtomicUsize::new(31);
+/// A card that cannot say what its blocks cost can't do "Thorough". Known after the first try, too.
+static NO_STATISTICS: AtomicBool = AtomicBool::new(false);
 
-/// Did the card refuse the length of the groups? Remembers what it can do.
-pub(super) fn groups_too_long(e: &str) -> bool {
+/// Did the card refuse something it can also do in a simpler way? Remembers what it can do.
+pub(super) fn simpler(e: &str) -> bool {
+    if e.contains("film: no statistics") {
+        return !NO_STATISTICS.swap(true, SeqCst);
+    }
     let most = e.split("film: groups up to ").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
     most.inspect(|&n: &usize| _ = GROUPS.fetch_min(n, SeqCst)).is_some()
 }
@@ -84,12 +97,14 @@ struct Steering {
     shift: f64,
     /// ln(bytes per error) of the whole film, pieces compare themselves with it
     mean: f64,
+    /// squared error of every piece at `level` if everything has been encoded once already, otherwise empty
+    before: Vec<f64>,
     seen: Vec<Option<Report>>,
 }
 
 impl Steering {
     fn new(frames: Vec<usize>, target: f64, level: f64, steep: f64, guess: f64, gap: usize, lag: f64) -> Self {
-        Steering { seen: vec![None; frames.len()], frames, target, level, steep, gap, lag, guess, shift: 0.0, mean: 0.0 }
+        Steering { seen: vec![None; frames.len()], frames, target, level, steep, gap, lag, guess, shift: 0.0, mean: 0.0, before: Vec::new() }
     }
 
     /// A piece reports. Some = the new shift for everything that is still to come, and the mean benefit.
@@ -105,6 +120,8 @@ impl Steering {
         let mean = all_benefit / weight.max(1.0);
         let known: Vec<Option<f64>> = self.seen.iter().map(|r| r.as_ref().map(|r| (r[2] + 10.0 * film) / (r[0] + 10.0) * (2.0 * self.steep * (BENEFIT * (benefit(r) - mean)).clamp(-25.0, 25.0)).exp())).collect();
         let all = self.frames.iter().sum::<usize>() as f64;
+        // How far off the first round was, as far as one can tell by now
+        let off = self.seen.iter().zip(&self.before).filter_map(|(r, b)| r.map(|r| (r[2], r[0] * b))).fold((PROBE_WEIGHT * self.guess, PROBE_WEIGHT * self.guess), |s, x| (s.0 + x.0, s.1 + x.1));
         let mut open = all;
         let parts: Vec<(f64, f64)> = (0..self.frames.len())
             .map(|j| {
@@ -115,6 +132,7 @@ impl Steering {
                         open -= done + (n - done).min(self.lag);
                         (n, q)
                     }
+                    _ if !self.before.is_empty() => (n, self.before[j] * off.0 / off.1),
                     // not begun yet: half like its neighbours in the film, half like the average
                     _ => {
                         let near: Vec<f64> = known[..j].iter().rev().flatten().next().into_iter().chain(known[j + 1..].iter().flatten().next()).copied().collect();
@@ -151,21 +169,25 @@ pub(super) struct Setup {
     /// pictures per group minus one
     group: usize,
     places: usize,
+    /// everything twice: first a quick look, then slow and with a map of the picture
+    thorough: bool,
 }
 
 /// `free` = graphics memory in GiB, `most` = longest groups the card can do. None = not even two pieces fit, then the usual Turbo is the better way.
-fn setup(pixels: f64, fps: f64, free: f64, most: usize) -> Option<Setup> {
+fn setup(pixels: f64, fps: f64, free: f64, most: usize, thorough: bool) -> Option<Setup> {
     // measured: 186 pictures in 10 bit per encoder (125 with groups of 16), and source and result of the last quarter of a second
     let window = 2.0 * ((0.125 * fps - 0.005).ceil() * 2.0 + 1.0);
     let fit = |group: usize| {
         if group > most {
             return 0;
         }
-        let bytes = (if group > 15 { 186.0 } else { 125.0 } + window) * pixels * 3.0 + 5e7;
-        (((free * 1024f64.powi(3) - 1.5e9) / bytes).max(0.0) as usize).min(if pixels > 3e6 { 5 } else { 9 })
+        // The noise filter takes up to 110 MB more, and changing the encoder between the rounds needs room: if the memory is full, everything takes ten times as long
+        let (more, spare) = if thorough { (1.1e8, 2.5e9) } else { (0.0, 1.5e9) };
+        let bytes = (if group > 15 { 186.0 } else { 125.0 } + window) * pixels * 3.0 + 5e7 + more;
+        (((free * 1024f64.powi(3) - spare) / bytes).max(0.0) as usize).min(if pixels > 3e6 { 5 } else { 9 })
     };
-    let fast = pixels > UHD && pixels * fps * 10.0 > P2_LIMIT;
-    let s = if fast && fit(31) < 3 { Setup { preset: 1, group: 15, places: fit(15) } } else { Setup { preset: 2, group: 31, places: fit(31) } };
+    let fast = pixels > UHD && pixels * fps * 10.0 > P2_LIMIT && !thorough;
+    let s = if fast && fit(31) < 3 { Setup { preset: 1, group: 15, places: fit(15), thorough } } else { Setup { preset: if thorough { FINE } else { 2 }, group: 31, places: fit(31), thorough } };
     if s.places >= 2 {
         return Some(s);
     }
@@ -174,12 +196,15 @@ fn setup(pixels: f64, fps: f64, free: f64, most: usize) -> Option<Setup> {
 
 enum Task {
     Probe(usize),
+    /// first round of two
+    Look(usize),
     /// None = with the common level and its shift
     Piece(usize, Option<f64>),
 }
 
 enum Phase {
     Probes(usize),
+    Looks,
     Pieces,
     Repairs(usize),
 }
@@ -192,6 +217,8 @@ struct Work {
     /// level the probes run with, and their squared errors
     probe_level: f64,
     probes: Vec<f64>,
+    /// squared error of every piece in the first round of two
+    looks: Vec<f64>,
     /// level and error of the first round of probes
     before: Option<(f64, f64)>,
     steep: f64,
@@ -245,7 +272,7 @@ impl Smart<'_> {
         let fits = job.smart.smaller && job.video.codec == "av1" && self.shape.ten && job.smart.target == "vmaf" && self.scale.is_some_and(|k| k.metric == Metric::Cvvdp && k.target < TOO_HIGH);
         let fps = 1.0 / self.fdur;
         let long_enough = self.b0 - self.a0 >= (fps * 2.0).max(70.0) as usize;
-        (fits && long_enough).then(|| setup(self.shape.w as f64 * self.shape.h as f64, fps, memory.map_or(12.0, usable), GROUPS.load(SeqCst)))?
+        (fits && long_enough).then(|| setup(self.shape.w as f64 * self.shape.h as f64, fps, memory.map_or(12.0, usable), GROUPS.load(SeqCst), job.smart.thorough && !NO_STATISTICS.load(SeqCst)))?
     }
 
     /// Cut into this many pieces of equal length, if possible at key frames of the source.
@@ -283,7 +310,7 @@ impl Smart<'_> {
         let _bound = (!ctx.in_background()).then(|| pool::bind(ctx));
         self.whole_film.store(true, SeqCst);
         pool.tell(&format!("shift {film} 0"));
-        let format = format!("{}x{} {fps:.3} {} {}", self.shape.w, self.shape.h, set.preset, set.group);
+        let format = format!("{}x{} {fps:.3} {} {} {}", self.shape.w, self.shape.h, set.preset, set.group, set.thorough);
         if std::mem::replace(&mut *LATEST.lock().unwrap(), format.clone()) != format {
             (0..3).for_each(|_| pool.tell("release")); // closes what nobody uses right now
         }
@@ -318,17 +345,28 @@ impl Smart<'_> {
             spots.push(self.a0);
         }
         let all_pieces = || spread(chunks.len()).into_iter().map(|i| Task::Piece(i, None)).collect::<VecDeque<_>>();
+        let all_looks = || (0..chunks.len()).map(Task::Look).collect::<VecDeque<_>>();
+        let map_of = |i: usize| self.work.join(format!("tmp_{i:05}.map"));
         let work = Mutex::new(Work {
-            tasks: if long { all_pieces() } else { (0..spots.len()).map(Task::Probe).collect() },
+            tasks: match (long, set.thorough) {
+                (false, _) => (0..spots.len()).map(Task::Probe).collect(),
+                (true, true) => all_looks(),
+                (true, false) => all_pieces(),
+            },
             busy: 0,
-            phase: if long { Phase::Pieces } else { Phase::Probes(0) },
+            phase: match (long, set.thorough) {
+                (false, _) => Phase::Probes(0),
+                (true, true) => Phase::Looks,
+                (true, false) => Phase::Pieces,
+            },
             done: false,
-            probe_level: 100.0,
+            probe_level: if long { usual } else { 100.0 },
             probes: Vec::new(),
+            looks: vec![0.0; chunks.len()],
             before: None,
             steep: STEEP,
         });
-        if long {
+        if long && !set.thorough {
             *steering.lock().unwrap() = Some(Steering::new(lengths(), target, usual, STEEP, error_of(target).powi(2), gap, lag));
         }
         let cv = Condvar::new();
@@ -342,8 +380,11 @@ impl Smart<'_> {
         };
         let halt = || ctx.cancelled() || failed.lock().unwrap().is_some();
         let reported = Mutex::new(0usize);
+        let looked: Vec<AtomicUsize> = chunks.iter().map(|_| AtomicUsize::new(0)).collect();
         let report = || {
             let (f, bytes) = live.iter().map(|l| *l.lock().unwrap()).fold((0, 0), |s, x| (s.0 + x.0, s.1 + x.1));
+            // The first round of two counts as a third of the work, so that speed and progress fit the whole
+            let f = if set.thorough { (looked.iter().map(|x| x.load(SeqCst)).sum::<usize>() + 2 * f) / 3 } else { f };
             let new = f as f64 - std::mem::replace(&mut *reported.lock().unwrap(), f) as f64;
             let el = t.elapsed().as_secs_f64().max(0.001);
             let (rate, times) = super::speed::report(new, new * self.fdur).unwrap_or((f as f64 / el, f as f64 * self.fdur / el));
@@ -354,20 +395,27 @@ impl Smart<'_> {
         };
         let joiner = self.start_joiner(&chunks);
 
-        // --- one encode: frames a..b with this level. `steer` = Some(number of the piece) if it follows the common shift
-        let encode = |slot: &pool::Slot, (a, b): (usize, usize), level: f64, tmp: &Path, steer: Option<usize>, on: &dyn Fn(&Value)| -> Result<(Value, Vec<f64>), String> {
+        // --- one encode: frames a..b with this level. `steer` = Some(number of the piece) if it follows the common shift. `map` = the map of the picture
+        // for "Thorough", a first round (without `steer`) writes it, the second one uses it
+        let encode = |slot: &pool::Slot, (a, b): (usize, usize), level: f64, tmp: &Path, steer: Option<usize>, map: Option<PathBuf>, on: &dyn Fn(&Value)| -> Result<(Value, Vec<f64>), String> {
             let (src, ta, t0, is_first) = self.origin(a);
             let id = pool::next_number();
             let mut req = json!({
                 "id": id, "op": "encode", "src": src, "out": tmp, "frames": b - a, "ta": ta, "t0": t0,
                 "ss": if is_first { -1.0 } else { (ta - t0 - self.fdur / 2.0).max(0.0) },
-                "fdur": self.fdur, "model": self.model, "progress": 60, "preset": set.preset, "b3": false, "lookahead": 0, "la_level": -1,
+                "fdur": self.fdur, "model": self.model, "progress": 60, "preset": if set.thorough && steer.is_none() { LOOK } else { set.preset }, "b3": false, "lookahead": 0, "la_level": -1,
                 "spatial_aq": true, "temporal_aq": true, "aq_strength": 3, "slots": jobs, "rank": ctx.rank(), "split": 15, "spare": 4, "lace": self.lace,
                 "codec": "av1", "level": 0, "tier": 0, "maxrate": 1e9, "cq": 38.0, "target": 93.0, "plan": "0:38", "slope": slope,
                 "cv": gap, "cv_goal": target, "cv_step": step, "cv_ppd": per_degree(self.shape.w, self.shape.h), "sw_threads": sw_threads,
                 "film": film, "film_level": level.round(), "film_group": set.group
             });
             self.source_fields(&mut req, (a, b));
+            if set.thorough {
+                req[if steer.is_some() { "film_filter" } else { "film_note" }] = json!(1);
+                if let Some(map) = map {
+                    req[if steer.is_some() { "film_map" } else { "film_save" }] = json!(map);
+                }
+            }
             if let Some(nr) = steer {
                 let common = steering.lock().unwrap().as_ref().map_or(STEEP, |s| s.steep);
                 let own = nr == usize::MAX; // encoded again with a level of its own: only the lifting
@@ -390,8 +438,20 @@ impl Smart<'_> {
             match *task {
                 Task::Probe(k) => {
                     let (a, tmp, level) = (spots[k], self.work.join(format!("tmp_p{k}.mkv")), work.lock().unwrap().probe_level);
-                    let (_, scores) = encode(slot, (a, (a + look).min(self.b0)), level, &tmp, None, &|_| ())?;
+                    let (_, scores) = encode(slot, (a, (a + look).min(self.b0)), level, &tmp, None, None, &|_| ())?;
                     work.lock().unwrap().probes.push(real(&scores));
+                    Ok(None)
+                }
+                Task::Look(i) => {
+                    let (tmp, level) = (self.work.join(format!("tmp_l{i}.mkv")), work.lock().unwrap().probe_level);
+                    let on = |p: &Value| {
+                        looked[i].store(p["progress"].as_u64().unwrap_or(0) as usize, SeqCst);
+                        report();
+                    };
+                    let (_, scores) = encode(slot, chunks[i], level, &tmp, None, Some(map_of(i)), &on)?;
+                    _ = std::fs::remove_file(&tmp);
+                    looked[i].store(chunks[i].1 - chunks[i].0, SeqCst);
+                    work.lock().unwrap().looks[i] = real(&scores);
                     Ok(None)
                 }
                 Task::Piece(i, own) => {
@@ -413,7 +473,7 @@ impl Smart<'_> {
                         *live[i].lock().unwrap() = (p["progress"].as_u64().unwrap_or(0) as usize, p["bytes"].as_u64().unwrap_or(0));
                         report();
                     };
-                    let (r, scores) = encode(slot, (a, b), own.unwrap_or(common), &tmp, Some(own.map_or(i, |_| usize::MAX)), &on)?;
+                    let (r, scores) = encode(slot, (a, b), own.unwrap_or(common), &tmp, Some(own.map_or(i, |_| usize::MAX)), set.thorough.then(|| map_of(i)), &on)?;
                     let size = tmp.metadata().map_err(|e| e.to_string())?.len();
                     let square = real(&scores);
                     let steep = steering.lock().unwrap().as_ref().map_or(STEEP, |s| s.steep);
@@ -471,8 +531,24 @@ impl Smart<'_> {
                     w.phase = Phase::Probes(1);
                     return;
                 }
+                if set.thorough {
+                    w.probe_level = level;
+                    w.tasks = all_looks();
+                    w.phase = Phase::Looks;
+                    return;
+                }
                 let guess = (error * (w.steep * (level - w.probe_level)).exp()).powi(2);
                 *steering.lock().unwrap() = Some(Steering::new(lengths(), target, level, w.steep, guess, gap, lag));
+                w.tasks = all_pieces();
+                w.phase = Phase::Pieces;
+            }
+            Phase::Looks => {
+                let square = w.looks.iter().zip(&chunks).map(|(q, c)| q * (c.1 - c.0) as f64).sum::<f64>() / total as f64;
+                let level = (w.probe_level + ((error_of(target) / square.sqrt().max(1e-3)).ln() - BETTER) / w.steep).round().clamp(30.0, LEVELS.1);
+                let then = (2.0 * (BETTER + w.steep * (level - w.probe_level))).exp(); // what becomes of the error until the second round
+                let mut s = Steering::new(lengths(), target, level, w.steep, square * then, gap, lag);
+                s.before = w.looks.iter().map(|q| q * then).collect();
+                *steering.lock().unwrap() = Some(s);
                 w.tasks = all_pieces();
                 w.phase = Phase::Pieces;
             }
@@ -505,7 +581,11 @@ impl Smart<'_> {
             }
         };
 
-        self.sink.log(&format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft", chunks.len(), set.preset));
+        self.sink.log(&if set.thorough {
+            format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft, gründlich in zwei Durchgängen", chunks.len(), set.preset)
+        } else {
+            format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft", chunks.len(), set.preset)
+        });
         self.sink.progress("Turbo", 0.02, "");
         let demand = Demand { rank: ctx.rank(), procs, jobs, one_ahead: false, cpu: false };
         let open = || !halt() && !work.lock().unwrap().done;
@@ -536,7 +616,7 @@ impl Smart<'_> {
                                     break t;
                                 }
                                 // Nothing left to begin here: give the slot to the next file. One worker stays for what may have to be done again
-                                if !matches!(w.phase, Phase::Probes(_)) && w.busy > 0 && active.load(SeqCst) > 1 && pool::more_to_come() {
+                                if !matches!(w.phase, Phase::Probes(_) | Phase::Looks) && w.busy > 0 && active.load(SeqCst) > 1 && pool::more_to_come() {
                                     active.fetch_sub(1, SeqCst);
                                     drop(w);
                                     return leave(&slot);
@@ -632,9 +712,14 @@ mod tests {
     #[test]
     fn pieces_fit_and_4k60_gets_shorter_groups() {
         let (hd, qhd, uhd) = (1920.0 * 1080.0, 2560.0 * 1440.0, 3840.0 * 2160.0);
-        assert_eq!(setup(qhd, 60.0, 14.3, 31), Some(Setup { preset: 2, group: 31, places: 5 }));
-        assert_eq!(setup(hd, 60.0, 14.3, 31), Some(Setup { preset: 2, group: 31, places: 9 }));
-        assert_eq!(setup(uhd, 60.0, 14.3, 31), Some(Setup { preset: 1, group: 15, places: 3 }));
+        let (setup, thorough) = (|w, f, free, most| super::setup(w, f, free, most, false), false);
+        assert_eq!(setup(qhd, 60.0, 14.3, 31), Some(Setup { preset: 2, group: 31, places: 5, thorough }));
+        assert_eq!(setup(hd, 60.0, 14.3, 31), Some(Setup { preset: 2, group: 31, places: 9, thorough }));
+        assert_eq!(setup(uhd, 60.0, 14.3, 31), Some(Setup { preset: 1, group: 15, places: 3, thorough }));
+        // measured with 15.4 GiB free: four pieces of 3840x1608 are one too many for two rounds
+        assert_eq!((setup(3840.0 * 1608.0, 24.0, 15.4, 31).unwrap().places, super::setup(3840.0 * 1608.0, 24.0, 15.4, 31, true).unwrap().places), (4, 3));
+        // thorough takes the long groups even if only two pieces fit
+        assert_eq!(super::setup(uhd, 60.0, 14.3, 31, true), Some(Setup { preset: 7, group: 31, places: 2, thorough: true }));
         assert_eq!(setup(qhd, 60.0, 7.0, 31).map(|s| s.places), Some(2), "card with 8 GB");
         assert_eq!(setup(4.0 * uhd, 60.0, 14.3, 31), None, "8K stays with the usual Turbo");
         // cards that can only do shorter groups, or none of this kind
@@ -644,8 +729,8 @@ mod tests {
 
     #[test]
     fn who_takes_over_after_an_error() {
-        assert!(!groups_too_long("CUDA cuMemAlloc = 2") && GROUPS.load(SeqCst) == 31);
-        assert!(groups_too_long("film: groups up to 31") && groups_too_long("g2pnv: film: groups up to 31."));
+        assert!(!simpler("CUDA cuMemAlloc = 2") && GROUPS.load(SeqCst) == 31);
+        assert!(simpler("film: groups up to 31") && simpler("g2pnv: film: groups up to 31."));
         assert!(final_error(TOO_BIG) && final_error(CANCELLED) && final_error("source ended early") && final_error("too many damaged pictures"));
         assert!(!final_error("Stück ab Bild 0: 3 statt 4 Bilder gemessen") && !final_error("NVENC nv.nvEncInitializeEncoder(enc, &ip) = 8"));
     }
@@ -674,6 +759,19 @@ mod tests {
         s.learn(1, [100.0, 100.0 * weak, 100.0 * weak, 299.0, 4e6, 298.0]);
         assert_eq!(s.learn(1, [8.0, 8.0 * good, 8.0 * good, 39.0, 1e5, 38.0]), None);
         assert_eq!(s.seen[1].unwrap()[0], 100.0);
+    }
+
+    #[test]
+    fn the_first_round_says_what_is_to_come() {
+        // two easy pieces and two hard ones, together exactly on the target
+        let on = error_of(9.554).powi(2);
+        let before = vec![0.5 * on, 1.5 * on, 0.5 * on, 1.5 * on];
+        let mut s = Steering::new(vec![600; 4], 9.55, 100.0, 0.02, on, 3, 50.0);
+        s.before = before.clone();
+        // an easy piece turns out as expected: that is no reason to change anything for the whole film
+        assert!(s.learn(0, [100.0, 50.0 * on, 50.0 * on, 299.0, 4e6, 298.0]).is_none_or(|x| x.0.abs() < 2.0));
+        let mut blind = Steering::new(vec![600; 4], 9.55, 100.0, 0.02, on, 3, 50.0);
+        assert!(blind.learn(0, [100.0, 50.0 * on, 50.0 * on, 299.0, 4e6, 298.0]).unwrap().0 > 5.0, "without the first round it believes the film is easy");
     }
 
     #[test]

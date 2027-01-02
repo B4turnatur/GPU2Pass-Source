@@ -529,7 +529,7 @@ impl Smart<'_> {
                     self.whole_film.store(false, SeqCst);
                     self.remove_pieces();
                     pool = PoolShare::take(exe)?;
-                    way = if steer::groups_too_long(&e) { self.steerable(pool.memory) } else { None };
+                    way = if steer::simpler(&e) { self.steerable(pool.memory) } else { None };
                     if way.is_none() {
                         self.sink.log(&format!("Hinweis: „Kleinere Dateien“ geht hier nicht ({}), Turbo macht es wie bisher.", plain(&e)));
                     }

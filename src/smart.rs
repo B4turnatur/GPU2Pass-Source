@@ -1591,7 +1591,7 @@ mod tests {
     fn only_own_folders_are_deleted() {
         let d = std::env::temp_dir().join(format!("gpu2pass-test-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        for n in ["c00000_q38.00.mkv", "tmp_00001.mkv", "tmp_c00002_q38.00.mkv", "vs00003_q26.00.json", "state_00000.json", "concat.txt"] {
+        for n in ["c00000_q38.00.mkv", "tmp_00001.mkv", "tmp_00001.map", "tmp_c00002_q38.00.mkv", "vs00003_q26.00.json", "state_00000.json", "concat.txt"] {
             std::fs::write(d.join(n), "").unwrap();
         }
         assert!(ours(&d) && resumable(&d));

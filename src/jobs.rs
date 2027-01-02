@@ -137,6 +137,9 @@ pub struct SmartOpts {
     /// Smaller files with AV1 and CVVDP, short videos take longer (smart/steer.rs). Without the field it is on
     #[serde(default = "d_true")]
     pub smaller: bool,
+    /// Together with `smaller`: everything twice, much slower and smaller once more. Without the field it is off
+    #[serde(default)]
+    pub thorough: bool,
     pub percent: f64,
     pub size_mb: f64,
     pub bitrate_k: f64,

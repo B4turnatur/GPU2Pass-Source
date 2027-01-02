@@ -32,7 +32,7 @@ struct CvDown {
     int w, h, fp, tp;  // size of from
 };
 struct CvBand {
-    u64 fine, coarse, sum, sens;  // sens = texture: sensitivity over light, one row per size
+    u64 fine, coarse, sum, sens, map;  // sens = texture: sensitivity over light, one row per size. map = the sums once more per field of 64x64, 0 = not wanted
     int w, h, fp, cp, cw, ch, row, blur;
     float p, q[4], c, x[4][4];    // masking: exponents, 10^mask_c, weights [from][to]
     float lo, step, top, pad;     // log2(light) -> place in the texture
@@ -282,6 +282,11 @@ extern "C" __global__ void cv_band(CvBand p) {
             }
             sum = sum + make_float4(e[0] * e[0], e[1] * e[1], e[2] * e[2], e[3] * e[3]);
         }
+    if (p.map && mine && p.row > 1) {  // four pixels together always lie in one field
+        const int n = 64 >> p.row, f = ((y0 + 2 * ky) / n) * ((p.w + n - 1) / n) + (x0 + 2 * kx) / n;
+        const float v[4] = {sum.x, sum.y, sum.z, sum.w};
+        for (int c = 0; c < 4; c++) atomicAdd((u64 *)p.map + f * 4 + c, (u64)((double)v[c] * FIX + 0.5));
+    }
     // add up in a fixed order: the same result every time
     __shared__ float4 part[8];
     for (int k = 16; k; k >>= 1) sum = sum + make_float4(__shfl_xor_sync(~0u, sum.x, k), __shfl_xor_sync(~0u, sum.y, k), __shfl_xor_sync(~0u, sum.z, k), __shfl_xor_sync(~0u, sum.w, k));
@@ -291,5 +296,9 @@ extern "C" __global__ void cv_band(CvBand p) {
         double v = 0;
         for (int k = 0; k < 8; k++) v += ((float *)&part[k])[id];
         atomicAdd((u64 *)p.sum + id, (u64)(v * FIX + 0.5));
+        if (p.map && p.row < 2) {  // the whole tile lies in one field
+            const int n = 64 >> p.row;
+            atomicAdd((u64 *)p.map + ((y0 / n) * ((p.w + n - 1) / n) + x0 / n) * 4 + id, (u64)(v * FIX + 0.5));
+        }
     }
 }

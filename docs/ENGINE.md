@@ -50,6 +50,21 @@ The loop above keeps every piece on the target by itself. For AV1 in 10 bit with
 - **When it doesn't fit, the usual Turbo runs**: targets from 9.9, 8 bit, other formats and metrics, videos under two seconds, too little VRAM, or a card
   that can't do groups of this length (it is asked first). If anything fails on the way, the usual Turbo starts over as well.
 
+### Thorough: everything twice
+
+Off by default, because it takes two to three times as long. "Thorough" in the window or `--thorough` turns it on.
+
+- **The first round is a quick look** with P1. NVENC says how many bits every block of 64x64 pixels took, and CVVDP how much of the visible error lies in
+  it: the score is a root of sums of squares, so it can be split up over the picture exactly (`Cvvdp::field`).
+- **A map for the second round** ([native/fields.h](../native/fields.h)): coarser where many bits hide hardly any error, finer where few bits hide a lot.
+  6 steps of qindex per unit of ln(bits per error), at most 24, averaged over ten pictures before and after. Every picture keeps its own average.
+- **The second round** runs with P7, the map and NVENC's temporal filter. Everything else is as above, and it is steered and checked the same way.
+- **The first round also replaces guessing:** the steering knows beforehand how hard each piece is.
+- **Strength is a compromise.** With 10 instead of 6 steps files get another 3 % smaller according to CVVDP, but VMAF and VMAF NEG lose all of the
+  gain and SSIMULACRA 2 rates the weakest seconds lower. With 6 all five metrics we use agree on average.
+- **At the same target** CVVDP stays the same, the other metrics drop a little, because the file is smaller by more than they give credit for.
+- **Cards that can't report the bits of a block** skip the first round and encode once, as without the switch.
+
 `--fast` on the command line, or the switch in the window, turns it off. Then the result is the same as in 1.0, bit for bit.
 
 ## CVVDP, the default
