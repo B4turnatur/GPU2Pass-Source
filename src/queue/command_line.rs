@@ -32,8 +32,8 @@ Options for "shrink"
                      in fast motion, about the same size. Only with --vmaf.
   --fast             Quicker for short videos, but larger files. Concerns AV1
                      with CVVDP, works like version 1.0.
-  --thorough         Go through every video twice: around 15 % smaller, but it
-                     takes two to three times as long. Concerns AV1 with CVVDP.
+  --thorough         Around 15 % smaller, but it usually takes two to three
+                     times as long. Concerns AV1 with CVVDP.
   --max-mb 20        Set a size limit in MB instead of the quality. Resolution
                      and frame rate are chosen so that it looks best. Several
                      audio tracks become one. What already fits stays as it is.
@@ -87,8 +87,8 @@ Optionen für "verkleinern"
                      --vmaf.
   --schnell          Kurze Videos gehen schneller, die Dateien werden aber
                      größer. Betrifft AV1 mit CVVDP, wie in Version 1.0.
-  --gruendlich       Jedes Video zweimal durchgehen: rund 15 % kleiner, dauert
-                     aber zwei- bis dreimal so lange. Betrifft AV1 mit CVVDP.
+  --gruendlich       Rund 15 % kleiner, dauert aber meist zwei- bis dreimal
+                     so lange. Betrifft AV1 mit CVVDP.
   --max-mb 20        Statt der Qualität eine Höchstgröße in MB vorgeben.
                      Auflösung und Bildrate werden so gewählt, dass es am besten
                      aussieht. Mehrere Tonspuren werden eine. Was schon passt,

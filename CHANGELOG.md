@@ -1,10 +1,10 @@
 # Changelog
 
-## Not released yet
+## 2.1.0 (2 January 2027)
 
-- **New switch "Thorough" for even smaller files with AV1**, off by default (`--thorough` on the command line): 14 % smaller than 2.0.0 at the same CVVDP score on nine clips (7 to 17 %). SSIMULACRA 2 says 8 %, Butteraugli 7 %, VMAF 2 %
-- It takes two to three times as long: 162 seconds of 1440p60 take 45 instead of 16 seconds
-- Without the switch everything works as in 2.0
+- **New switch "Thorough" for even smaller files with AV1:** 14 % smaller than 2.0.0 at the same CVVDP score on nine clips (6 to 17 %). SSIMULACRA 2 says 8 %, Butteraugli 7 %, VMAF 2 %
+- It usually takes two to three times as long, 4K at 60 fps up to four times: 2:42 minutes of 1440p60 take 44 instead of 17 seconds. SVT-AV1 preset 6 needs 94 seconds for a file of the same size
+- Off by default, `--thorough` on the command line. Without it everything works as in 2.0.0
 - It applies to the same videos as "Smaller files": AV1 with CVVDP up to a target of 9.85
 
 ## 2.0.0 (2 January 2027)

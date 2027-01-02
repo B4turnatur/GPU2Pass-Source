@@ -1,7 +1,7 @@
 // GPU2Pass. Copyright (C) 2026 Baturnatur <https://github.com/B4turnatur>
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms under section 7, see ADDITIONAL-TERMS.md: the author has to stay credited
-//! Every video this program encodes says so in its details: "GPU2Pass 2.0.0, github.com/…". Can be switched off
+//! Every video this program encodes says so in its details: "GPU2Pass 2.1.0, github.com/…". Can be switched off
 //! (settings, `--no-tag`). It never touches title, comment or other details that belong to the user, and never the picture data.
 //!
 //! Where it goes, as the muxers of ffmpeg write it:

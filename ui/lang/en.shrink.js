@@ -1319,8 +1319,8 @@ Kleinere Dateien=Smaller files
 bei gleicher Einstellung rund 20 % kleiner, kurze Videos dauern länger=around 20 % smaller at the same setting, short videos take longer
 Gilt für AV1 mit CVVDP bis zum Ziel 9,85. Aus = wie in Version 1.0. Das lohnt sich nur, wenn viele kurze Videos schnell fertig sein sollen.=For AV1 with CVVDP up to the target 9.85. Off = as in version 1.0. That only pays off if many short videos have to be done quickly.
 Gründlich=Thorough
-noch einmal rund 15 % kleiner, dauert zwei- bis dreimal so lange=around 15 % smaller once more, takes two to three times as long
-GPU2Pass geht jedes Video zweimal durch. Lohnt sich, wenn es auf jedes MB ankommt und Zeit keine Rolle spielt.=GPU2Pass goes through every video twice. Worth it if every MB counts and time doesn't matter.
+noch einmal rund 15 % kleiner, dauert meist zwei- bis dreimal so lange=around 15 % smaller once more, usually takes two to three times as long
+Lohnt sich, wenn es auf jedes MB ankommt und Zeit keine Rolle spielt. Gilt für AV1 mit CVVDP bis zum Ziel 9,85.=Worth it if every MB counts and time doesn't matter. For AV1 with CVVDP up to the target 9.85.
 Ruhige Stellen schöner=Nicer calm scenes
 Schwächen fallen in ruhigen Bildern auf, in schneller Bewegung kaum. Die Datei bleibt ungefähr so groß wie ohne.=Flaws show in calm pictures, hardly in fast motion. The file stays about as large as without.
 Qualität VMAF #, ruhige Stellen schöner=Quality VMAF #, nicer calm scenes

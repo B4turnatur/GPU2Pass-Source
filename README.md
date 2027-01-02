@@ -74,11 +74,12 @@ GPU2Pass.exe shrink clip.mp4 --cvvdp 9.7 --format hevc
 GPU2Pass.exe shrink clip.mp4 --vmaf 93             VMAF 0.6.1 instead
 GPU2Pass.exe shrink clip.mp4 --ssimu2 60           SSIMULACRA 2 instead
 GPU2Pass.exe shrink clip.mp4 --max-mb 10           as good as it gets below 10 MB
+GPU2Pass.exe shrink clip.mp4 --thorough            even smaller AV1 files, takes longer
 GPU2Pass.exe shrink clip.mp4 --fast                quicker for short videos, larger files
 GPU2Pass.exe --help
 ```
 
-The installer works without a window too: `GPU2Pass-2.0.0-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
+The installer works without a window too: `GPU2Pass-2.1.0-setup.exe --silent [--dir FOLDER] [--no-desktop] [--no-startmenu]`, and `Uninstall.exe --uninstall --silent`.
 
 ## Measured, honestly
 
@@ -127,6 +128,29 @@ the time there.
 Compared with 1.0.2 at the same setting, twelve more game recordings became 10 to 39 % smaller, 22 % on average. Part of that is a slightly lower score (0.04 CVVDP on
 average, 0.16 in the weakest seconds). In a blind test with five of them one viewer saw no difference in 8 of 10 rounds and preferred the new file twice.
 
+### With "Thorough", new in 2.1
+
+Everything above is the default, it is the same in 2.0 and 2.1. The switch "Thorough" makes AV1 files smaller once more. Same nine clips, same method, minus means "Thorough"
+needs less:
+
+| Same score, against | GPU2Pass 2.0.0 | SVT-AV1 preset 6 |
+|---|---|---|
+| CVVDP | −14 % | +1 % |
+| VMAF | −2 % | +8 % |
+| VMAF NEG | −2 % | +7 % |
+| SSIMULACRA 2 | −8 % | −5 % |
+| Butteraugli | −7 % | −1 % |
+
+| Same file size, time in seconds | Thorough | SVT-AV1 preset 6 |
+|---|---|---|
+| nine clips of 30 seconds, average | 9.8 | 15.3 |
+| 2:42 min of 1440p60 | 43.7 | 94.3 |
+| Processor | 4 to 11 % | 45 to 62 % |
+
+- At the same setting the CVVDP score stays the same, the other scores drop a little. Two recordings of games: VMAF 88.2 to 87.3 and 86.8 to 85.2.
+- Against 2.0.0 the weakest seconds need less data as well, with one exception: in one part of Big Buck Bunny they need 8 % more with SSIMULACRA 2 and 10 % more with Butteraugli.
+- VMAF and VMAF NEG against SVT-AV1 are from seven of the nine clips. Each time was taken once. There was no blind test for "Thorough" yet.
+
 If size is all that counts, use SVT-AV1 with a low preset. If you want to set a quality target and don't want to wait, this is for you.
 
 All curves, for every clip and metric: [gpu2pass.com/benchmarks](https://www.gpu2pass.com/benchmarks)
@@ -146,6 +170,7 @@ three films, on two clips of a fast game it was VMAF or a tie. So try both on yo
 ## Known weak spots
 
 - It runs the fast NVENC presets without lookahead. SVT-AV1 with a low preset stays clearly smaller.
+- "Thorough" usually takes two to three times as long, 4K at 60 fps up to four times. It is only tested on one card, too.
 - Short videos take longer since 2.0, because finding the right level weighs more there. `--fast` brings back the speed of 1.0, and its larger files.
 - It reacts, it doesn't look ahead. After a hard cut the first pictures still use the old quality level.
 - Tested on one computer with an RTX 5070 Ti. Reports from other cards are very welcome.

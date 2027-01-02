@@ -582,7 +582,7 @@ impl Smart<'_> {
         };
 
         self.sink.log(&if set.thorough {
-            format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft, gründlich in zwei Durchgängen", chunks.len(), set.preset)
+            format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft, gründlich", chunks.len(), set.preset)
         } else {
             format!("Turbo für kleinere Dateien: {} Stücke, {places} gleichzeitig, P{}, jedes Bild geprüft", chunks.len(), set.preset)
         });
